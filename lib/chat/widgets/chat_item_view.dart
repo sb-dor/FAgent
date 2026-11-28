@@ -8,7 +8,7 @@ import 'package:flutter_code_agent/chat/models/mention_spans.dart';
 import 'package:flutter_code_agent/chat/widgets/expandable_row.dart';
 import 'package:flutter_code_agent/chat/widgets/plan_card.dart';
 import 'package:flutter_code_agent/chat/widgets/tool_call_card.dart';
-import 'package:flutter_code_agent/chat/widgets/usage_text.dart';
+import 'package:flutter_code_agent/chat/widgets/turn_end_line.dart';
 import 'package:flutter_code_agent/permission_request/widgets/permission_card.dart';
 import 'package:flutter_code_agent/prompt_sending/models/composer_file.dart';
 import 'package:flutter_code_agent/prompt_sending/widgets/file_chips.dart';
@@ -149,23 +149,9 @@ class ChatItemView extends StatelessWidget {
         onRejectAndSay: onRejectAndSay == null ? null : () => onRejectAndSay!(permission),
       ),
       TurnFilesItem(:final files) => TurnFilesCard(files: files),
-      TurnEndItem(:final stopReason, :final usage) => Center(
-        child: Text(
-          <String>[
-            ?switch (stopReason) {
-              'end_turn' => null,
-              'cancelled' => localization.turnCancelled,
-              'refusal' => localization.turnRefused,
-              _ => localization.turnLimit,
-            },
-            if (usage != null)
-              localization.turnTokens(
-                UsageText.of(context).tokens(usage.input + usage.cachedRead + usage.cachedWrite),
-                UsageText.of(context).tokens(usage.output),
-              ),
-          ].join(' · '),
-          style: muted,
-        ),
+      TurnEndItem(:final stopReason, :final usage) => TurnEndLine(
+        stopReason: stopReason,
+        usage: usage,
       ),
       SystemItem(:final type, :final message) => Row(
         children: <Widget>[

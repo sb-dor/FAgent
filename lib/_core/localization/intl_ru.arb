@@ -790,11 +790,16 @@
   "secretShow": "Показать",
   "secretHide": "Скрыть",
   "secretsStoredUnencrypted": "Хранится без шифрования в базе данных приложения на этом Mac.",
-  "usageContext": "Контекст: {used} из {size} ({percent})",
-  "usageTokens": "Токены в этом чате: {total}",
-  "usageTokensBreakdown": "Вход {input} · кэш {cache} · выход {output}",
-  "usageThought": "Размышления: {thought}",
-  "usageCost": "Стоимость: {cost}",
-  "usageSource": "По данным агента",
-  "turnTokens": "вход {input} · выход {output}"
+  "usageContextTitle": "Окно контекста",
+  "usageContextOf": "{used} из {size} токенов",
+  "usageThisChat": "В этом чате",
+  "usageThisTurn": "За этот ход",
+  "usageInput": "Вход",
+  "usageCacheRead": "Чтение кэша",
+  "usageCacheWrite": "Запись в кэш",
+  "usageOutput": "Выход",
+  "usageReasoning": "Размышления",
+  "usageTotal": "Всего",
+  "usageCost": "Стоимость",
+  "usageSource": "По данным агента"
 }

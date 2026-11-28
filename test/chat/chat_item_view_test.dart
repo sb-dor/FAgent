@@ -640,7 +640,7 @@ void main() {
 }
 
 Widget _card(ToolCallItem call) => ChatItemView(item: call, onAnswerPermission: (_, _) {
-  testWidgets('a turn end shows the tokens of the turn, with the cache as input', (tester) async {
+  testWidgets('a turn end shows the tokens of the turn, with the cache as input, and no reason', (tester) async {
     await tester.pumpWidget(
       _item(
         const TurnEndItem(
@@ -651,7 +651,10 @@ Widget _card(ToolCallItem call) => ChatItemView(item: call, onAnswerPermission: 
       ),
     );
 
-    expect(find.text('38K in · 1.34K out'), findsOneWidget);
+    expect(find.text('38K'), findsOneWidget);
+    expect(find.text('1.34K'), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_upward_rounded), findsOneWidget);
+    expect(find.bySemanticsLabel('Input 38K, Output 1.34K'), findsOneWidget);
   });
 
   testWidgets('a cancelled turn says so before its tokens', (tester) async {
@@ -666,6 +669,8 @@ Widget _card(ToolCallItem call) => ChatItemView(item: call, onAnswerPermission: 
       ),
     );
 
-    expect(find.text('Остановлено · вход 500 · выход 20'), findsOneWidget);
+    expect(find.text('Остановлено'), findsOneWidget);
+    expect(find.text('500'), findsOneWidget);
+    expect(find.text('20'), findsOneWidget);
   });
 });
