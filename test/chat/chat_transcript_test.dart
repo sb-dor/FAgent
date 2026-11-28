@@ -5,6 +5,7 @@ import 'package:flutter_code_agent/_core/acp/session_context.dart';
 import 'package:flutter_code_agent/_core/acp/session_event.dart';
 import 'package:flutter_code_agent/chat/models/chat_item.dart';
 import 'package:flutter_code_agent/chat/models/chat_transcript.dart';
+import 'package:flutter_code_agent/chat/models/turn_usage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Turns a recorded fixture into journal events the way AgentHub writes them.
@@ -222,6 +223,26 @@ void main() {
     expect((items[0] as TurnEndItem).stopReason, 'cancelled');
     expect((items[1] as SystemItem).message, 'Agent stopped');
     expect((items[2] as UnknownItem).kind, 'brand_new_update');
+  });
+
+  test('a turn end with usage is shown, with its tokens, even when it ended normally', () {
+    final items = ChatTranscript.fold(<SessionEvent>[
+      _app(0, SessionEventKind.system, <String, Object?>{
+        'type': 'turn_end',
+        'stopReason': 'end_turn',
+        'usage': <String, Object?>{'inputTokens': 12, 'outputTokens': 3, 'totalTokens': 15},
+      }),
+      _app(1, SessionEventKind.system, <String, Object?>{
+        'type': 'turn_end',
+        'stopReason': 'end_turn',
+        'usage': <String, Object?>{'inputTokens': 0, 'outputTokens': 0, 'totalTokens': 0},
+      }),
+    ]);
+
+    expect(items.map((i) => i.runtimeType), <Type>[TurnEndItem]);
+    final end = items.single as TurnEndItem;
+    expect(end.stopReason, 'end_turn');
+    expect(end.usage, const TurnUsage(input: 12, output: 3, total: 15));
   });
 
   test('a prompt keeps its text and attached files', () {

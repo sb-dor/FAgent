@@ -1,6 +1,7 @@
 import 'package:flutter_code_agent/_core/acp/session_problem.dart';
 import 'package:flutter_code_agent/_core/acp/session_status.dart';
 import 'package:flutter_code_agent/chat/models/chat_item.dart';
+import 'package:flutter_code_agent/chat/models/chat_usage.dart';
 import 'package:flutter_code_agent/prompt_sending/models/slash_command.dart';
 import 'package:flutter_code_agent/session_config/models/config_option.dart';
 import 'package:meta/meta.dart';
@@ -23,6 +24,7 @@ class ChatView {
     this.bypassBlocked = false,
     this.preparingTurn = false,
     this.commands = const <SlashCommand>[],
+    this.usage = ChatUsage.empty,
   });
 
   /// `sessions.id`.
@@ -58,6 +60,9 @@ class ChatView {
 
   /// Slash commands of the agent (the app's own are not included).
   final List<SlashCommand> commands;
+
+  /// The context, tokens and cost the agent reported.
+  final ChatUsage usage;
 
   /// The latest permission request that still waits for an answer (the one the keyboard answers).
   PermissionItem? get pendingPermission => items

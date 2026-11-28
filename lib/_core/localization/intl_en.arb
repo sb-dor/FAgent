@@ -845,5 +845,18 @@
   "errorUnknown": "Something went wrong.",
   "secretShow": "Show",
   "secretHide": "Hide",
-  "secretsStoredUnencrypted": "Kept unencrypted in the app's database on this Mac."
+  "secretsStoredUnencrypted": "Kept unencrypted in the app's database on this Mac.",
+  "usageContext": "Context: {used} of {size} ({percent})",
+  "@usageContext": {"placeholders": {"used": {"type": "String"}, "size": {"type": "String"}, "percent": {"type": "String"}}},
+  "usageTokens": "Tokens in this chat: {total}",
+  "@usageTokens": {"placeholders": {"total": {"type": "String"}}},
+  "usageTokensBreakdown": "Input {input} · cache {cache} · output {output}",
+  "@usageTokensBreakdown": {"placeholders": {"input": {"type": "String"}, "cache": {"type": "String"}, "output": {"type": "String"}}},
+  "usageThought": "Reasoning: {thought}",
+  "@usageThought": {"placeholders": {"thought": {"type": "String"}}},
+  "usageCost": "Cost: {cost}",
+  "@usageCost": {"placeholders": {"cost": {"type": "String"}}},
+  "usageSource": "As the agent reported them",
+  "turnTokens": "{input} in · {output} out",
+  "@turnTokens": {"placeholders": {"input": {"type": "String"}, "output": {"type": "String"}}}
 }

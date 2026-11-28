@@ -17,6 +17,7 @@ import 'package:flutter_code_agent/chat/widgets/chat_problem_banner.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_queue_view.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_status_line.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_unsaved_files_bar.dart';
+import 'package:flutter_code_agent/chat/widgets/chat_usage_meter.dart';
 import 'package:flutter_code_agent/file_mention/controller/file_mention_controller.dart';
 import 'package:flutter_code_agent/prompt_sending/models/composer_file.dart';
 import 'package:flutter_code_agent/prompt_sending/models/composer_image.dart';
@@ -189,6 +190,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                             permissionModeOf(view.configOptions) != null
                                         ? _scope.cycleMode
                                         : null,
+                                    trailing: ChatUsageMeter(usage: view.usage),
                                     toolbar: <Widget>[
                                       // Rebuilt when an agent's check changes its status.
                                       StateConsumer<AgentsController, AgentsState>(

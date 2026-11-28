@@ -412,11 +412,17 @@ final class AgentHub {
       );
       sent = true;
       live.firstMessageRules = null;
-      final response = await connection.agent.sendPrompt(request);
+      // Raw: the turn's `usage` (unstable ACP, sent by the Claude, Codex and Gemini adapters) is
+      // dropped by the SDK's PromptResponse.
+      final response = await connection.requestRaw('session/prompt', request.toJson());
       await live.store
           .addDurable(SessionEventOrigin.app, SessionEventKind.system, <String, Object?>{
             'type': 'turn_end',
-            'stopReason': response.stopReason.toJson(),
+            'stopReason': switch (response['stopReason']) {
+              final String reason => reason,
+              _ => StopReason.endTurn.toJson(),
+            },
+            if (_object(response['usage']) case final usage?) 'usage': _plain(usage),
           })
           .then<void>(
             (_) {},

@@ -4,6 +4,7 @@ import 'package:control/control.dart';
 import 'package:flutter_code_agent/chat/data/chat_repository.dart';
 import 'package:flutter_code_agent/chat/models/chat_runtime.dart';
 import 'package:flutter_code_agent/chat/models/chat_transcript.dart';
+import 'package:flutter_code_agent/chat/models/chat_usage.dart';
 import 'package:flutter_code_agent/chat/models/chat_view.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
@@ -90,6 +91,7 @@ final class ChatController extends StateController<ChatState> with SequentialCon
           bypassBlocked: runtime.bypassBlocked,
           preparingTurn: runtime.preparingTurn,
           commands: runtime.commands,
+          usage: ChatUsage.fold(runtime.events),
         ),
       ),
     );

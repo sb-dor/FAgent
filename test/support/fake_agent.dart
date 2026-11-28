@@ -25,6 +25,10 @@
 //   crash         exit the process with code 3
 //   say-crash <t> reply with <t>, then exit with code 3
 //   garbage       write a line that is not JSON to stdout, then reply `ok`
+//   usage <in> <out>
+//                 reply `ok`; the session/prompt result carries `usage` with <in> input and
+//                 <out> output tokens, as the Claude, Codex and Gemini adapters send it (an
+//                 unstable ACP field the SDK's PromptResponse drops)
 // Run with `--cli auth login <method>` it prints a line and exits 0 (login).
 // session/load replays one user and one agent message for the loaded session;
 // loading the id `missing` fails with -32002 like the real adapter.
@@ -390,6 +394,8 @@ Future<void> main(List<String> arguments) async {
                 // Let the frame reach the client before dying.
                 await Future<void>.delayed(const Duration(milliseconds: 200));
                 exit(3);
+              case 'usage':
+                await say(context.client, session, 'ok');
               case 'garbage':
                 stdout.writeln('{this is not json');
                 await stdout.flush();
@@ -403,10 +409,40 @@ Future<void> main(List<String> arguments) async {
   // The SDK's request models drop params they do not know: record session/new and
   // session/load from the raw frames.
   final stdio = acpStdioTransport();
+  // `usage` prompts by JSON-RPC id: their results get the usage the typed PromptResponse cannot
+  // carry.
+  final usages = <Object?, Map<String, Object?>>{};
+  Object? withUsage(Object? message) {
+    if (message case final Map<Object?, Object?> response) {
+      final usage = usages.remove(response['id']);
+      final result = response['result'];
+      if (usage != null && result is Map<Object?, Object?>) {
+        return <Object?, Object?>{
+          ...response,
+          'result': <Object?, Object?>{...result, 'usage': usage},
+        };
+      }
+    }
+    return message;
+  }
+
   final connection = agent.connect(
     AcpDuplexStream<Object?>(
       readable: stdio.readable.map((frame) {
         for (final message in frame is List<Object?> ? frame : <Object?>[frame]) {
+          if (message case {
+            'id': final Object id,
+            'method': 'session/prompt',
+            'params': {'prompt': [{'type': 'text', 'text': final String text}, ...]},
+          } when text.startsWith('usage ')) {
+            final counts = text.split(' ').skip(1).map(int.parse).toList();
+            usages[id] = <String, Object?>{
+              'inputTokens': counts[0],
+              'outputTokens': counts[1],
+              'cachedReadTokens': 0,
+              'totalTokens': counts[0] + counts[1],
+            };
+          }
           if (message
               case {'method': final String method, 'params': final Map<String, Object?> params}
               when method == 'session/new' || method == 'session/load') {
@@ -421,7 +457,12 @@ Future<void> main(List<String> arguments) async {
         }
         return frame;
       }),
-      writable: stdio.writable,
+      writable: AcpWritable<Object?>(
+        write: (frame) => stdio.writable.write(
+          frame is List<Object?> ? frame.map(withUsage).toList() : withUsage(frame),
+        ),
+        close: stdio.writable.close,
+      ),
     ),
   );
   final authStatus = Platform.environment['FAKE_AGENT_AUTH_STATUS'];

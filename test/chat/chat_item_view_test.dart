@@ -6,6 +6,7 @@ import 'package:flutter_code_agent/_core/widget/diff_view.dart';
 import 'package:flutter_code_agent/app_settings/models/app_settings.dart';
 import 'package:flutter_code_agent/app_settings/widgets/app_settings_config_widget.dart';
 import 'package:flutter_code_agent/chat/models/chat_item.dart';
+import 'package:flutter_code_agent/chat/models/turn_usage.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_feed.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_item_view.dart';
 import 'package:flutter_code_agent/initialization/models/dependencies.dart';
@@ -638,4 +639,33 @@ void main() {
   });
 }
 
-Widget _card(ToolCallItem call) => ChatItemView(item: call, onAnswerPermission: (_, _) {});
+Widget _card(ToolCallItem call) => ChatItemView(item: call, onAnswerPermission: (_, _) {
+  testWidgets('a turn end shows the tokens of the turn, with the cache as input', (tester) async {
+    await tester.pumpWidget(
+      _item(
+        const TurnEndItem(
+          0,
+          stopReason: 'end_turn',
+          usage: TurnUsage(input: 12, output: 1340, cachedRead: 38000, total: 39352),
+        ),
+      ),
+    );
+
+    expect(find.text('38K in · 1.34K out'), findsOneWidget);
+  });
+
+  testWidgets('a cancelled turn says so before its tokens', (tester) async {
+    await tester.pumpWidget(
+      _item(
+        const TurnEndItem(
+          0,
+          stopReason: 'cancelled',
+          usage: TurnUsage(input: 500, output: 20, total: 520),
+        ),
+        locale: const Locale('ru'),
+      ),
+    );
+
+    expect(find.text('Остановлено · вход 500 · выход 20'), findsOneWidget);
+  });
+});

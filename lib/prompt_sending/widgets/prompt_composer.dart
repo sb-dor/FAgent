@@ -46,6 +46,7 @@ class PromptComposer extends StatefulWidget {
     this.mentionFiles,
     this.onMentionStart,
     this.toolbar = const <Widget>[],
+    this.trailing,
     this.onCycleMode,
     this.commands = const <SlashCommand>[],
     this.onAcceptPending,
@@ -96,6 +97,9 @@ class PromptComposer extends StatefulWidget {
 
   /// Widgets under the field, left of the send button.
   final List<Widget> toolbar;
+
+  /// Sits left of the send button (the chat's context meter).
+  final Widget? trailing;
 
   /// Switches the permission mode (Shift+Tab); `null` makes Shift+Tab do nothing.
   final VoidCallback? onCycleMode;
@@ -510,6 +514,7 @@ class _PromptComposerState extends State<PromptComposer> {
                         ),
                       ),
                       const SizedBox(width: 8),
+                      ?widget.trailing,
                       _queueHint(localization),
                       _sendButton(localization),
                     ],

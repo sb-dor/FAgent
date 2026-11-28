@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter_code_agent/chat/models/turn_usage.dart';
 import 'package:meta/meta.dart';
 
 /// One entry of the chat feed, folded from the journal by `ChatTranscript`.
@@ -348,13 +349,17 @@ final class TurnFilesItem extends ChatItem {
   final String? root;
 }
 
-/// A turn ended in a way worth showing (cancelled, refused, limits hit).
+/// A turn ended in a way worth showing (cancelled, refused, limits hit), or with the tokens it
+/// used.
 final class TurnEndItem extends ChatItem {
   /// Creates a turn end marker.
-  const TurnEndItem(super.seq, {required this.stopReason});
+  const TurnEndItem(super.seq, {required this.stopReason, this.usage});
 
   /// ACP `stopReason`.
   final String stopReason;
+
+  /// The tokens of the turn, when the agent reported them.
+  final TurnUsage? usage;
 }
 
 /// A note from the app (errors, lost agent context).

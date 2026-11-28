@@ -126,6 +126,38 @@ void main() {
         ),
       );
 
+  test('the turn end keeps the usage the agent reported for the turn', () async {
+    final hub = newHub();
+    final chat = await newChat();
+    final live = await hub.session(chat);
+
+    await hub.prompt(chat, 'usage 1200 340');
+
+    expect(live.store.events.last.payload, <String, Object?>{
+      'type': 'turn_end',
+      'stopReason': 'end_turn',
+      'usage': <String, Object?>{
+        'inputTokens': 1200,
+        'outputTokens': 340,
+        'cachedReadTokens': 0,
+        'totalTokens': 1540,
+      },
+    });
+  });
+
+  test('a turn without usage journals the stop reason only', () async {
+    final hub = newHub();
+    final chat = await newChat();
+    final live = await hub.session(chat);
+
+    await hub.prompt(chat, 'echo hi');
+
+    expect(live.store.events.last.payload, <String, Object?>{
+      'type': 'turn_end',
+      'stopReason': 'end_turn',
+    });
+  });
+
   test('the chat title is cut by characters, never inside an emoji', () async {
     final hub = newHub();
     final chat = await newChat();

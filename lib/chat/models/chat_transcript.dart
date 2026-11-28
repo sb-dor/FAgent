@@ -3,6 +3,7 @@
 import 'package:flutter_code_agent/_core/acp/prompt_images.dart';
 import 'package:flutter_code_agent/_core/acp/session_event.dart';
 import 'package:flutter_code_agent/chat/models/chat_item.dart';
+import 'package:flutter_code_agent/chat/models/turn_usage.dart';
 
 /// Folds a chat journal into the feed.
 ///
@@ -21,7 +22,8 @@ abstract final class ChatTranscript {
     'user_message_chunk',
   };
 
-  /// Turn ends worth a marker; `end_turn` is the normal case and is hidden.
+  /// Turn ends worth a marker; `end_turn` is the normal case and is hidden unless the turn
+  /// reported its tokens.
   static const Set<String> _shownStopReasons = <String>{
     'cancelled',
     'refusal',
@@ -67,8 +69,9 @@ abstract final class ChatTranscript {
           final type = _string(payload['type']) ?? 'system';
           if (type == 'turn_end') {
             final reason = _string(payload['stopReason']) ?? 'end_turn';
-            if (_shownStopReasons.contains(reason))
-              items.add(TurnEndItem(event.seq, stopReason: reason));
+            final usage = TurnUsage.fromJson(payload['usage']);
+            if (_shownStopReasons.contains(reason) || usage != null)
+              items.add(TurnEndItem(event.seq, stopReason: reason, usage: usage));
           } else {
             items.add(SystemItem(event.seq, type: type, message: _string(payload['message'])));
           }
