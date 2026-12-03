@@ -863,9 +863,8 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
     return AnalyticsService.logOnly;
   }
 
-  /// Writes the shared packages of the project at [root] ([sharedPackages]): their pubspecs (on
-  /// [sdkConstraint], the root's) and public libraries, the template's database and HTTP client in
-  /// their `lib/src/`, and the telemetry module of [crashReporter] with its tests. A [monorepo]
+  /// Writes the shared packages of the project at [root] ([sharedPackages]): their template files
+  /// (pubspecs on [sdkConstraint], the root's, public libraries, the database and HTTP client) and the telemetry module of [crashReporter] with its tests. A [monorepo]
   /// also keeps the reporter in [crashReporterConfigPath], for an add to read.
   Future<void> _writeSharedPackages(
     _Run run,
@@ -879,7 +878,7 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
     await _copyTemplate(
       run,
       index,
-      assetRoot: monorepoTemplateRoot,
+      assetRoot: projectTemplateRoot,
       files: sharedPackageTemplateFiles,
       to: root,
       package: package,
@@ -887,16 +886,6 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
     for (final name in sharedPackages) {
       await _joinWorkspace(File(p.join(root, 'packages', name, 'pubspec.yaml')), sdkConstraint);
     }
-    await _copyTemplate(
-      run,
-      index,
-      assetRoot: projectTemplateRoot,
-      files: sharedPackageSources.keys.toList(),
-      to: root,
-      package: package,
-      renamed: sharedPackageSources,
-      transform: (text) => sharedPackageSource(text, package: package),
-    );
     await _copyModule(
       run,
       index,

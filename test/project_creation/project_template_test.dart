@@ -330,7 +330,10 @@ void main() {
             'lib/initialization/data/initialization.dart',
         'build_bloc.yaml': 'build.yaml',
       });
-      for (final list in <List<String>>[projectTemplateFiles, projectTemplateAppFiles]) {
+      for (final list in <List<String>>[
+        <String>[...projectTemplateFiles, ...sharedPackageTemplateFiles],
+        <String>[...projectTemplateAppFiles, ...sharedPackageTemplateFiles],
+      ]) {
         for (final value in StateManagement.values) {
           expect(list, isNot(contains(anyOf(stateManagementTemplateFiles(value).values))));
         }
@@ -384,8 +387,8 @@ void main() {
 
     test('no old log or error stubs', () {
       for (final list in <List<String>>[
-        <String>[...projectTemplateFiles, ...sharedPackageSources.keys],
-        <String>[...projectTemplateAppFiles, ...sharedPackageSources.keys],
+        <String>[...projectTemplateFiles, ...sharedPackageTemplateFiles],
+        <String>[...projectTemplateAppFiles, ...sharedPackageTemplateFiles],
       ]) {
         expect(
           list,
@@ -412,10 +415,10 @@ void main() {
             'lib/_core/telemetry/telemetry_setup.dart',
             'lib/_core/telemetry/telemetry_setup_io.dart',
             'lib/_core/telemetry/telemetry_setup_web.dart',
-            'lib/_core/api_client/api_client.dart',
-            'lib/_core/api_client/expected_exception.dart',
-            'lib/_core/api_client/middleware/logger_mw.dart',
-            'lib/_core/api_client/middleware/authentication_interceptor.dart',
+            'packages/api_client/lib/src/api_client.dart',
+            'packages/api_client/lib/src/expected_exception.dart',
+            'packages/api_client/lib/src/middleware/logger_mw.dart',
+            'packages/api_client/lib/src/middleware/authentication_interceptor.dart',
             'config/.gitkeep',
           ]),
         );
@@ -427,7 +430,7 @@ void main() {
     });
 
     test('the database has no log tables', () async {
-      final database = await filled('lib/_core/database/database.dart');
+      final database = await filled('packages/database/lib/src/database.dart');
       expect(database, isNot(contains('LogTbl')));
       expect(database, isNot(contains('log_table')));
     });
@@ -898,7 +901,7 @@ void main() {
     });
   });
 
-  group('monorepo shared packages', () {
+  group('shared packages', () {
     final directive = RegExp(r"""^\s*(?:import|export)\s+'([^']+)'([^;]*);""", multiLine: true);
 
     /// The URIs [text] imports or exports.
@@ -913,12 +916,10 @@ void main() {
     ]) async => <String, String>{
       for (final path in sharedPackageTemplateFiles)
         path: fillProjectTemplate(
-          await rootBundle.loadString('$monorepoTemplateRoot$path'),
+          await rootBundle.loadString('$projectTemplateRoot$path'),
           package: 'shop',
           date: DateTime(2026, 11, 6),
         ),
-      for (final MapEntry(key: from, value: to) in sharedPackageSources.entries)
-        to: sharedPackageSource(await filled(from), package: 'my_app'),
       for (final file in telemetryModuleFilesFor(reporter))
         '$sharedTelemetryModuleTarget$file': copyTelemetryModule(
           await rootBundle.loadString('$telemetryModuleRoot$file'),
@@ -969,7 +970,7 @@ void main() {
           containsAll(<String>['packages/$name/pubspec.yaml', 'packages/$name/lib/$name.dart']),
         );
       }
-      for (final path in <String>[...sharedPackageTemplateFiles, ...sharedPackageSources.values]) {
+      for (final path in sharedPackageTemplateFiles) {
         expect(
           sharedPackages.any((name) => path.startsWith('packages/$name/')),
           isTrue,
@@ -980,23 +981,33 @@ void main() {
 
     test('every file of the three packages is an asset', () async {
       expect(sharedPackageTemplateFiles, hasLength(sharedPackageTemplateFiles.toSet().length));
-      for (final path in sharedPackageTemplateFiles) {
-        final text = await rootBundle.loadString('$monorepoTemplateRoot$path');
-        expect(text, isNotEmpty, reason: path);
+      for (final file in sharedPackageTemplateFiles) {
+        expect(File('$projectTemplateRoot$file').existsSync(), isTrue, reason: file);
+        final text = await rootBundle.loadString('$projectTemplateRoot$file');
+        expect(text, isNotEmpty, reason: file);
       }
       // The code of database and api_client is in the packages of both layouts, not in an app.
       for (final path in projectTemplateFiles) {
         expect(path, isNot(startsWith('lib/_core/database/')), reason: path);
         expect(path, isNot(startsWith('lib/_core/api_client/')), reason: path);
       }
-      for (final MapEntry(key: from, value: to) in sharedPackageSources.entries) {
-        expect(await rootBundle.loadString('$projectTemplateRoot$from'), isNotEmpty, reason: from);
-        final folder = from.startsWith('lib/_core/database/') ? 'database' : 'api_client';
-        expect(
-          to,
-          'packages/$folder/lib/src/${from.substring('lib/_core/$folder/'.length)}',
-          reason: from,
-        );
+      expect(
+        sharedPackageTemplateFiles,
+        containsAll(<String>[
+          'packages/database/lib/src/database.dart',
+          'packages/api_client/lib/src/api_client.dart',
+          'packages/api_client/lib/src/expected_exception.dart',
+          'packages/api_client/lib/src/middleware/logger_mw.dart',
+          'packages/api_client/lib/src/middleware/authentication_interceptor.dart',
+        ]),
+      );
+    });
+
+    test('the shared packages import themselves by package, never the app', () async {
+      for (final file in sharedPackageTemplateFiles.where((f) => f.endsWith('.dart'))) {
+        final text = await File('$projectTemplateRoot$file').readAsString();
+        expect(text, isNot(contains('{{package}}')), reason: file);
+        expect(text, isNot(matches(RegExp('package:[^/]+/_core/'))), reason: file);
       }
     });
 
@@ -1045,8 +1056,8 @@ void main() {
       final files = await sharedFiles();
       final exported = exportedBy(files, 'api_client');
       expect(exported, <String>{
-        for (final path in sharedPackageSources.values)
-          if (path.startsWith('packages/api_client/')) path,
+        for (final path in sharedPackageTemplateFiles)
+          if (path.startsWith('packages/api_client/lib/src/')) path,
       });
       final declarations = exported.map((path) => files[path]!).join('\n');
       expect(declarations, contains('abstract base class ExpectedException '));

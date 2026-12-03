@@ -116,9 +116,6 @@ flutter:
     - assets/project_template/architecture/tool/dart/
     - assets/project_template/architecture/scripts/
     - assets/project_template/architecture/lib/_core/constant/
-    - assets/project_template/architecture/lib/_core/database/
-    - assets/project_template/architecture/lib/_core/api_client/
-    - assets/project_template/architecture/lib/_core/api_client/middleware/
     - assets/project_template/architecture/lib/_core/telemetry/
     - assets/project_template/architecture/config/
     - assets/project_template/architecture/lib/_core/utils/text_input_formatters/
@@ -135,14 +132,17 @@ flutter:
     - assets/project_template/architecture/packages/analytics/lib/
     - assets/project_template/architecture/packages/analytics/lib/src/
     - assets/project_template/architecture/packages/analytics/test/
+    - assets/project_template/architecture/packages/telemetry/
+    - assets/project_template/architecture/packages/telemetry/lib/
+    - assets/project_template/architecture/packages/database/
+    - assets/project_template/architecture/packages/database/lib/
+    - assets/project_template/architecture/packages/database/lib/src/
+    - assets/project_template/architecture/packages/api_client/
+    - assets/project_template/architecture/packages/api_client/lib/
+    - assets/project_template/architecture/packages/api_client/lib/src/
+    - assets/project_template/architecture/packages/api_client/lib/src/middleware/
     - assets/project_template/monorepo/
     - assets/project_template/monorepo/scripts/
-    - assets/project_template/monorepo/packages/telemetry/
-    - assets/project_template/monorepo/packages/telemetry/lib/
-    - assets/project_template/monorepo/packages/database/
-    - assets/project_template/monorepo/packages/database/lib/
-    - assets/project_template/monorepo/packages/api_client/
-    - assets/project_template/monorepo/packages/api_client/lib/
     # The telemetry module and its tests: a new project gets them as lib/_core/telemetry/.
     - lib/_core/telemetry/
     - test/_core/telemetry/

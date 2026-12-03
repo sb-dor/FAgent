@@ -462,9 +462,9 @@ const List<String> uiPubAddArguments = <String>['material_ui'];
 /// `core` package: `ExpectedException` and `RejectedException` live in `api_client`.
 const List<String> sharedPackages = <String>['telemetry', 'database', 'api_client'];
 
-/// The files of the shared packages, relative to [monorepoTemplateRoot] and to the project: their
-/// pubspecs and public libraries. The code behind the libraries is in [sharedPackageSources] and,
-/// in `telemetry`, FAgent's module.
+/// The files of the shared packages, relative to [projectTemplateRoot] and to the project: their
+/// pubspecs, public libraries and, in `database` and `api_client`, the code behind them in
+/// `lib/src/`. The telemetry package's `lib/src/` is FAgent's own module.
 const List<String> sharedPackageTemplateFiles = <String>[
   'packages/telemetry/pubspec.yaml',
   'packages/telemetry/.gitignore',
@@ -473,24 +473,15 @@ const List<String> sharedPackageTemplateFiles = <String>[
   'packages/database/pubspec.yaml',
   'packages/database/.gitignore',
   'packages/database/lib/database.dart',
+  'packages/database/lib/src/database.dart',
   'packages/api_client/pubspec.yaml',
   'packages/api_client/.gitignore',
   'packages/api_client/lib/api_client.dart',
+  'packages/api_client/lib/src/api_client.dart',
+  'packages/api_client/lib/src/expected_exception.dart',
+  'packages/api_client/lib/src/middleware/logger_mw.dart',
+  'packages/api_client/lib/src/middleware/authentication_interceptor.dart',
 ];
-
-/// The template's `lib/_core/database/` and `lib/_core/api_client/` files, relative to
-/// [projectTemplateRoot], and where every project keeps them: in `lib/src/` of its shared packages,
-/// through [sharedPackageSource].
-const Map<String, String> sharedPackageSources = <String, String>{
-  'lib/_core/database/database.dart': 'packages/database/lib/src/database.dart',
-  'lib/_core/api_client/api_client.dart': 'packages/api_client/lib/src/api_client.dart',
-  'lib/_core/api_client/expected_exception.dart':
-      'packages/api_client/lib/src/expected_exception.dart',
-  'lib/_core/api_client/middleware/logger_mw.dart':
-      'packages/api_client/lib/src/middleware/logger_mw.dart',
-  'lib/_core/api_client/middleware/authentication_interceptor.dart':
-      'packages/api_client/lib/src/middleware/authentication_interceptor.dart',
-};
 
 /// Where a project keeps the telemetry module: relative to the project.
 const String sharedTelemetryModuleTarget = 'packages/telemetry/lib/src/';
@@ -504,13 +495,6 @@ const String sharedTelemetryImportPrefix = 'package:telemetry/src/';
 /// The module files that compile on the web too (no `dart:io`, drift or Sentry):
 /// `package:telemetry/portable.dart` exports them, for the app code the web build reaches.
 const List<String> portableTelemetryFiles = <String>['clip.dart', 'log_zone.dart', 'redact.dart'];
-
-/// A file of the template's `lib/_core/database/` or `lib/_core/api_client/`, already filled for
-/// [package], as its shared package gets it: imports of its own folder point at the package's
-/// `lib/src/`.
-String sharedPackageSource(String text, {required String package}) => text
-    .replaceAll('package:$package/_core/database/', 'package:database/src/')
-    .replaceAll('package:$package/_core/api_client/', 'package:api_client/src/');
 
 /// A file of [projectTemplateAppFiles] (or of the crash reporter), already filled for [package], as
 /// an app of either layout gets it: its imports of the telemetry module, the database and the HTTP

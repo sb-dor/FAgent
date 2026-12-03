@@ -475,7 +475,6 @@ void main() {
               crashReporterTemplateFiles(CrashReporter.sentry).length +
               stateManagementTemplateFiles(StateManagement.control).length +
               sharedPackageTemplateFiles.length +
-              sharedPackageSources.length +
               telemetryModuleFiles.length +
               telemetryModuleTestFiles.length +
               analyticsPackageFiles(AnalyticsService.logOnly).length,
@@ -1363,7 +1362,7 @@ void main() {
       for (final relative in sharedPackageTemplateFiles) {
         expect(exists(relative), isTrue, reason: relative);
       }
-      for (final relative in sharedPackageSources.values) {
+      for (final relative in sharedPackageTemplateFiles.where((f) => f.endsWith('.dart'))) {
         expect(read(relative), isNot(contains('package:shop')), reason: relative);
       }
       expect(
