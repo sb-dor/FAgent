@@ -468,14 +468,17 @@ const List<String> sharedPackages = <String>['telemetry', 'database', 'api_clien
 /// module.
 const List<String> sharedPackageTemplateFiles = <String>[
   'packages/telemetry/pubspec.yaml',
+  'packages/telemetry/README.md',
   'packages/telemetry/.gitignore',
   'packages/telemetry/lib/telemetry.dart',
   'packages/telemetry/lib/portable.dart',
   'packages/database/pubspec.yaml',
+  'packages/database/README.md',
   'packages/database/.gitignore',
   'packages/database/lib/database.dart',
   'packages/database/lib/src/database.dart',
   'packages/api_client/pubspec.yaml',
+  'packages/api_client/README.md',
   'packages/api_client/.gitignore',
   'packages/api_client/lib/api_client.dart',
   'packages/api_client/lib/src/api_client.dart',

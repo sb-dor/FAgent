@@ -979,6 +979,34 @@ void main() {
       }
     });
 
+    test('each shared package explains its commands', () async {
+      for (final name in sharedPackages) {
+        final readme = 'packages/$name/README.md';
+        expect(sharedPackageTemplateFiles, contains(readme));
+        final text = await File('$projectTemplateRoot$readme').readAsString();
+        for (final command in <String>[
+          'flutter pub get',
+          'cd packages/$name && flutter pub add',
+          'dart run build_runner build --workspace -d',
+          'make generate',
+          'cd packages/$name && flutter test',
+        ]) {
+          expect(text, contains(command), reason: '$readme: $command');
+        }
+        // api_client has no generated code, so it has no generator to run.
+        final perPackage = 'cd packages/$name && dart run build_runner build -d';
+        if (name == 'api_client') {
+          expect(text, isNot(contains(perPackage)), reason: readme);
+        } else {
+          expect(text, contains(perPackage), reason: readme);
+        }
+      }
+      final database = await File('${projectTemplateRoot}packages/database/README.md')
+          .readAsString();
+      expect(database, contains('schemaVersion'));
+      expect(database, contains('migration'));
+    });
+
     test('every file of the three packages is an asset', () async {
       expect(sharedPackageTemplateFiles, hasLength(sharedPackageTemplateFiles.toSet().length));
       for (final file in sharedPackageTemplateFiles) {
