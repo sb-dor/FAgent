@@ -818,8 +818,7 @@ final class ThemeDataProviderLocal implements IThemeDataProvider {
 
 ```dart
 // file: payments_data_provider.dart
-import 'api_client.dart';
-import 'expected_exception.dart';
+import 'package:api_client/api_client.dart';
 
 /// The failures of a payment that the app handles in their own way. Sealed: a `switch` over them
 /// is checked by the compiler. Expected: the controller shows them and does not report them.

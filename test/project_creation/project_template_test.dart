@@ -1355,6 +1355,14 @@ void main() {
       final text = await file.readAsString();
       expect(text, isNot(contains('lib/_core/api_client')), reason: file.path);
       expect(text, isNot(contains('lib/_core/database')), reason: file.path);
+      // Code in the app takes the moved modules from their packages, not from a file next to it.
+      expect(text, isNot(contains("import 'api_client.dart'")), reason: file.path);
+      expect(text, isNot(contains("import 'expected_exception.dart'")), reason: file.path);
+      expect(
+        text,
+        isNot(matches(RegExp("import 'package:[a-z_0-9]+/_core/(api_client|database)/"))),
+        reason: file.path,
+      );
     }
     final generated = await File('assets/knowledge/rules/generated-files.md').readAsString();
     expect(generated, contains('build_runner build --workspace'));
