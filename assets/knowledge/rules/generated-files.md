@@ -8,8 +8,9 @@ description: "Never edit generated files; run build_runner after touching annota
 - Never edit `*.freezed.dart`, `*.g.dart`, `*.gen.dart`, `*.generated.dart` or localization output
   under `lib/_core/localization/generated/`. They are gitignored; regenerate them.
 - Run build_runner after touching `@freezed`, a `part '*.freezed.dart'`/`'*.g.dart'`, Drift tables,
-  JSON annotations or FlutterGen assets:
-  `dart run build_runner build --delete-conflicting-outputs && dart format lib/`
+  JSON annotations or FlutterGen assets, from the root:
+  `dart run build_runner build --workspace --delete-conflicting-outputs` (or `make generate`), then
+  format what you changed. A project that is not a pub workspace drops `--workspace`.
 - A generator runs only where `build.yaml` lets it. A file that uses it somewhere else gets no
   generated part, so its `part` directive fails to resolve: add the folder to `build.yaml`. See
   "build.yaml".

@@ -428,9 +428,9 @@ A new push cancels the run it replaces (`concurrency: cancel-in-progress` on Git
 - A repository with several packages is a pub workspace: one `flutter pub get --enforce-lockfile`
   at the root resolves every member into one `pubspec.lock` (see "Pub workspaces").
 - Generated files are not committed (`docs/rules/generated-files.md`), so CI runs
-  `dart run build_runner build --workspace --delete-conflicting-outputs` before analyzing or testing. On
-  GitLab one prepare job can pass `.dart_tool/` and the generated files to later jobs as short-lived
-  artifacts; on GitHub Actions each job runs the setup itself, with the cache.
+  `dart run build_runner build --workspace --delete-conflicting-outputs` before analyzing or
+  testing. On GitLab one prepare job can pass `.dart_tool/` and the generated files to later jobs
+  as short-lived artifacts; on GitHub Actions each job runs the setup itself, with the cache.
 
 ### Format and analyze
 
