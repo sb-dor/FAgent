@@ -416,7 +416,8 @@ do not crowd the autocomplete of `BuildContext` itself, and the wrapper costs no
 A new project has its HTTP client in `packages/api_client/`: the `ApiClient` interface, the
 `ApiClientBase` that holds the middlewares, the status mapping and the decoding, and
 `ApiClientHttp`, which sends through `package:http`. Use it; fields and parameters take the
-`ApiClient` type. When it lacks something, add it in its pattern: a method next to `get` and
+`ApiClient` type. A project made before this layout has a concrete `ApiClient` class and no
+`ApiClientHttp`: construct that class instead and follow what the project has. When it lacks something, add it in its pattern: a method next to `get` and
 `post` (in `ApiClient` and `ApiClientBase`), or a middleware (see "HTTP middleware"). Do not add
 Dio or a second wrapper around `package:http`. Create it once, as an app-wide dependency, with
 its base URL and middlewares; close it with the app (`close()` in `$disposeApp`, or a

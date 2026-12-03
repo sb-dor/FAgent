@@ -989,10 +989,19 @@ void main() {
           'cd packages/$name && flutter pub add',
           'dart run build_runner build --workspace -d',
           'make generate',
-          'cd packages/$name && flutter test',
         ]) {
           expect(text, contains(command), reason: '$readme: $command');
         }
+        // database has no tests yet: its README says how to add them.
+        if (name == 'database') {
+          expect(text, contains('has no tests yet'), reason: readme);
+          expect(
+            text,
+            contains("flutter pub add 'dev:flutter_test@{sdk: flutter}'"),
+            reason: readme,
+          );
+        }
+        expect(text, contains('cd packages/$name && flutter test'), reason: readme);
         // api_client has no generated code, so it has no generator to run.
         final perPackage = 'cd packages/$name && dart run build_runner build -d';
         if (name == 'api_client') {
@@ -1004,7 +1013,7 @@ void main() {
       final database = await File('${projectTemplateRoot}packages/database/README.md')
           .readAsString();
       expect(database, contains('schemaVersion'));
-      expect(database, contains('migration'));
+      expect(database, contains('MigrationStrategy'));
     });
 
     test('every file of the three packages is an asset', () async {

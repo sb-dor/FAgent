@@ -428,7 +428,7 @@ A new push cancels the run it replaces (`concurrency: cancel-in-progress` on Git
 - A repository with several packages is a pub workspace: one `flutter pub get --enforce-lockfile`
   at the root resolves every member into one `pubspec.lock` (see "Pub workspaces").
 - Generated files are not committed (`docs/rules/generated-files.md`), so CI runs
-  `dart run build_runner build --delete-conflicting-outputs` before analyzing or testing. On
+  `dart run build_runner build --workspace --delete-conflicting-outputs` before analyzing or testing. On
   GitLab one prepare job can pass `.dart_tool/` and the generated files to later jobs as short-lived
   artifacts; on GitHub Actions each job runs the setup itself, with the cache.
 
@@ -536,7 +536,7 @@ jobs:
           pub-cache: true # the pub cache, keyed on the pubspec.lock files
       - run: flutter pub get --enforce-lockfile
       - run: dart format --output=none --set-exit-if-changed .
-      - run: dart run build_runner build --delete-conflicting-outputs
+      - run: dart run build_runner build --workspace --delete-conflicting-outputs
       - run: flutter analyze --no-pub
 
   test:
@@ -553,7 +553,7 @@ jobs:
           cache: true
           pub-cache: true
       - run: flutter pub get --enforce-lockfile
-      - run: dart run build_runner build --delete-conflicting-outputs
+      - run: dart run build_runner build --workspace --delete-conflicting-outputs
       - run: dart run tool/test_shard.dart --total 3 --index ${{ matrix.shard }} -- --coverage
       - uses: actions/upload-artifact@v7
         with:

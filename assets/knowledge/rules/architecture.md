@@ -752,8 +752,9 @@ the design.
 3. Config widget (controllers in `initState`, disposed in `dispose`) and the screen widgets.
 4. Register app-wide services in the dependency initialization (see `docs/rules/dependencies.md`).
 5. Localize every visible string.
-6. `dart run build_runner build --delete-conflicting-outputs && dart format lib/` (in a pub
-   workspace, `--workspace` at the root; see `docs/rules/generated-files.md`)
+6. `dart run build_runner build --workspace --delete-conflicting-outputs && dart format lib/` (at the
+   root of a pub workspace, as every new project is; in a project that is not one, drop
+   `--workspace`; see `docs/rules/generated-files.md`)
 7. Unit-test the controller and repository with fakes.
 
 ## Changing shared code

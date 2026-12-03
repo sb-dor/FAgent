@@ -36,7 +36,14 @@ dart run build_runner build --workspace -d
 make generate
 ```
 
-Run this package's tests:
+This package has no tests yet. To add them, create a `test/` folder and add `flutter_test` as a dev
+dependency:
+
+```bash
+cd packages/database && flutter pub add 'dev:flutter_test@{sdk: flutter}'
+```
+
+Then run this package's tests:
 
 ```bash
 cd packages/database && flutter test
@@ -52,8 +59,8 @@ For every schema change:
 1. Add or edit the table in `lib/src/` and list it in `tables:` of `@DriftDatabase` in
    `lib/src/database.dart`.
 2. Raise `schemaVersion` in `AppDatabase`.
-3. Add a step for the new version to `migration` (a `MigrationStrategy`, `onUpgrade`) in
-   `AppDatabase`.
+3. `AppDatabase` has no `migration` override yet: the first time the schema changes, override
+   `migration` with a `MigrationStrategy(onUpgrade: …)`. After that, add one step per version.
 4. Run this package's generator:
 
 ```bash

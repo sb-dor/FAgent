@@ -1,5 +1,7 @@
 import 'dart:async';
 
+// These paths are not in the template: `appPackageFile` rewrites them to the shared `api_client`
+// package when a project is created. Keep them in this form.
 import 'package:{{package}}/_core/api_client/api_client.dart';
 import 'package:{{package}}/_core/api_client/expected_exception.dart';
 import 'package:{{package}}/_core/telemetry/telemetry_setup.dart' show isSocketException;

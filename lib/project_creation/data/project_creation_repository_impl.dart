@@ -870,8 +870,9 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
   }
 
   /// Writes the shared packages of the project at [root] ([sharedPackages]): their template files
-  /// (pubspecs on [sdkConstraint], the root's, public libraries, the database and HTTP client) and the telemetry module of [crashReporter] with its tests. A [monorepo]
-  /// also keeps the reporter in [crashReporterConfigPath], for an add to read.
+  /// (pubspecs on [sdkConstraint], the root's, public libraries, the database and HTTP client) and
+  /// the telemetry module of [crashReporter] with its tests. A [monorepo] also keeps
+  /// the reporter in [crashReporterConfigPath], for an add to read.
   Future<void> _writeSharedPackages(
     _Run run,
     int index,
