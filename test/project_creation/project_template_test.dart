@@ -1338,6 +1338,14 @@ void main() {
       expect(makefile, contains('bash scripts/format.bash'));
       expect(makefile, contains('bash scripts/test.bash'));
       expect(format, contains('packages'));
+      expect(
+        makefile,
+        isNot(contains('dart format --output=none --set-exit-if-changed lib test packages')),
+      );
+      expect(makefile, contains('bash scripts/format.bash --check'));
+      for (final skipped in ["'*/build/*'", "'*.*.dart'", "'*/.*/*'"]) {
+        expect(format, contains(skipped));
+      }
       expect(test, contains('packages/*/'));
     });
   });

@@ -1,7 +1,14 @@
 #!/bin/bash
 # Format lib/ and test/ of the app and of every package (packages/*), skipping generated files
-# (*.g.dart, *.freezed.dart, ...) and build output. The line length comes from formatter.page_width
-# in analysis_options.yaml.
+# (*.g.dart, *.freezed.dart, ...), build output and hidden folders. The line length comes from
+# formatter.page_width in analysis_options.yaml. `--check` changes nothing and fails when a file
+# is not formatted (CI).
 set -euo pipefail
 
-find lib test packages -name '*.dart' ! -name '*.*.dart' -not -path '*/build/*' -exec dart format {} +
+flags=()
+if [ "${1:-}" = "--check" ]; then
+  flags=(--output=none --set-exit-if-changed)
+fi
+
+find lib test packages -name '*.dart' ! -name '*.*.dart' -not -path '*/build/*' -not -path '*/.*/*' \
+  -exec dart format ${flags[@]+"${flags[@]}"} {} +

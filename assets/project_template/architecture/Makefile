@@ -22,7 +22,7 @@ all: generate format analyze test ## Generate, format, analyze and test
 .PHONY: ci
 ci: ## What CI runs: locked dependencies, format check, generated code, analyze, test
 	@flutter pub get --enforce-lockfile
-	@dart format --output=none --set-exit-if-changed lib test packages
+	@bash scripts/format.bash --check
 	@bash scripts/generate.bash
 	@flutter analyze --no-pub
 	@bash scripts/test.bash
@@ -70,7 +70,7 @@ fix: ## Apply the analyzer's fixes, then format
 
 .PHONY: analyze
 analyze: get ## Check formatting and analyze
-	@dart format --output=none --set-exit-if-changed lib test packages
+	@bash scripts/format.bash --check
 	@flutter analyze --no-pub
 
 .PHONY: test
