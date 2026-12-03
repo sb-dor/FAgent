@@ -55,11 +55,7 @@ class _AddMemberFormState extends State<AddMemberForm> {
   bool _packageEdited = false;
 
   MemberKind _kind = MemberKind.flutterApp;
-  Set<FlutterPlatform> _platforms = const <FlutterPlatform>{
-    FlutterPlatform.ios,
-    FlutterPlatform.android,
-    FlutterPlatform.macos,
-  };
+  Set<FlutterPlatform> _platforms = FlutterPlatform.values.toSet();
   late NewProjectTemplate _template;
 
   /// Whether the project has `packages/ui`; `null` until known.

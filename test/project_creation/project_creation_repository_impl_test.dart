@@ -1193,7 +1193,7 @@ void main() {
         '--project-name',
         'shop_app',
         '--platforms',
-        'ios,android,macos',
+        'ios,android,macos,web,windows,linux',
         '--no-pub',
         p.join(root(), 'apps', 'app'),
       ]);

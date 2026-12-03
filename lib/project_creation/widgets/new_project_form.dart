@@ -63,11 +63,7 @@ class _NewProjectFormState extends State<NewProjectForm> {
 
   /// The folder `<parent>/<name>` goes into; `null` until the suggestion has arrived.
   String? _parent;
-  Set<FlutterPlatform> _platforms = const <FlutterPlatform>{
-    FlutterPlatform.ios,
-    FlutterPlatform.android,
-    FlutterPlatform.macos,
-  };
+  Set<FlutterPlatform> _platforms = FlutterPlatform.values.toSet();
   FlutterProjectType _type = FlutterProjectType.app;
   ProjectStructure _structure = ProjectStructure.single;
   late NewProjectTemplate _template;

@@ -135,8 +135,15 @@ abstract class NewProjectRequest with _$NewProjectRequest {
     /// The folder `<parent>/<name>` is created in.
     required String parent,
 
-    /// The platforms to generate.
-    @Default(<FlutterPlatform>{FlutterPlatform.ios, FlutterPlatform.android, FlutterPlatform.macos})
+    /// The platforms to generate: all of them unless the user unticks some.
+    @Default(<FlutterPlatform>{
+      FlutterPlatform.ios,
+      FlutterPlatform.android,
+      FlutterPlatform.macos,
+      FlutterPlatform.web,
+      FlutterPlatform.windows,
+      FlutterPlatform.linux,
+    })
     Set<FlutterPlatform> platforms,
 
     /// What kind of project to create.

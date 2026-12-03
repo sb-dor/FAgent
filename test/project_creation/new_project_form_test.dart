@@ -209,9 +209,9 @@ void main() {
     expect(platformOn(tester, FlutterPlatform.ios), isTrue);
     expect(platformOn(tester, FlutterPlatform.android), isTrue);
     expect(platformOn(tester, FlutterPlatform.macos), isTrue);
-    expect(platformOn(tester, FlutterPlatform.web), isFalse);
-    expect(platformOn(tester, FlutterPlatform.windows), isFalse);
-    expect(platformOn(tester, FlutterPlatform.linux), isFalse);
+    expect(platformOn(tester, FlutterPlatform.web), isTrue);
+    expect(platformOn(tester, FlutterPlatform.windows), isTrue);
+    expect(platformOn(tester, FlutterPlatform.linux), isTrue);
     expect(find.text('My architecture'), findsOneWidget);
     expect(find.text('Plain flutter create'), findsOneWidget);
     expect(find.text('From a git template…'), findsOneWidget);
@@ -465,8 +465,8 @@ void main() {
     await typeName(tester, 'avera_booking');
     expect(canCreate(tester), isTrue);
 
-    for (final platform in <String>['ios', 'android', 'macos']) {
-      await tester.tap(find.byKey(ValueKey<String>('platform-$platform')));
+    for (final platform in FlutterPlatform.values) {
+      await tester.tap(find.byKey(ValueKey<String>('platform-${platform.name}')));
       await tester.pump();
     }
 
@@ -548,7 +548,13 @@ void main() {
     expect(request.org, 'com.example');
     expect(request.applicationId, 'com.example.avera_booking');
     expect(request.parent, '/Users/test/StudioProjects');
-    expect(request.platforms, <FlutterPlatform>{FlutterPlatform.ios, FlutterPlatform.android});
+    expect(request.platforms, <FlutterPlatform>{
+      FlutterPlatform.ios,
+      FlutterPlatform.android,
+      FlutterPlatform.web,
+      FlutterPlatform.windows,
+      FlutterPlatform.linux,
+    });
     expect(request.template, NewProjectTemplate.plain);
     expect(request.gitInit, isFalse);
     expect(request.openChat, isTrue);
@@ -957,8 +963,8 @@ void main() {
   testWidgets('a package needs no platform and has no template', (tester) async {
     await openDialog(tester);
     await typeName(tester, 'avera_booking');
-    for (final platform in <String>['ios', 'android', 'macos']) {
-      await tester.tap(find.byKey(ValueKey<String>('platform-$platform')));
+    for (final platform in FlutterPlatform.values) {
+      await tester.tap(find.byKey(ValueKey<String>('platform-${platform.name}')));
       await tester.pump();
     }
     expect(canCreate(tester), isFalse);
@@ -993,7 +999,8 @@ void main() {
 
     final request = memory.requests.single;
     expect(request.type, FlutterProjectType.plugin);
-    expect(request.platforms, contains(FlutterPlatform.web));
+    expect(request.platforms, isNot(contains(FlutterPlatform.web)));
+    expect(request.platforms, contains(FlutterPlatform.ios));
     await disposeTestApp(tester, dependencies);
   });
 

@@ -405,7 +405,13 @@ void main() {
     final request = memory.memberRequests.single;
     expect(request.kind, MemberKind.flutterApp);
     expect(request.org, 'dev.shop');
-    expect(request.platforms, <FlutterPlatform>{FlutterPlatform.android, FlutterPlatform.macos});
+    expect(request.platforms, <FlutterPlatform>{
+      FlutterPlatform.android,
+      FlutterPlatform.macos,
+      FlutterPlatform.web,
+      FlutterPlatform.windows,
+      FlutterPlatform.linux,
+    });
     expect(request.template, NewProjectTemplate.plain);
     expect(request.gitRepo, isTrue);
   });
