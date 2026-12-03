@@ -22,10 +22,10 @@ all: generate format analyze test ## Generate, format, analyze and test
 .PHONY: ci
 ci: ## What CI runs: locked dependencies, format check, generated code, analyze, test
 	@flutter pub get --enforce-lockfile
-	@dart format --output=none --set-exit-if-changed lib test
-	@dart run build_runner build --delete-conflicting-outputs
+	@dart format --output=none --set-exit-if-changed lib test packages
+	@bash scripts/generate.bash
 	@flutter analyze --no-pub
-	@flutter test --no-pub --coverage
+	@bash scripts/test.bash
 
 .PHONY: precommit
 precommit: all ## Check the branch before a commit
@@ -48,13 +48,12 @@ outdated: get ## List outdated dependencies
 	@flutter pub outdated --show-all --dev-dependencies --transitive
 
 .PHONY: generate
-generate: get ## Generate code (freezed, drift, json) and format it
-	@dart run build_runner build --delete-conflicting-outputs
-	@dart format lib test
+generate: get ## Generate code (freezed, drift, json) of the app and every package, and format it
+	@bash scripts/generate.bash
 
 .PHONY: watch
 watch: get ## Regenerate code on every change
-	@dart run build_runner watch --delete-conflicting-outputs
+	@dart run build_runner watch --workspace --delete-conflicting-outputs
 
 .PHONY: l10n
 l10n: ## Generate the localizations from the .arb files
@@ -62,21 +61,21 @@ l10n: ## Generate the localizations from the .arb files
 
 .PHONY: format
 format: ## Format the code
-	@dart format lib test
+	@bash scripts/format.bash
 
 .PHONY: fix
 fix: ## Apply the analyzer's fixes, then format
 	@dart fix --apply
-	@dart format lib test
+	@bash scripts/format.bash
 
 .PHONY: analyze
 analyze: get ## Check formatting and analyze
-	@dart format --output=none --set-exit-if-changed lib test
+	@dart format --output=none --set-exit-if-changed lib test packages
 	@flutter analyze --no-pub
 
 .PHONY: test
-test: get ## Run the tests with coverage
-	@flutter test --no-pub --coverage
+test: get ## Run the tests of the app and every package, with coverage
+	@bash scripts/test.bash
 
 .PHONY: run
 run: get ## Run the app (ENV=development by default)

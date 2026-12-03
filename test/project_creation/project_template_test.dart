@@ -1319,6 +1319,27 @@ void main() {
       ).firstMatch(makefile);
       expect(run?.group(1), contains(r'$(SENTRY)'));
     });
+
+    test('one app generates, formats and tests every workspace member', () async {
+      final makefile = await rootBundle.loadString('${projectTemplateRoot}Makefile');
+      final generate = await rootBundle.loadString('${projectTemplateRoot}scripts/generate.bash');
+      final format = await rootBundle.loadString('${projectTemplateRoot}scripts/format.bash');
+      final test = await rootBundle.loadString('${projectTemplateRoot}scripts/test.bash');
+      expect(
+        generate,
+        contains('dart run build_runner build --workspace --delete-conflicting-outputs'),
+      );
+      expect(
+        makefile,
+        contains('dart run build_runner watch --workspace --delete-conflicting-outputs'),
+      );
+      expect(makefile, isNot(contains(RegExp('build_runner (build|watch) --delete'))));
+      expect(makefile, contains('bash scripts/generate.bash'));
+      expect(makefile, contains('bash scripts/format.bash'));
+      expect(makefile, contains('bash scripts/test.bash'));
+      expect(format, contains('packages'));
+      expect(test, contains('packages/*/'));
+    });
   });
 }
 
