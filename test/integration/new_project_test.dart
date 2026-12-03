@@ -17,9 +17,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 /// Creates a project from the "My architecture" template with the real `flutter` (no git) in a
-/// temp folder, then runs `flutter test` in it (the copied tests of the telemetry module included)
-/// and builds it for the web: the gate for the skeleton in `assets/project_template/architecture/` and the module in
-/// `lib/_core/telemetry/` (the creation itself runs `flutter analyze`). Then
+/// temp folder, then runs its `scripts/test.bash` (the app and every package with tests: the copied
+/// tests of the telemetry module in `packages/telemetry/` and those of `packages/api_client/`),
+/// `scripts/format.bash --check`, the `build_runner` commands of the packages' READMEs, and builds
+/// it for the web: the gate for the skeleton in `assets/project_template/architecture/` and the
+/// module in `lib/_core/telemetry/` (the creation itself runs `flutter analyze`). Then
 /// creates a monorepo (`packages/ui` and the shared `telemetry`, `database` and `api_client`), adds
 /// a member of every kind to it and runs `make analyze`, `make test` (the module's tests in
 /// `packages/telemetry/test/` included), a macOS and a web build in it: the gate for
@@ -104,46 +106,68 @@ void main() {
       // ignore: avoid_print
       print(report(last));
 
-      // The tests of the telemetry module came with it, and run with the project's own.
-      final moduleTests = io.Directory(
-        p.join(root.path, 'skeleton_probe', 'test', '_core', 'telemetry'),
-      );
-      expect(moduleTests.existsSync(), isTrue);
+      final project = p.join(root.path, 'skeleton_probe');
+      Future<String> run(String executable, List<String> arguments, {String? inFolder}) async {
+        final result = await io.Process.run(
+          executable,
+          arguments,
+          workingDirectory: inFolder ?? project,
+          environment: environment.variables,
+        );
+        expect(
+          result.exitCode,
+          0,
+          reason: '$executable ${arguments.join(' ')}\n${result.stdout}\n${result.stderr}',
+        );
+        return '${result.stdout}';
+      }
+
+      // The tests of the telemetry module came with it, in its package: none in the app.
+      final moduleTests = io.Directory(p.join(project, 'packages', 'telemetry', 'test'));
       expect(
         moduleTests.listSync().whereType<io.File>(),
         hasLength(telemetryModuleTestFiles.length),
       );
-
-      final tested = await io.Process.run(
-        flutter,
-        const <String>['test'],
-        workingDirectory: p.join(root.path, 'skeleton_probe'),
-        environment: environment.variables,
+      expect(io.Directory(p.join(project, 'test', '_core', 'telemetry')).existsSync(), isFalse);
+      expect(
+        io.File(p.join(project, 'packages', 'api_client', 'test', 'api_client_http_test.dart'))
+            .existsSync(),
+        isTrue,
       );
-      expect(tested.exitCode, 0, reason: '${tested.stdout}\n${tested.stderr}');
-      expect(tested.stdout, contains('test/_core/telemetry/'));
+
+      // The project's own script runs the app's tests, then those of every package with a test/.
+      final tested = await run('bash', const <String>['scripts/test.bash']);
+      expect(tested, isNot(contains('Some tests failed')));
+      for (final name in const <String>['telemetry', 'api_client', 'analytics']) {
+        final start = tested.indexOf('==> packages/$name/');
+        expect(start, isNot(-1), reason: '$name\n$tested');
+        final next = tested.indexOf('==> ', start + 1);
+        final section = tested.substring(start, next == -1 ? tested.length : next);
+        expect(section, contains('All tests passed!'), reason: '$name\n$section');
+      }
+
+      // The commands of the packages' READMEs: one package, then the whole workspace.
+      await run('dart', const <String>[
+        'run',
+        'build_runner',
+        'build',
+        '-d',
+      ], inFolder: p.join(project, 'packages', 'database'));
+      await run('dart', const <String>['run', 'build_runner', 'build', '--workspace', '-d']);
 
       // The asset bundle compiles the shader of packages/ui: a wrong path in pubspec.yaml fails
       // here, not in `analyze` or `test`.
-      final bundled = await io.Process.run(
-        flutter,
-        const <String>['build', 'bundle'],
-        workingDirectory: p.join(root.path, 'skeleton_probe'),
-        environment: environment.variables,
-      );
-      expect(bundled.exitCode, 0, reason: '${bundled.stdout}\n${bundled.stderr}');
+      await run(flutter, const <String>['build', 'bundle']);
 
       // The web build takes the console-only `ErrorUtil`: the module (drift, `dart:io`) stays out.
-      final web = await io.Process.run(
-        flutter,
-        const <String>['build', 'web'],
-        workingDirectory: p.join(root.path, 'skeleton_probe'),
-        environment: environment.variables,
-      );
-      expect(web.exitCode, 0, reason: '${web.stdout}\n${web.stderr}');
+      await run(flutter, const <String>['build', 'web']);
+
+      // `make analyze` checks the format: a fresh project passes it (nothing above changes a
+      // source file).
+      await run('bash', const <String>['scripts/format.bash', '--check']);
     },
     skip: enabled ? false : 'set FLUTTER_RUN_TEST=1 to run (needs the network)',
-    timeout: const Timeout(Duration(minutes: 10)),
+    timeout: const Timeout(Duration(minutes: 20)),
   );
 
   test(
@@ -382,10 +406,18 @@ ${block('Testing a bloc')}
         final pubspec = io.File(p.join(project, 'pubspec.yaml')).readAsStringSync();
         if (reporter == CrashReporter.crashlytics) {
           expect(pubspec, allOf(contains('firebase_core:'), contains('firebase_crashlytics:')));
-          expect(pubspec, contains('sentry:'));
+          // Sentry stays for the platforms Crashlytics lacks: a dependency of packages/telemetry.
+          expect(
+            io.File(p.join(project, 'packages', 'telemetry', 'pubspec.yaml')).readAsStringSync(),
+            contains('sentry:'),
+          );
         } else {
           expect(pubspec, isNot(contains('sentry')));
           expect(pubspec, isNot(contains('firebase')));
+          expect(
+            io.File(p.join(project, 'packages', 'telemetry', 'pubspec.yaml')).readAsStringSync(),
+            isNot(contains('sentry')),
+          );
         }
         // packages/analytics is a workspace member with its own packages and tests.
         expect(pubspec, contains('  - packages/analytics\n'));
@@ -416,15 +448,29 @@ ${block('Testing a bloc')}
           ),
         );
 
+        // The module's tests are in its package, without the Sentry gateway's for the log only.
+        final moduleTests = io.Directory(p.join(project, 'packages', 'telemetry', 'test'));
+        expect(
+          moduleTests.listSync().whereType<io.File>(),
+          hasLength(telemetryModuleTestFilesFor(reporter).length),
+          reason: reporter.name,
+        );
         final tested = await io.Process.run(
-          flutter,
-          const <String>['test'],
+          'bash',
+          const <String>['scripts/test.bash'],
           workingDirectory: project,
           environment: environment.variables,
         );
         expect(tested.exitCode, 0, reason: '${tested.stdout}\n${tested.stderr}');
-        expect(tested.stdout, contains('test/_core/telemetry/'));
+        expect(tested.stdout, contains('==> packages/telemetry/'));
+        expect(tested.stdout, isNot(contains('Some tests failed')));
+        // Only Crashlytics keeps a telemetry test in the app: that of its reporter.
+        expect(
+          io.Directory(p.join(project, 'test', '_core', 'telemetry')).existsSync(),
+          reporter == CrashReporter.crashlytics,
+        );
         if (reporter == CrashReporter.crashlytics) {
+          expect(tested.stdout, contains('test/_core/telemetry/'));
           // The reporter's own test: no gateway and one log line while Firebase is not set up.
           final own = await io.Process.run(
             flutter,
@@ -437,7 +483,7 @@ ${block('Testing a bloc')}
         }
       },
       skip: enabled ? false : 'set FLUTTER_RUN_TEST=1 to run (needs the network)',
-      timeout: const Timeout(Duration(minutes: 10)),
+      timeout: const Timeout(Duration(minutes: 15)),
     );
   }
 
