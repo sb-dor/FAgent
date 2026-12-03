@@ -133,6 +133,11 @@ void main() {
     'window_class.dart',
     // Lazebny, page 2.
     'analytics_event.dart',
+    // The analytics rule (sizzle_starter's analytics package).
+    'product_events.dart',
+    'log_analytics_reporter.dart',
+    'firebase_analytics_reporter.dart',
+    'merged_analytics_reporter.dart',
     'map_in_chunks.dart',
     'profile_screen_data.dart',
     'settings_model.dart',
@@ -153,6 +158,7 @@ void main() {
 
   test('the built-in rules are the expected set', () {
     expect(ruleFiles.map(name).toSet(), <String>{
+      'analytics',
       'architecture',
       'controllers',
       'bloc',
@@ -345,8 +351,9 @@ void main() {
         'Changing shared code',
         'Several services behind one interface',
         'Cache and network as two methods',
-        'Analytics events',
       ],
+      // The analytics events and the reporter moved here from architecture.md.
+      'analytics': <String>['The package', 'Events', 'The reporter', 'Several services', 'Testing'],
       'widgets': <String>[
         'Performance',
         'Animations',

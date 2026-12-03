@@ -6,7 +6,7 @@ import 'package:{{package}}/_core/telemetry/telemetry_setup.dart' show isSocketE
 
 /// The packages of this project: their stack frames count as its own in the fingerprint and in
 /// the crash reporter. Add a package of the project here when it gets one.
-const Set<String> projectPackages = <String>{'{{package}}', 'ui'};
+const Set<String> projectPackages = <String>{'{{package}}', 'ui', 'analytics'};
 
 /// Whether [error] is expected: the user or the outside world caused it and the UI shows it. It is
 /// written to the log, but not queued for the crash reporter. The one place that decides (see

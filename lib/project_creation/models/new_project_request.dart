@@ -78,6 +78,16 @@ enum CrashReporter {
   logOnly,
 }
 
+/// Where the skeleton's app sends its analytics: `packages/analytics` of the project.
+enum AnalyticsService {
+  /// Firebase Analytics on Android, iOS, macOS and the web (the log elsewhere, and until
+  /// `flutterfire configure` connects the project).
+  firebase,
+
+  /// No service: the events go to the log.
+  logOnly,
+}
+
 /// The package a project's business logic is written with. The project gets the rule of this one
 /// only (`docs/rules/controllers.md` or `docs/rules/bloc.md`) and, with the architecture skeleton,
 /// its observer and packages.
@@ -152,6 +162,10 @@ abstract class NewProjectRequest with _$NewProjectRequest {
 
     /// Where the skeleton's app reports its errors; only the architecture skeleton has one.
     @Default(CrashReporter.sentry) CrashReporter crashReporter,
+
+    /// Where the skeleton's app sends its analytics (`packages/analytics`); only the architecture
+    /// skeleton has one.
+    @Default(AnalyticsService.logOnly) AnalyticsService analytics,
 
     /// The state management package: decides the rule the project gets and, with the skeleton,
     /// its observer and packages. Only a [type] that [FlutterProjectType.hasStateManagement] uses it.

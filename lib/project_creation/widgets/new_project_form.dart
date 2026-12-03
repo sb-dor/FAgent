@@ -72,6 +72,7 @@ class _NewProjectFormState extends State<NewProjectForm> {
   ProjectStructure _structure = ProjectStructure.single;
   late NewProjectTemplate _template;
   CrashReporter _crashReporter = CrashReporter.sentry;
+  AnalyticsService _analytics = AnalyticsService.logOnly;
   StateManagement _stateManagement = StateManagement.control;
   bool _gitInit = true;
   bool _openChat = true;
@@ -278,6 +279,7 @@ class _NewProjectFormState extends State<NewProjectForm> {
         appFolder: _appFolder.text,
         appPackage: _monorepo ? _appPackage.text : null,
         crashReporter: _crashReporter,
+        analytics: _analytics,
         stateManagement: _stateManagement,
       ),
     );
@@ -405,6 +407,8 @@ class _NewProjectFormState extends State<NewProjectForm> {
           if (_templateUsed == NewProjectTemplate.architecture) ...<Widget>[
             gap,
             _crashReporterField(context),
+            gap,
+            _analyticsField(context),
           ],
         ],
         if (_type.hasStateManagement) ...<Widget>[gap, _stateManagementField(context)],
@@ -530,6 +534,32 @@ class _NewProjectFormState extends State<NewProjectForm> {
               selected: reporter == _crashReporter,
               exclusive: true,
               onTap: () => setState(() => _crashReporter = reporter),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Where the skeleton's app sends its analytics: `packages/analytics` of the project.
+  Widget _analyticsField(BuildContext context) {
+    final localization = Localization.of(context);
+    return CreationField(
+      label: localization.newProjectAnalytics,
+      child: Wrap(
+        key: const ValueKey<String>('new-project-analytics'),
+        spacing: 6,
+        runSpacing: 6,
+        children: <Widget>[
+          for (final (service, label) in <(AnalyticsService, String)>[
+            (AnalyticsService.firebase, localization.newProjectAnalyticsFirebase),
+            (AnalyticsService.logOnly, localization.newProjectAnalyticsLogOnly),
+          ])
+            OptionChip(
+              key: ValueKey<String>('analytics-${service.name}'),
+              label: label,
+              selected: service == _analytics,
+              exclusive: true,
+              onTap: () => setState(() => _analytics = service),
             ),
         ],
       ),

@@ -1,0 +1,19 @@
+name: analytics
+description: Analytics events and the reporter that sends them.
+publish_to: 'none'
+version: 1.0.0
+
+environment:
+  sdk: ^3.10.4
+
+# https://dart.dev/tools/pub/workspaces
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  # Test
+  flutter_test:
+    sdk: flutter

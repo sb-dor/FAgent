@@ -258,13 +258,16 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
   }
 
   /// Undoes an add that did not get to its commit: unstages what it staged, deletes the member's
-  /// folder and puts the root's `pubspec.lock` back. Touches nothing else. Never throws.
+  /// folder (and the `packages/analytics` it wrote) and puts the root's `pubspec.lock` back.
+  /// Touches nothing else. Never throws.
   Future<void> _rollBack(_Run run, NewMemberRequest member) async {
     if (run.staged case final paths?) await _unstage(member, paths);
     String line;
     try {
       final folder = Directory(member.path);
       if (folder.existsSync()) await folder.delete(recursive: true);
+      final analytics = Directory(p.join(member.projectPath, 'packages', 'analytics'));
+      if (run.wroteAnalytics && analytics.existsSync()) await analytics.delete(recursive: true);
       final lock = File(p.join(member.projectPath, 'pubspec.lock'));
       if (run.savedLock case final bytes?) {
         await lock.writeAsBytes(bytes, flush: true);
@@ -373,7 +376,8 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
         run
           ..memberReporter = await _sharedCrashReporter(root)
           // The same state management as the apps already there (their pubspec.yaml).
-          ..memberStateManagement = _stateManagementOf(root);
+          ..memberStateManagement = _stateManagementOf(root)
+          ..memberAnalytics = await _sharedAnalytics(root);
       }
     }
     switch (run.steps[index].kind) {
@@ -402,7 +406,12 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
               accepted: const <int>{0, 1},
             ) ==
             0;
-        final paths = <String>[member!.relative, if (!lockIgnored) 'pubspec.lock'];
+        final paths = <String>[
+          member!.relative,
+          // A monorepo made before packages/analytics gets it with its first add.
+          if (run.wroteAnalytics) 'packages/analytics',
+          if (!lockIgnored) 'pubspec.lock',
+        ];
         run.staged = paths;
         await _command(run, index, git, <String>['add', ...paths], workingDirectory: root);
         await _command(
@@ -470,6 +479,18 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
         if (member != null) {
           final reporter = run.memberReporter!;
           final stateManagement = run.memberStateManagement ?? StateManagement.control;
+          // A monorepo made before packages/analytics gets it, log only, with this add.
+          final analytics = run.memberAnalytics;
+          if (analytics == null) {
+            run.wroteAnalytics = true;
+            await _writeAnalyticsPackage(
+              run,
+              index,
+              root,
+              AnalyticsService.logOnly,
+              monorepo: true,
+            );
+          }
           await _writeAppSkeleton(
             run,
             index,
@@ -491,8 +512,9 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
             fixIn: member.path,
             crashReporter: reporter,
             stateManagement: stateManagement,
+            installAnalytics: analytics == null ? AnalyticsService.logOnly : null,
           );
-          run.noteReporter(reporter);
+          run.noteReporter(reporter, analytics: analytics ?? AnalyticsService.logOnly);
           return;
         }
         final request = run.request;
@@ -501,6 +523,7 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
           await _writeUiPackage(run, index, root);
           await _writeSharedPackages(run, index, root, request.crashReporter);
         }
+        await _writeAnalyticsPackage(run, index, root, request.analytics, monorepo: monorepo);
         await _writeAppSkeleton(
           run,
           index,
@@ -522,8 +545,9 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
           packagesWritten: true,
           crashReporter: request.crashReporter,
           stateManagement: request.stateManagement,
+          installAnalytics: request.analytics,
         );
-        run.noteReporter(request.crashReporter);
+        run.noteReporter(request.crashReporter, analytics: request.analytics);
       case CreationStepKind.analyze:
         // An added member is checked alone; a new project as a whole.
         await _command(run, index, await _flutter(run), const <String>[
@@ -551,7 +575,8 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
   /// `pub get` at the root, `build_runner` in [buildIn] (over the whole [workspace] or that package
   /// alone), and the imports sorted in [fixIn]. With [addRootBuildRunner] the root gets
   /// `build_runner` first. The `pub add`s have the packages of [crashReporter] and of
-  /// [stateManagement]; an app in `apps/` depends on the shared packages by path.
+  /// [stateManagement]; an app in `apps/` depends on the shared packages by path. With
+  /// [installAnalytics] the freshly written `packages/analytics` gets its packages.
   Future<void> _installSkeleton(
     _Run run,
     int index, {
@@ -561,6 +586,7 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
     required String fixIn,
     required CrashReporter crashReporter,
     required StateManagement stateManagement,
+    AnalyticsService? installAnalytics,
     bool packagesWritten = false,
     bool addRootBuildRunner = false,
   }) async {
@@ -572,6 +598,7 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
       'add',
       ...skeletonPubAddArgumentsFor(
         uiPath: oneApp ? 'packages/ui' : p.join('..', '..', 'packages', 'ui'),
+        analyticsPath: oneApp ? 'packages/analytics' : p.join('..', '..', 'packages', 'analytics'),
         sharedPackagesPath: oneApp ? null : p.join('..', '..', 'packages'),
         crashReporter: crashReporter,
         stateManagement: stateManagement,
@@ -584,6 +611,15 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
         'add',
         ...uiPubAddArguments,
       ], workingDirectory: p.join(root, 'packages', 'ui'));
+    }
+    if (installAnalytics != null) {
+      await _command(run, index, flutter, <String>[
+        'pub',
+        'add',
+        ...analyticsPubAddArguments(installAnalytics),
+      ], workingDirectory: p.join(root, 'packages', 'analytics'));
+    }
+    if (packagesWritten) {
       if (!oneApp) {
         for (final name in monorepoSharedPackages) {
           await _command(run, index, flutter, <String>[
@@ -774,6 +810,46 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
     to: root,
     package: run.request.name,
   );
+
+  /// Writes `packages/analytics` of [service] at [root]: next to `packages/ui` in one app, among the
+  /// shared packages of a [monorepo], which also keeps the choice in [analyticsConfigPath] for
+  /// "Add to project". Like `packages/ui` it keeps its template's SDK constraint.
+  Future<void> _writeAnalyticsPackage(
+    _Run run,
+    int index,
+    String root,
+    AnalyticsService service, {
+    required bool monorepo,
+  }) async {
+    final files = analyticsPackageFiles(service);
+    await _copyTemplate(
+      run,
+      index,
+      assetRoot: projectTemplateRoot,
+      files: files.keys.toList(),
+      to: root,
+      package: p.basename(root),
+      renamed: files,
+    );
+    if (!monorepo) return;
+    await File(p.join(root, analyticsConfigPath)).writeAsString(analyticsConfig(service));
+    run.addLine(index, '✎ $analyticsConfigPath');
+  }
+
+  /// The analytics of the monorepo at [root]: what [analyticsConfigPath] names, the log when it
+  /// names none; `null` when the monorepo has no `packages/analytics` (made before it).
+  Future<AnalyticsService?> _sharedAnalytics(String root) async {
+    if (!File(p.join(root, 'packages', 'analytics', 'pubspec.yaml')).existsSync()) return null;
+    final file = File(p.join(root, analyticsConfigPath));
+    try {
+      if (file.existsSync()) {
+        return readAnalyticsConfig(await file.readAsString()) ?? AnalyticsService.logOnly;
+      }
+    } on FileSystemException catch (error, stackTrace) {
+      l.w('Project creation | reading $analyticsConfigPath failed: $error', stackTrace);
+    }
+    return AnalyticsService.logOnly;
+  }
 
   /// Writes the shared packages of a monorepo at [root] ([monorepoSharedPackages]): their pubspecs
   /// (on the root's SDK constraint) and public libraries, the one app's database and HTTP client in
@@ -1068,6 +1144,7 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
       '# The packages of this repository: https://dart.dev/tools/pub/workspaces',
       'workspace:',
       '  - packages/ui',
+      '  - packages/analytics',
       '',
     ]);
     await pubspec.writeAsString(lines.join('\n'));
@@ -1244,6 +1321,13 @@ final class _Run {
   /// first step.
   StateManagement? memberStateManagement;
 
+  /// The analytics of an add with the skeleton, read from the monorepo before its first step;
+  /// `null` when the monorepo has no `packages/analytics` yet.
+  AnalyticsService? memberAnalytics;
+
+  /// The add wrote `packages/analytics`: it goes into the commit, and a rollback deletes it.
+  bool wroteAnalytics = false;
+
   /// The root's `pubspec.lock` before an add; `null` when there was none.
   Uint8List? savedLock;
 
@@ -1288,10 +1372,10 @@ final class _Run {
     controller.add(CreationRun(steps: steps, notes: notes));
   }
 
-  /// Notes what the skeleton with [reporter] leaves to the user: Crashlytics needs
-  /// `flutterfire configure`. The step's done snapshot carries it.
-  void noteReporter(CrashReporter reporter) {
-    if (reporter == CrashReporter.crashlytics) {
+  /// Notes what the skeleton with [reporter] and [analytics] leaves to the user: Crashlytics and
+  /// Firebase Analytics need `flutterfire configure`. The step's done snapshot carries it.
+  void noteReporter(CrashReporter reporter, {required AnalyticsService analytics}) {
+    if (reporter == CrashReporter.crashlytics || analytics == AnalyticsService.firebase) {
       notes = const <CreationNote>[CreationNote.flutterfireConfigure];
     }
   }

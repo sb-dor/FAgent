@@ -10,6 +10,7 @@ void main() {
     expect(
       files!.keys,
       unorderedEquals(<String>[
+        'rules/analytics.md',
         'rules/architecture.md',
         'rules/controllers.md',
         'rules/bloc.md',

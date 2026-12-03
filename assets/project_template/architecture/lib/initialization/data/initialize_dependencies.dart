@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:analytics/analytics.dart';
 import 'package:l/l.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:{{package}}/_core/constant/config.dart';
@@ -65,6 +66,8 @@ final Map<String, _InitializationStep> _initializationSteps = <String, _Initiali
     projectPackages: projectPackages,
     defer: (name, step) => dependencies.errorLogClosers.add(step),
   ),
+  // Never fails: without a service the events go to the log (docs/rules/analytics.md).
+  'Analytics': (dependencies) async => dependencies.analytics = await createAnalyticsReporter(),
   'Open shared preferences': (dependencies) async =>
       dependencies.sharedPreferences = await SharedPreferencesWithCache.create(
         cacheOptions: const SharedPreferencesWithCacheOptions(),

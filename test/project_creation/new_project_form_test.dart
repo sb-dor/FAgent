@@ -776,6 +776,69 @@ void main() {
     await disposeTestApp(tester, dependencies);
   });
 
+  const analyticsKey = ValueKey<String>('new-project-analytics');
+  Finder analyticsOption(String label) =>
+      find.descendant(of: find.byKey(analyticsKey), matching: find.text(label));
+
+  testWidgets('analytics: two options for My architecture, log only by default', (tester) async {
+    await openDialog(tester);
+    await typeName(tester, 'avera_booking');
+
+    expect(find.text('Analytics'), findsOneWidget);
+    for (final label in const <String>['Firebase Analytics', 'Log only']) {
+      expect(analyticsOption(label), findsOneWidget, reason: label);
+    }
+    await tester.tap(createButton());
+    await tester.pumpAndSettle();
+
+    expect(memory.requests.single.analytics, AnalyticsService.logOnly);
+    await disposeTestApp(tester, dependencies);
+  });
+
+  testWidgets('analytics: the request carries Firebase Analytics, in a monorepo too', (
+    tester,
+  ) async {
+    await openDialog(tester);
+    await typeName(tester, 'shop');
+    await tester.tap(find.byKey(const ValueKey<String>('structure-monorepo')));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(analyticsOption('Firebase Analytics'));
+    await tester.tap(analyticsOption('Firebase Analytics'));
+    await tester.pumpAndSettle();
+    await tester.tap(createButton());
+    await tester.pumpAndSettle();
+
+    expect(memory.requests.single.analytics, AnalyticsService.firebase);
+    await disposeTestApp(tester, dependencies);
+  });
+
+  testWidgets('analytics: hidden for Empty and for another type', (tester) async {
+    await openDialog(tester);
+    await tester.tap(find.byKey(const ValueKey<String>('template-plain')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(analyticsKey), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey<String>('template-architecture')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(analyticsKey), findsOneWidget);
+
+    await tester.tap(find.text('Package'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(analyticsKey), findsNothing);
+    await disposeTestApp(tester, dependencies);
+  });
+
+  testWidgets('analytics: Russian', (tester) async {
+    await openDialog(tester, locale: const Locale('ru'));
+
+    expect(find.text('Аналитика'), findsOneWidget);
+    for (final label in const <String>['Firebase Analytics', 'Только журнал']) {
+      expect(analyticsOption(label), findsOneWidget, reason: label);
+    }
+    await disposeTestApp(tester, dependencies);
+  });
+
   testWidgets('monorepo shows the first app fields', (tester) async {
     await openDialog(tester);
     await typeName(tester, 'shop');

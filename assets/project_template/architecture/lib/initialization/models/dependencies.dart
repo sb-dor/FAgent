@@ -1,3 +1,4 @@
+import 'package:analytics/analytics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:l/l.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -22,6 +23,10 @@ class Dependencies {
 
   /// Key-value storage with a read cache.
   late final SharedPreferencesWithCache sharedPreferences;
+
+  /// Sends analytics: Firebase Analytics or the log, as the project was created
+  /// (`packages/analytics`, docs/rules/analytics.md). Controllers get it in their constructor.
+  late final IAnalyticsReporter analytics;
 
   /// The error log, the queue and the sender of crash reports; `null` on the web and when
   /// `logs.sqlite` could not be opened (the app works on, errors go to the console).

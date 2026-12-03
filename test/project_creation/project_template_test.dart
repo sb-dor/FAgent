@@ -442,7 +442,7 @@ void main() {
       ]) {
         expect(expected, contains('error is $type'), reason: type);
       }
-      expect(expected, contains("<String>{'my_app', 'ui'}"));
+      expect(expected, contains("<String>{'my_app', 'ui', 'analytics'}"));
       final zone = await filled('lib/_core/telemetry/app_zone.dart');
       expect(zone, contains('ErrorUtil.logError'));
       final main = await filled('lib/main.dart');
@@ -461,6 +461,18 @@ void main() {
       expect(dependencies, contains('TelemetryRuntime? telemetryRuntime'));
       final initialization = await filled('lib/initialization/data/initialization.dart');
       expect(initialization, contains('closeErrorLog()'));
+    });
+
+    test("the second startup step is 'Analytics' and the dependencies hold the reporter", () async {
+      final steps = await filled('lib/initialization/data/initialize_dependencies.dart');
+      final names = RegExp(
+        r"^  '([^']+)': \(dependencies\)",
+        multiLine: true,
+      ).allMatches(steps).map((match) => match.group(1)).toList();
+      expect(names.take(2), <String>['Error log', 'Analytics']);
+      expect(steps, contains('dependencies.analytics = await createAnalyticsReporter()'));
+      final dependencies = await filled('lib/initialization/models/dependencies.dart');
+      expect(dependencies, contains('late final IAnalyticsReporter analytics;'));
     });
 
     test('the Sentry reporter reads its DSN and sends without a switch', () async {
@@ -527,6 +539,88 @@ void main() {
           }
         }
       }
+    });
+  });
+
+  group('analytics', () {
+    test('every analytics file is an asset', () async {
+      for (final service in AnalyticsService.values) {
+        for (final path in analyticsPackageFiles(service).keys) {
+          final text = await rootBundle.loadString('$projectTemplateRoot$path');
+          expect(text, isNotEmpty, reason: path);
+        }
+      }
+    });
+
+    test('Firebase gets the Firebase reporter and its tests, the log only does not', () {
+      final firebase = analyticsPackageFiles(AnalyticsService.firebase);
+      final logOnly = analyticsPackageFiles(AnalyticsService.logOnly);
+      const shared = <String>[
+        'packages/analytics/pubspec.yaml',
+        'packages/analytics/.gitignore',
+        'packages/analytics/lib/analytics.dart',
+        'packages/analytics/lib/src/analytics_event.dart',
+        'packages/analytics/lib/src/analytics_reporter.dart',
+        'packages/analytics/lib/src/log_analytics_reporter.dart',
+        'packages/analytics/lib/src/create_analytics_reporter.dart',
+        'packages/analytics/test/analytics_event_test.dart',
+      ];
+      expect(logOnly.values, unorderedEquals(shared));
+      expect(
+        firebase.values,
+        unorderedEquals(<String>[
+          ...shared,
+          'packages/analytics/lib/src/firebase_analytics_reporter.dart',
+          'packages/analytics/test/firebase_analytics_reporter_test.dart',
+          'packages/analytics/test/create_analytics_reporter_test.dart',
+        ]),
+      );
+    });
+
+    test('a log-only analytics package imports no Firebase', () async {
+      for (final path in analyticsPackageFiles(AnalyticsService.logOnly).keys) {
+        final text = await rootBundle.loadString('$projectTemplateRoot$path');
+        expect(text, isNot(contains("'package:firebase_")), reason: path);
+        expect(text, isNot(contains('firebase_analytics_reporter.dart')), reason: path);
+      }
+    });
+
+    test('the package imports only itself, the SDK and what its pub add installs', () async {
+      for (final service in AnalyticsService.values) {
+        final allowed = <String>{
+          'analytics',
+          'flutter',
+          'flutter_test',
+          ...analyticsPubAddArguments(service),
+        };
+        for (final path in analyticsPackageFiles(service).keys) {
+          final text = await rootBundle.loadString('$projectTemplateRoot$path');
+          for (final match in RegExp(
+            "^(?:import|export) 'package:([a-z_0-9]+)/",
+            multiLine: true,
+          ).allMatches(text)) {
+            expect(allowed, contains(match.group(1)), reason: '${service.name}: $path');
+          }
+        }
+      }
+    });
+
+    test('pub add of each service', () {
+      expect(analyticsPubAddArguments(AnalyticsService.logOnly), <String>['l']);
+      expect(analyticsPubAddArguments(AnalyticsService.firebase), <String>[
+        'l',
+        'firebase_core',
+        'firebase_analytics',
+      ]);
+    });
+
+    test('the analytics config names the service', () {
+      expect(analyticsConfigPath, 'packages/analytics/analytics.yaml');
+      for (final service in AnalyticsService.values) {
+        expect(readAnalyticsConfig(analyticsConfig(service)), service);
+      }
+      expect(readAnalyticsConfig(''), isNull);
+      expect(readAnalyticsConfig('service: posthog'), isNull);
     });
   });
 
@@ -1051,7 +1145,7 @@ void main() {
         expect(expected, contains("import 'package:api_client/api_client.dart';"));
         expect(
           expected,
-          contains("<String>{'my_app', 'ui', 'telemetry', 'database', 'api_client'}"),
+          contains("<String>{'my_app', 'ui', 'analytics', 'telemetry', 'database', 'api_client'}"),
         );
       }
       // One app keeps its own copies.

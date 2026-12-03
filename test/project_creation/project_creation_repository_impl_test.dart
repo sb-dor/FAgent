@@ -322,6 +322,11 @@ void main() {
           ],
           <Object?>[
             _flutter,
+            <String>['pub', 'add', ...analyticsPubAddArguments(AnalyticsService.logOnly)],
+            p.join(path(), 'packages', 'analytics'),
+          ],
+          <Object?>[
+            _flutter,
             <String>['pub', 'get'],
             path(),
           ],
@@ -464,8 +469,55 @@ void main() {
               crashReporterTemplateFiles(CrashReporter.sentry).length +
               stateManagementTemplateFiles(StateManagement.control).length +
               telemetryModuleFiles.length +
-              telemetryModuleTestFiles.length,
+              telemetryModuleTestFiles.length +
+              analyticsPackageFiles(AnalyticsService.logOnly).length,
         ),
+      );
+    });
+
+    test('a one-app project gets packages/analytics as a workspace member', () async {
+      final runs = await build()
+          .create(request(gitInit: false).copyWith(analytics: AnalyticsService.firebase))
+          .toList();
+
+      expect(runs.last.steps.map((step) => step.status), everyElement(CreationStepStatus.done));
+      for (final MapEntry(key: from, value: to) in analyticsPackageFiles(
+        AnalyticsService.firebase,
+      ).entries) {
+        expect(
+          File(p.join(path(), to)).readAsStringSync(),
+          File('$projectTemplateRoot$from').readAsStringSync(),
+          reason: to,
+        );
+      }
+      expect(
+        File(p.join(path(), 'pubspec.yaml')).readAsStringSync(),
+        contains('workspace:\n  - packages/ui\n  - packages/analytics\n'),
+      );
+      expect(File(p.join(path(), analyticsConfigPath)).existsSync(), isFalse);
+      final commands = started.map(
+        (process) => <Object?>[process.arguments, process.workingDirectory],
+      );
+      expect(
+        commands,
+        anyElement(
+          equals(<Object?>[
+            <String>['pub', 'add', ...analyticsPubAddArguments(AnalyticsService.firebase)],
+            p.join(path(), 'packages', 'analytics'),
+          ]),
+        ),
+      );
+      expect(skeletonPubAddArguments, contains('analytics@{path: packages/analytics}'));
+      // Firebase Analytics needs `flutterfire configure`, as Crashlytics does.
+      expect(runs.last.notes, <CreationNote>[CreationNote.flutterfireConfigure]);
+    });
+
+    test('the startup of a new project starts the analytics reporter', () async {
+      await build().create(request(gitInit: false)).toList();
+
+      expect(
+        File(p.join(path(), 'lib/_core/telemetry/expected_failure.dart')).readAsStringSync(),
+        contains("<String>{'avera_booking', 'ui', 'analytics'}"),
       );
     });
 
@@ -722,7 +774,10 @@ void main() {
         ),
       );
       // `packages/ui` is a workspace member, declared right before the dependencies.
-      expect(pubspec, contains('workspace:\n  - packages/ui\n\ndependencies:\n'));
+      expect(
+        pubspec,
+        contains('workspace:\n  - packages/ui\n  - packages/analytics\n\ndependencies:\n'),
+      );
       // The `flutter:` of the dependencies stays as it was.
       expect(pubspec, contains('dependencies:\n  flutter:\n    sdk: flutter\n'));
       expect('generate: true'.allMatches(pubspec), hasLength(1));
@@ -1200,6 +1255,11 @@ void main() {
         contains("export 'package:telemetry/src/error_hub.dart';"),
       );
       expect(read(crashReporterConfigPath), crashReporterConfig(CrashReporter.sentry));
+      expect(read(analyticsConfigPath), analyticsConfig(AnalyticsService.logOnly));
+      for (final to in analyticsPackageFiles(AnalyticsService.logOnly).values) {
+        expect(exists(to), isTrue, reason: to);
+      }
+      expect(read('packages/analytics/pubspec.yaml'), contains('environment:\n  sdk: ^3.10.4\n'));
       for (final name in monorepoSharedPackages) {
         final pubspec = read('packages/$name/pubspec.yaml');
         expect(pubspec, contains('environment:\n  sdk: ^3.14.0\n'), reason: name);
@@ -1220,7 +1280,9 @@ void main() {
         read('apps/app/lib/_core/telemetry/expected_failure.dart'),
         allOf(
           contains("import 'package:api_client/api_client.dart';"),
-          contains("<String>{'shop_app', 'ui', 'telemetry', 'database', 'api_client'}"),
+          contains(
+            "<String>{'shop_app', 'ui', 'analytics', 'telemetry', 'database', 'api_client'}",
+          ),
         ),
       );
       expect(read('apps/app/.gitignore'), contains('config/sentry.local.json'));
@@ -1276,6 +1338,7 @@ void main() {
               'add',
               ...skeletonPubAddArgumentsFor(
                 uiPath: '../../packages/ui',
+                analyticsPath: '../../packages/analytics',
                 sharedPackagesPath: '../../packages',
               ),
             ],
@@ -1285,6 +1348,11 @@ void main() {
             _flutter,
             <String>['pub', 'add', 'material_ui'],
             p.join(root(), 'packages', 'ui'),
+          ],
+          <Object?>[
+            _flutter,
+            <String>['pub', 'add', ...analyticsPubAddArguments(AnalyticsService.logOnly)],
+            p.join(root(), 'packages', 'analytics'),
           ],
           for (final name in monorepoSharedPackages)
             <Object?>[
@@ -1427,8 +1495,14 @@ void main() {
       bool buildRunner = true,
       bool lock = true,
       CrashReporter reporter = CrashReporter.sentry,
+      AnalyticsService? analytics = AnalyticsService.logOnly,
     }) {
       Directory(file('packages/ui')).createSync(recursive: true);
+      if (analytics != null) {
+        Directory(file('packages/analytics')).createSync(recursive: true);
+        File(file('packages/analytics/pubspec.yaml')).writeAsStringSync('name: analytics\n');
+        File(file(analyticsConfigPath)).writeAsStringSync(analyticsConfig(analytics));
+      }
       File(file('pubspec.yaml')).writeAsStringSync(
         '${monorepoRootPubspec(name: 'shop', sdkConstraint: '^3.14.0')}'
         '${buildRunner ? '\ndev_dependencies:\n  build_runner: ^2.11.0\n' : ''}',
@@ -1448,6 +1522,7 @@ void main() {
       'add',
       ...skeletonPubAddArgumentsFor(
         uiPath: '../../packages/ui',
+        analyticsPath: '../../packages/analytics',
         sharedPackagesPath: '../../packages',
         crashReporter: reporter,
       ),
@@ -1737,6 +1812,59 @@ void main() {
         expect(exists('apps/admin'), isFalse);
       });
     }
+
+    test('an added app with Firebase Analytics in analytics.yaml notes flutterfire', () async {
+      monorepoOnDisk(analytics: AnalyticsService.firebase);
+      final runs = await build().addMember(member(gitRepo: false)).toList();
+
+      expect(runs.last.steps.map((step) => step.status), everyElement(CreationStepStatus.done));
+      // The package is there: nothing is written into it and no pub add runs in it.
+      expect(read('packages/analytics/pubspec.yaml'), 'name: analytics\n');
+      expect(commands().map((command) => command[2]), isNot(contains(file('packages/analytics'))));
+      expect(runs.last.notes, <CreationNote>[CreationNote.flutterfireConfigure]);
+    });
+
+    test('an add into a monorepo without packages/analytics writes it, log only', () async {
+      // A monorepo made before packages/analytics.
+      Directory(file('packages/analytics')).deleteSync(recursive: true);
+      final runs = await build().addMember(member()).toList();
+
+      expect(runs.last.steps.map((step) => step.status), everyElement(CreationStepStatus.done));
+      for (final to in analyticsPackageFiles(AnalyticsService.logOnly).values) {
+        expect(exists(to), isTrue, reason: to);
+      }
+      expect(read(analyticsConfigPath), analyticsConfig(AnalyticsService.logOnly));
+      expect(
+        commands(),
+        anyElement(
+          equals(<Object?>[
+            _flutter,
+            <String>['pub', 'add', ...analyticsPubAddArguments(AnalyticsService.logOnly)],
+            file('packages/analytics'),
+          ]),
+        ),
+      );
+      // The package goes into the add's commit with the member.
+      expect(
+        commands().where((command) => (command[1]! as List<String>).first == 'commit').single[1],
+        containsAllInOrder(<String>['--', 'apps/admin', 'packages/analytics']),
+      );
+      expect(runs.last.notes, isEmpty);
+    });
+
+    test('a rolled back add removes the packages/analytics it wrote', () async {
+      // A monorepo made before packages/analytics.
+      Directory(file('packages/analytics')).deleteSync(recursive: true);
+      script = (process) {
+        if (!process.arguments.contains('build_runner')) return resolving(process);
+        Timer.run(() => process.exit(1));
+      };
+      final runs = await build().addMember(member()).toList();
+
+      expect(step(runs.last, CreationStepKind.skeleton).status, CreationStepStatus.failed);
+      expect(exists('apps/admin'), isFalse);
+      expect(exists('packages/analytics'), isFalse);
+    });
 
     test('an empty app needs no shared packages', () async {
       Directory(file('packages/telemetry')).deleteSync(recursive: true);
@@ -2358,6 +2486,11 @@ void main() {
       ],
       <Object?>[
         _flutter,
+        <String>['pub', 'add', ...analyticsPubAddArguments(AnalyticsService.logOnly)],
+        p.join(path(), 'packages', 'analytics'),
+      ],
+      <Object?>[
+        _flutter,
         <String>['pub', 'get'],
         path(),
       ],
@@ -2408,6 +2541,7 @@ void main() {
           'add',
           ...skeletonPubAddArgumentsFor(
             uiPath: '../../packages/ui',
+            analyticsPath: '../../packages/analytics',
             sharedPackagesPath: '../../packages',
           ),
         ],
@@ -2417,6 +2551,11 @@ void main() {
         _flutter,
         <String>['pub', 'add', 'material_ui'],
         p.join(shop(), 'packages', 'ui'),
+      ],
+      <Object?>[
+        _flutter,
+        <String>['pub', 'add', ...analyticsPubAddArguments(AnalyticsService.logOnly)],
+        p.join(shop(), 'packages', 'analytics'),
       ],
       for (final name in monorepoSharedPackages)
         <Object?>[
@@ -2512,6 +2651,9 @@ void main() {
         }
         File(p.join(shop(), crashReporterConfigPath))
             .writeAsStringSync(crashReporterConfig(CrashReporter.sentry));
+        Directory(p.join(shop(), 'packages', 'analytics')).createSync(recursive: true);
+        File(p.join(shop(), 'packages', 'analytics', 'pubspec.yaml'))
+            .writeAsStringSync('name: analytics\n');
       });
 
       NewMemberRequest member({NewProjectTemplate template = NewProjectTemplate.architecture}) =>
@@ -2536,6 +2678,7 @@ void main() {
             'add',
             ...skeletonPubAddArgumentsFor(
               uiPath: '../../packages/ui',
+              analyticsPath: '../../packages/analytics',
               sharedPackagesPath: '../../packages',
             ),
           ],

@@ -560,7 +560,10 @@ String monorepoAppFile(String text, {required String package}) {
   final shared = monorepoSharedPackages.map((name) => "'$name'").join(', ');
   return out
       .join('\n')
-      .replaceAll("<String>{'$package', 'ui'}", "<String>{'$package', 'ui', $shared}");
+      .replaceAll(
+        "<String>{'$package', 'ui', 'analytics'}",
+        "<String>{'$package', 'ui', 'analytics', $shared}",
+      );
 }
 
 /// The packages a package of [monorepoSharedPackages] gets besides those of its template pubspec,
@@ -611,6 +614,69 @@ CrashReporter? readCrashReporterConfig(String text) {
   return null;
 }
 
+/// Where the analytics package lives, relative to [projectTemplateRoot] and to the project: next to
+/// `packages/ui` in one app, among the shared packages in a monorepo.
+const String analyticsPackageRoot = 'packages/analytics/';
+
+/// The files of the analytics package a project with [service] gets: template path (relative to
+/// [projectTemplateRoot]) to project path. Each service has its own library and
+/// `createAnalyticsReporter`; only Firebase gets the Firebase reporter and its tests.
+Map<String, String> analyticsPackageFiles(AnalyticsService service) {
+  final variant = switch (service) {
+    AnalyticsService.firebase => 'firebase',
+    AnalyticsService.logOnly => 'log_only',
+  };
+  return <String, String>{
+    for (final file in <String>[
+      'pubspec.yaml',
+      '.gitignore',
+      'lib/src/analytics_event.dart',
+      'lib/src/analytics_reporter.dart',
+      'lib/src/log_analytics_reporter.dart',
+      'test/analytics_event_test.dart',
+      if (service == AnalyticsService.firebase) ...<String>[
+        'lib/src/firebase_analytics_reporter.dart',
+        'test/firebase_analytics_reporter_test.dart',
+        'test/create_analytics_reporter_test.dart',
+      ],
+    ])
+      '$analyticsPackageRoot$file': '$analyticsPackageRoot$file',
+    '${analyticsPackageRoot}lib/analytics_$variant.dart':
+        '${analyticsPackageRoot}lib/analytics.dart',
+    '${analyticsPackageRoot}lib/src/create_analytics_reporter_$variant.dart':
+        '${analyticsPackageRoot}lib/src/create_analytics_reporter.dart',
+  };
+}
+
+/// The packages `packages/analytics` of [service] gets besides those of its template pubspec,
+/// newest versions.
+List<String> analyticsPubAddArguments(AnalyticsService service) => <String>[
+  'l',
+  if (service == AnalyticsService.firebase) ...<String>['firebase_core', 'firebase_analytics'],
+];
+
+/// Where a monorepo keeps the analytics its apps are made with, relative to the monorepo: "Add to
+/// project" reads it, as [crashReporterConfigPath].
+const String analyticsConfigPath = '${analyticsPackageRoot}analytics.yaml';
+
+/// The text of [analyticsConfigPath] for [service].
+String analyticsConfig(AnalyticsService service) =>
+    '''
+# The analytics of this monorepo's apps (packages/analytics).
+# FAgent's "Add to project" reads it. One of: ${AnalyticsService.values.map((value) => value.name).join(', ')}.
+service: ${service.name}
+''';
+
+/// The analytics service that [text], the contents of [analyticsConfigPath], names; `null` when it
+/// names none.
+AnalyticsService? readAnalyticsConfig(String text) {
+  final name = RegExp(r'^service:\s*(\S+)\s*$', multiLine: true).firstMatch(text)?.group(1);
+  for (final service in AnalyticsService.values) {
+    if (service.name == name) return service;
+  }
+  return null;
+}
+
 /// Replaces every `{{package}}` in a template file with the package name of the new project, and
 /// every `{{date}}` with [date] as `YYYY-MM-DD` (the first entry of `CHANGELOG.md`).
 String fillProjectTemplate(String text, {required String package, required DateTime date}) =>
@@ -628,14 +694,15 @@ const String controlGitUrl = 'https://github.com/PlugFox/control.git';
 const String controlGitRef = '685a9bc6ef60c987b99b5526e125813adba54e2a';
 
 /// The arguments of the one `flutter pub add` that installs the packages of the skeleton with
-/// [crashReporter] and [stateManagement]. [uiPath] is where `packages/ui` is, relative to the
-/// package that depends on it.
+/// [crashReporter] and [stateManagement]. [uiPath] and [analyticsPath] are where `packages/ui` and
+/// `packages/analytics` are, relative to the package that depends on them.
 ///
 /// With [sharedPackagesPath] (where a monorepo's `packages/` is, relative to the app) the app gets
 /// [monorepoSharedPackages] by path instead of its own `lib/_core/` copies, and leaves the packages
 /// only they import (the HTTP client, drift, the telemetry module's, Sentry) to them.
 List<String> skeletonPubAddArgumentsFor({
   required String uiPath,
+  String analyticsPath = 'packages/analytics',
   String? sharedPackagesPath,
   CrashReporter crashReporter = CrashReporter.sentry,
   StateManagement stateManagement = StateManagement.control,
@@ -677,8 +744,9 @@ List<String> skeletonPubAddArgumentsFor({
     'material_ui',
     'cupertino_ui',
     ...stateManagementPubAddArguments(stateManagement),
-    // The workspace member with the shared UI (`packages/ui`, listed under `workspace:`).
+    // The workspace members with the shared UI and the analytics (listed under `workspace:`).
     'ui@{path: $uiPath}',
+    'analytics@{path: $analyticsPath}',
     if (shared)
       for (final package in monorepoSharedPackages) '$package@{path: $sharedPackagesPath/$package}',
     'dev:freezed',

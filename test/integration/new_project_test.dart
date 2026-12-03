@@ -362,6 +362,10 @@ ${block('Testing a bloc')}
           platforms: const <FlutterPlatform>{FlutterPlatform.macos},
           gitInit: false,
           crashReporter: reporter,
+          // Crashlytics and Firebase Analytics together: two `Firebase.initializeApp()` calls.
+          analytics: reporter == CrashReporter.crashlytics
+              ? AnalyticsService.firebase
+              : AnalyticsService.logOnly,
         );
 
         final last = (await repository.create(request).toList()).last;
@@ -383,6 +387,34 @@ ${block('Testing a bloc')}
           expect(pubspec, isNot(contains('sentry')));
           expect(pubspec, isNot(contains('firebase')));
         }
+        // packages/analytics is a workspace member with its own packages and tests.
+        expect(pubspec, contains('  - packages/analytics\n'));
+        final analytics = p.join(project, 'packages', 'analytics');
+        final analyticsPubspec = io.File(p.join(analytics, 'pubspec.yaml')).readAsStringSync();
+        if (reporter == CrashReporter.crashlytics) {
+          expect(analyticsPubspec, contains('firebase_analytics:'));
+        } else {
+          expect(analyticsPubspec, isNot(contains('firebase')));
+        }
+        final analyticsTested = await io.Process.run(
+          flutter,
+          const <String>['test'],
+          workingDirectory: analytics,
+          environment: environment.variables,
+        );
+        expect(
+          analyticsTested.exitCode,
+          0,
+          reason: '${analyticsTested.stdout}\n${analyticsTested.stderr}',
+        );
+        expect(
+          analyticsTested.stdout,
+          contains(
+            reporter == CrashReporter.crashlytics
+                ? '+13: All tests passed!'
+                : '+6: All tests passed!',
+          ),
+        );
 
         final tested = await io.Process.run(
           flutter,
@@ -498,6 +530,11 @@ ${block('Testing a bloc')}
       for (final file in telemetryModuleTestFiles) {
         expect(report, contains('packages/telemetry/test/$file'), reason: file);
       }
+      expect(tested, contains('==> packages/analytics/'));
+      expect(
+        io.File(p.join(request.path, analyticsConfigPath)).readAsStringSync(),
+        analyticsConfig(AnalyticsService.logOnly),
+      );
       // The macOS build compiles the shimmer shader the app takes from packages/ui.
       await run(flutter, const <String>[
         'build',

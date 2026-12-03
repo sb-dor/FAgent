@@ -46,7 +46,7 @@ your own subscription or API key, and gives them what a Flutter project needs:
   take screenshots through the app's own MCP server;
 - **the Dart tooling** — the [Dart MCP server](https://dart.dev/tools/mcp-server) (analyzer, pub.dev
   search, widget inspector) is connected to every session;
-- **Flutter rules** — 17 built-in rule files on architecture, state, data, widgets, tests and tooling,
+- **Flutter rules** — 19 built-in rule files on architecture, state, data, widgets, tests and tooling,
   written into each project's `docs/rules/`, so the agent builds features the same way every time.
 
 > **Status:** in active development, macOS first. Everything below works today; signed builds and
@@ -107,12 +107,14 @@ them compiles.
 | --- | --- |
 | `architecture` | Project layout and layers; list, creation, deletion and by-id features with example files |
 | `controllers` | `StateController` with one state recipe (idle, processing, successful, error), handlers, paginated lists, testing states |
+| `bloc` | The same states with `package:bloc`: one event, one `on<>`, the global sequential queue (a project gets this or `controllers`) |
 | `repositories` | Stateless repositories, streams that always close, UTF-8 bodies, safe drift schema changes |
 | `dependencies` | Pure DI built by hand at startup; the HTTP client and its middlewares; startup retries |
 | `widgets` | Widget conventions, performance (repaint boundaries, opacity, image sizes), keys, focus, popups |
 | `navigation` | Declarative navigation: typed pages, push, pop and guards, no routing package |
 | `dart` | Errors and exceptions, waiting for several futures, class modifiers, patterns, records |
 | `localization` | gen-l10n, one function for every error message, styled parts of a sentence |
+| `analytics` | `packages/analytics`: one class per event, `IAnalyticsReporter` behind Firebase Analytics or the log, limits, consent, tests |
 | `security` | What an app cannot keep secret, tokens, refresh and sign-out, OAuth with PKCE, biometrics |
 | `testing` | mocktail, fakes, data providers, widget tests, sharding, `fakeAsync` |
 | `isolates` | `Isolate.run`, typed workers, what can be sent, plugins and Android background work |
@@ -136,7 +138,9 @@ the same every time:
 - `lib/_core/`: the HTTP client with middlewares (logging, authentication), error reporting,
   config, a drift database, a controller observer, localization in English and Russian, utils and
   common widgets; every feature in its own folder in `lib/`;
-- `packages/ui` as a pub workspace member with the theme and shared components;
+- `packages/ui` as a pub workspace member with the theme and shared components, and
+  `packages/analytics` with the analytics events and their reporter: Firebase Analytics or the log,
+  chosen in the wizard next to the crash reporter;
 - a strict `analysis_options.yaml`, `build.yaml`, a `Makefile`, `CHANGELOG.md`, `scripts/` and
   `tool/dart/rename_project.dart`;
 - `docs/rules/`, `AGENTS.md` and `CLAUDE.md`, so any agent reads the rules;
