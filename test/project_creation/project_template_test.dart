@@ -1349,6 +1349,19 @@ void main() {
       expect(test, contains('packages/*/'));
     });
   });
+
+  test('the rules place the shared parts in packages only', () async {
+    for (final file in Directory('assets/knowledge/rules').listSync().whereType<File>()) {
+      final text = await file.readAsString();
+      expect(text, isNot(contains('lib/_core/api_client')), reason: file.path);
+      expect(text, isNot(contains('lib/_core/database')), reason: file.path);
+    }
+    final generated = await File('assets/knowledge/rules/generated-files.md').readAsString();
+    expect(generated, contains('build_runner build --workspace'));
+    final testing = await File('assets/knowledge/rules/testing.md').readAsString();
+    expect(testing, contains('ApiClientHttp'));
+    expect(testing, contains('MockClient'));
+  });
 }
 
 /// How many `export`s of [text] repeat the URI of one of its `import`s (`export … show X` next to

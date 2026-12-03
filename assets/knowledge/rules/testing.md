@@ -24,10 +24,10 @@ description: "Tests: mocks of interfaces with mocktail, fakes, data providers (H
 - Generated test data (random names, long texts for layout tests) comes from a seeded
   `Random(42)`, passed in: a failure then happens again on the next run.
 - Every test leaves nothing running: controllers disposed, streams closed, no pending timers.
-- A data provider is tested with a real `ApiClient` over `MockClient` (`package:http/testing.dart`),
-  so the client's own error mapping runs; drift against `NativeDatabase.memory()`,
-  closed after each test; `SharedPreferencesAsync` against `InMemorySharedPreferencesAsync`. See
-  "Testing the data layer".
+- A data provider is tested with a real `ApiClientHttp` over `MockClient`
+  (`package:http/testing.dart`), so the client's own error mapping runs; drift against
+  `NativeDatabase.memory()`, closed after each test; `SharedPreferencesAsync` against
+  `InMemorySharedPreferencesAsync`. See "Testing the data layer".
 - A slow suite is split across machines: with `flutter test --total-shards N --shard-index I` when
   test files hold many tests, by test file otherwise. See "Sharding".
 - A controller is tested by the sequence of its states (`toStream()`, `emitsInOrder`,
@@ -189,18 +189,18 @@ in-memory form, otherwise the app's own client over a fake transport.
 
 ### HTTP
 
-Give the provider a real `ApiClient` (`api_client.dart`, see "HTTP clients" in
+Give the provider a real `ApiClientHttp` (`packages/api_client/`, see "HTTP clients" in
 `docs/rules/dependencies.md`) over `MockClient` from `package:http/testing.dart`, which answers each
-request with an `http.Response` the test sets. No `IApiClient` interface and no mock of
-`ApiClient`: the client's own mapping runs (a 402 with `{"code": ...}` becomes
-`APIClientException$Client` with that body in `data`, a 500 an `APIClientException$Network`), so
-the test checks the provider against what the client really throws, not against an exception
-written by hand in the test. A mocktail `Mock implements ApiClient` works too, but each answer
-then needs a whole `APIClientResponse` and each failure a guess of the client's exception. Cover,
-for each method: the expected answer and the request sent, an answer of the wrong shape (a
-`FormatException`), each backend code the provider translates (its typed exception or a
-`RejectedException`), and an unknown code (passed on unchanged). Checked: these tests pass against
-the example.
+request with an `http.Response` the test sets. `ApiClient` is an interface, there to swap the
+transport, not to fake the client in these tests: with `ApiClientHttp` the client's own mapping
+runs (a 402 with `{"code": ...}` becomes `APIClientException$Client` with that body in `data`, a
+500 an `APIClientException$Network`), so the test checks the provider against what the client
+really throws, not against an exception written by hand in the test. A mocktail
+`Mock implements ApiClient` works too, but each answer then needs a whole `APIClientResponse` and
+each failure a guess of the client's exception. Cover, for each method: the expected answer and
+the request sent, an answer of the wrong shape (a `FormatException`), each backend code the
+provider translates (its typed exception or a `RejectedException`), and an unknown code (passed
+on unchanged). Checked: these tests pass against the example.
 
 ```dart
 import 'dart:convert';
@@ -218,7 +218,7 @@ void main() {
   late PaymentsDataProviderRemote provider;
 
   setUp(() {
-    final client = ApiClient(
+    final client = ApiClientHttp(
       baseUrl: 'https://api.test',
       client: MockClient((request) async {
         sent = request;

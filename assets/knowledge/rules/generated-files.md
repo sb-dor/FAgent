@@ -13,9 +13,11 @@ description: "Never edit generated files; run build_runner after touching annota
 - A generator runs only where `build.yaml` lets it. A file that uses it somewhere else gets no
   generated part, so its `part` directive fails to resolve: add the folder to `build.yaml`. See
   "build.yaml".
-- In a pub workspace, run it once at the root for every member:
-  `dart run build_runner build --workspace -d` (`-d` is `--delete-conflicting-outputs`;
-  build_runner 2.14 or later), not a loop that runs it in each package. Each member's own
+- In a pub workspace (a new project is one: the app and its `packages/`), run it once at the root
+  for every member: `dart run build_runner build --workspace --delete-conflicting-outputs`, or
+  `make generate` (`-d` is short for `--delete-conflicting-outputs`; build_runner 2.14 or later),
+  not a loop that runs it in each package. For one package only, run it inside that package
+  without `--workspace`: `cd packages/database && dart run build_runner build -d`. Each member's own
   `build.yaml` still decides where its generators run (checked: a member's `generate_for` left a
   `@freezed` file outside it without output). See "Commands at the root" in
   `docs/rules/tooling.md`.
@@ -44,16 +46,21 @@ targets:
   `docs/rules/controllers.md`), so it runs only in `controller/` folders. Checked: with this file,
   a `@freezed` class in `lib/home/controller/` got its `.freezed.dart`, and one in
   `lib/home/models/` got none, with no warning from build_runner.
-- Another generator gets its own entry when the project adds it, limited the same way:
+- Another generator gets its own entry when the project adds it, limited the same way, in the
+  `build.yaml` of the member that uses it. drift runs in `packages/database/`, so its entry goes
+  in `packages/database/build.yaml`, with paths inside that package:
 
 ```yaml
+targets:
+  $default:
+    builders:
       drift_dev:
         generate_for:
           include:
-            - lib/_core/database/**
+            - lib/src/**
         options:
           databases:
-            app_database: lib/_core/database/database.dart
+            app_database: lib/src/database.dart
           data_class_to_companions: true
           mutable_classes: false
 ```

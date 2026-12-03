@@ -48,7 +48,7 @@ String errorText(Localization lcl, Object error) => switch (error) {
 ```
 
 - The cases go from specific to general: the HTTP client's exceptions (`APIClientException` from
-  `api_client.dart`, see "HTTP clients" in `docs/rules/dependencies.md`), each subtype after its
+  `package:api_client`, see "HTTP clients" in `docs/rules/dependencies.md`), each subtype after its
   specific cases (`APIClientException$Network()` alone would also catch a 5xx), then the
   `RejectedException`s the data providers make from the server's codes (see "Errors" in
   `docs/rules/repositories.md`) mapped to the app's texts, a message the server wrote for the user
@@ -58,7 +58,7 @@ String errorText(Localization lcl, Object error) => switch (error) {
   release: a raw `toString()` shows users class names, URLs and stack details.
 - It does not import `dart:io`: `SocketException` does not exist on the web. The HTTP client turns
   transport errors into `APIClientException$Network` before they leave it. Checked: these cases
-  against a real `ApiClient` over `MockClient` (503, 401, 403, 404, no connection).
+  against a real `ApiClientHttp` over `MockClient` (503, 401, 403, 404, no connection).
 - When it grows, split it by family (`_apiText`, `_firebaseText`), behind the one entry point.
 - A helper that shows the error as a toast or SnackBar lives next to it:
   `showError(context, error)`.

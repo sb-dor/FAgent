@@ -74,12 +74,14 @@ An app:
 ```
 lib/
 ├── main.dart
-├── _core/                # shared by features: utilities, widgets, database, config, localization
+├── _core/                # shared by features: utilities, widgets, config, localization
 ├── initialization/       # startup and the app's dependencies
 ├── authentication/       # one folder per feature, directly in lib/
 └── home/
 packages/                 # the repository's own packages (pub workspace members)
-└── api_client/
+├── api_client/
+├── database/
+└── telemetry/
 test/                     # mirrors lib/: test/_core/, test/authentication/, ...
 ```
 
@@ -101,8 +103,10 @@ apps/
 ├── desktop/              # an app: lib/main.dart, lib/_core/, lib/<feature>/, no src
 └── server/               # a Dart app
 packages/
-├── ui/                   # a package: lib/ui.dart and lib/src/
-└── core/
+├── api_client/           # a package: lib/api_client.dart and lib/src/
+├── database/
+├── telemetry/
+└── ui/
 scripts/, Makefile        # run for every member
 docs/rules/               # one set for the whole repository
 ```
@@ -132,22 +136,38 @@ docs/rules/               # one set for the whole repository
 ### Where the pieces live
 
 The error pipeline (see "Reporting an error" in `docs/rules/controllers.md`) is three shared parts
-plus the app's own glue. A project that already has them keeps its places; a new project puts them
-here:
+plus the app's own glue. A project that already has them keeps its places; a new project, one app
+or a monorepo, puts the shared parts in `packages/` and the glue in the app:
 
-| Piece | One app | Monorepo |
-| --- | --- | --- |
-| Log, queue, redaction, crash reporter gateway (monorepo: `lib/telemetry.dart` is the whole module, `lib/portable.dart` the web-safe part that app code which also builds for the web may import) | `lib/_core/telemetry/` | `packages/telemetry/` |
-| Database (and the log's own database) | `lib/_core/database/` | `packages/database/` |
-| HTTP client, middlewares, `ExpectedException`, `RejectedException` | `lib/_core/api_client/` | `packages/api_client/` |
-| App glue: `ErrorUtil`, `isExpectedFailure`, the controller observer, `appZone`, the crash reporter | `lib/_core/telemetry/` | `apps/<app>/lib/_core/telemetry/` |
+| Piece | Where |
+| --- | --- |
+| Log, queue, redaction, crash reporter gateway (`lib/telemetry.dart` is the whole module, `lib/portable.dart` the web-safe part that app code which also builds for the web may import) | `packages/telemetry/` |
+| Database (and the log's own database) | `packages/database/` |
+| HTTP client, middlewares, `ExpectedException`, `RejectedException` | `packages/api_client/` |
+| App glue: `ErrorUtil`, `isExpectedFailure`, the controller observer, `appZone`, the crash reporter | one app: `lib/_core/telemetry/`; a monorepo: `apps/<app>/lib/_core/telemetry/` |
 
-- In a monorepo each package has `lib/<name>.dart` and `lib/src/` and is imported by its public
-  library only. There is no catch-all `core` package: a type belongs to the package that throws or
-  uses it, so `ExpectedException` and `RejectedException` live in `api_client`.
+- Each package has `lib/<name>.dart` and `lib/src/` and is imported by its public library only.
+  There is no catch-all `core` package: a type belongs to the package that throws or uses it, so
+  `ExpectedException` and `RejectedException` live in `api_client`.
 - `isExpectedFailure` is the one place that decides whether a failure is expected (see "Expected and
   unexpected errors" in `docs/rules/controllers.md`); it stays in the app, because only the app
   knows its exception types.
+
+### Commands for one package
+
+Every package is a member of the project's pub workspace: one `pubspec.lock`, at the root. Each
+package's `README.md` lists its commands; in short:
+
+- `flutter pub get`, in any folder, resolves the whole workspace.
+- `cd packages/<name> && flutter pub add <dependency>` adds a dependency to that package only.
+- `cd packages/<name> && dart run build_runner build -d` generates the code of that package only
+  (`telemetry`, `database`); `dart run build_runner build --workspace --delete-conflicting-outputs`
+  at the root (or `make generate`) generates it for every member (see
+  `docs/rules/generated-files.md`).
+- `cd packages/<name> && flutter test` runs that package's tests; `make test` runs the app's and
+  every package's.
+- The database's tables and migrations change only in `packages/database/` (see "Drift migration"
+  in `docs/rules/repositories.md` and the package's `README.md`).
 
 ### Layers and dependency direction
 
@@ -732,7 +752,8 @@ the design.
 3. Config widget (controllers in `initState`, disposed in `dispose`) and the screen widgets.
 4. Register app-wide services in the dependency initialization (see `docs/rules/dependencies.md`).
 5. Localize every visible string.
-6. `dart run build_runner build --delete-conflicting-outputs && dart format lib/`
+6. `dart run build_runner build --delete-conflicting-outputs && dart format lib/` (in a pub
+   workspace, `--workspace` at the root; see `docs/rules/generated-files.md`)
 7. Unit-test the controller and repository with fakes.
 
 ## Changing shared code

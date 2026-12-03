@@ -18,9 +18,9 @@ description: "Pure DI: the graph is built by hand at startup, dependencies come 
 - Pure DI, no service locator: no `GetIt.instance`, no global or static holder of services, no DI
   container (`injectable`). Dependencies come through the constructor, and widgets read them only
   from `context`. See "Pure DI, not a service locator".
-- One HTTP client, the project's `ApiClient` (`lib/_core/api_client/api_client.dart`), created once
-  at startup (base URL, middlewares) and shared by every data provider; no Dio, no second wrapper,
-  a second instance only for a real difference. It returns the decoded JSON and every failure as an
+- One HTTP client, the project's `ApiClient` (`packages/api_client/`), created once at startup
+  (base URL, middlewares) and shared by every data provider; no Dio, no second wrapper, a second
+  instance only for a real difference. It returns the decoded JSON and every failure as an
   `APIClientException`, never the transport's. See "HTTP clients".
 - At startup, the stored session (a local read) is awaited before the first frame; checking it
   with the server is started and not awaited. See "Startup and creating dependencies".
@@ -215,7 +215,7 @@ final Map<String, InitializationStep> initializationSteps = <String, Initializat
     d.disposer.defer('Close the database', d.database.close); // released if a later step fails
   },
   'API client': (d) {
-    d.apiClient = ApiClient(baseUrl: Config.apiUrl, middlewares: [...]);
+    d.apiClient = ApiClientHttp(baseUrl: Config.apiUrl, middlewares: [...]);
     d.disposer.defer('Close the API client', d.apiClient.close);
   },
   'Authentication': (d) => d.authenticationController = AuthenticationController(
@@ -306,9 +306,9 @@ A project that has `ErrorUtil` starts its error log as the first initialization 
 with another reporter keeps it and follows the same order; a new project starts with this one.
 The log is first so that every later step, and the failure of one, is already recorded.
 
-- **Where the code lives.** One app: `lib/_core/telemetry/` (the module) and `lib/_core/database/`;
-  a monorepo: `packages/telemetry/`, `packages/database/`, and the app's glue in
-  `apps/<app>/lib/_core/telemetry/` (`isExpectedFailure`, the step, the gateway choice). The module
+- **Where the code lives.** The module in `packages/telemetry/` and the database in
+  `packages/database/`; the app's glue (`isExpectedFailure`, the step, the gateway choice) in
+  `lib/_core/telemetry/` of one app, `apps/<app>/lib/_core/telemetry/` of a monorepo. The module
   is plain Dart, imports no Flutter and nothing of the app.
 - **The first step** (`'Error log'`) calls `startTelemetry(...)`: it creates the folder, opens
   `logs.sqlite` in the application support directory (its own drift database, never a table of the
@@ -373,7 +373,7 @@ A constructor can take functions as well as interfaces. A class then reaches the
 (asks for a value, reports an event) without holding a reference to what answers:
 
 ```dart
-final client = ApiClient(
+final client = ApiClientHttp(
   baseUrl: Config.apiUrl,
   middlewares: <ApiClientMiddleware>[
     ApiClient$AuthenticationMiddleware(
@@ -413,16 +413,19 @@ do not crowd the autocomplete of `BuildContext` itself, and the wrapper costs no
 
 ### HTTP clients
 
-A new project has its HTTP client: `ApiClient` in `lib/_core/api_client/api_client.dart`. Use it.
-When it lacks something, add it in its pattern: a method next to `get` and `post`, or a middleware
-(see "HTTP middleware"). Do not add Dio or a second wrapper around `package:http`. Create it once,
-as an app-wide dependency, with its base URL and middlewares; close it with the app (`close()` in
-`$disposeApp`, or a `d.disposer.defer` step as above); and pass that instance to every data
-provider through its constructor. Reusing it keeps one configuration and reuses open connections.
+A new project has its HTTP client in `packages/api_client/`: the `ApiClient` interface, the
+`ApiClientBase` that holds the middlewares, the status mapping and the decoding, and
+`ApiClientHttp`, which sends through `package:http`. Use it; fields and parameters take the
+`ApiClient` type. When it lacks something, add it in its pattern: a method next to `get` and
+`post` (in `ApiClient` and `ApiClientBase`), or a middleware (see "HTTP middleware"). Do not add
+Dio or a second wrapper around `package:http`. Create it once, as an app-wide dependency, with
+its base URL and middlewares; close it with the app (`close()` in `$disposeApp`, or a
+`d.disposer.defer` step as above); and pass that instance to every data provider through its
+constructor. Reusing it keeps one configuration and reuses open connections.
 
 ```dart
 // initialize_dependencies.dart
-d.apiClient = ApiClient(
+d.apiClient = ApiClientHttp(
   baseUrl: Config.apiUrl,
   middlewares: <ApiClientMiddleware>[
     const ApiClient$LoggerMiddleware().call, // the project's own, in middleware/logger_mw.dart
@@ -455,7 +458,7 @@ each (see "Errors" in `docs/rules/repositories.md`):
 | `APIClientException$Client` | 3xx (`redirection_error`), a success body that is not JSON (`invalid_content_type_error`), a body that failed to decode (`decoding_error`, `data` holds the bytes), anything else (`unknown_error`) | passes it on |
 
 `TimeoutException` comes from a timeout middleware, not from the client. A provider's test gives it
-a real `ApiClient` over `MockClient` (see "Testing the data layer" in `docs/rules/testing.md`).
+a real `ApiClientHttp` over `MockClient` (see "Testing the data layer" in `docs/rules/testing.md`).
 
 A second client is for a real difference, not for every feature:
 
@@ -478,16 +481,17 @@ per host. A client limited to few connections, or a proxy that serialises them, 
 
 Cross-cutting work around every request (the token, retries, timeouts, logging, the connection
 state) is middleware of the one client, each kind in its own. A middleware
-(`ApiClientMiddleware`, in `api_client.dart`) takes the inner handler and returns a handler that
+(`ApiClientMiddleware`, in `package:api_client`) takes the inner handler and returns a handler that
 wraps it; a handler (`ApiClientHandler`) is
 `Future<APIClientResponse> Function(APIClientRequest request, Map<String, Object?> context)`.
 `APIClientRequest` is the `package:http` request (headers can still be changed before it is
 sent), and `context` is a map that lives for one call and is shared by its middlewares.
 A middleware is a class with `ApiClientHandler call(ApiClientHandler innerHandler)` in
-`lib/_core/api_client/middleware/`, like the logging one a project already has
-(`ApiClient$LoggerMiddleware` in `logger_mw.dart`); `ApiClientMiddlewareWrapper(onRequest:,
-onResponse:, onError:)` builds a small one from callbacks. The list takes their `.call` (the
-`implicit_call_tearoffs` lint asks for it, and an extension type has no implicit one).
+`packages/api_client/lib/src/middleware/`, exported by `lib/api_client.dart`, like the logging
+one a project already has (`ApiClient$LoggerMiddleware` in `logger_mw.dart`);
+`ApiClientMiddlewareWrapper(onRequest:, onResponse:, onError:)` builds a small one from
+callbacks. The list takes their `.call` (the `implicit_call_tearoffs` lint asks for it, and an
+extension type has no implicit one).
 
 The list wraps in order, the first outermost. With connection state, retry and authentication in
 that order, each retry passes authentication again and gets a fresh token, and "offline" is
@@ -496,13 +500,13 @@ what one throws (a `TimeoutException`) reaches the caller as it is. Checked with
 order, the refresh and retry, and the timeout below.
 
 ```dart
-// lib/_core/api_client/middleware/authentication_mw.dart and timeout_mw.dart
+// packages/api_client/lib/src/middleware/authentication_mw.dart and timeout_mw.dart
 import 'dart:async';
 
+import 'package:api_client/src/api_client_exception.dart';
+import 'package:api_client/src/middleware.dart';
 import 'package:http/http.dart' as http;
 import 'package:meta/meta.dart';
-
-import 'package:my_app/_core/api_client/api_client.dart';
 
 /// Adds the access token to every protected request. On a 401 asks [onUnauthorized] for the token
 /// to retry with and sends a copy of the request once more, or rethrows once signed out.
@@ -590,7 +594,7 @@ class ApiClient$TimeoutMiddleware {
   another 4xx or a `decoding_error`. Send a copy each time (`_copy` above). Wait longer each time
   (doubling, with some randomness), stop after a few attempts, and skip streaming responses (SSE).
   The client's exceptions carry no response headers: honouring `Retry-After` on 429 and 503 needs
-  `api_client.dart` to put it into the exception.
+  `ApiClientBase` to put it into the exception.
 - **Side effects**: a middleware may report to a controller (online after a response, offline on
   `APIClientException$Network(code: 'network_error')`) and rethrow; it never swallows the error.
 - **Headers from memory**: values added to every request (the selected store, the warehouse) are
