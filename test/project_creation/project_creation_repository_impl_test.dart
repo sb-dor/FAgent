@@ -1367,7 +1367,7 @@ void main() {
       }
       expect(
         read('packages/api_client/lib/src/middleware/logger_mw.dart'),
-        contains("import 'package:api_client/src/api_client.dart';"),
+        contains("import 'package:api_client/src/middleware.dart';"),
       );
       for (final file in telemetryModuleFiles) {
         expect(exists('$sharedTelemetryModuleTarget$file'), isTrue, reason: file);

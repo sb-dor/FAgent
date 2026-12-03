@@ -1,6 +1,7 @@
+import 'package:api_client/src/api_client_exception.dart';
+import 'package:api_client/src/middleware.dart';
 import 'package:l/l.dart';
 import 'package:meta/meta.dart';
-import 'package:api_client/src/api_client.dart';
 
 /// Logs every request of the `ApiClient` through `l`, so it is in the error log and the archive
 /// (docs/rules/controllers.md, "Reporting an error"). It only logs: a failure goes on to the

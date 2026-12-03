@@ -1,12 +1,12 @@
+import 'package:api_client/src/middleware.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:api_client/src/api_client.dart';
 
 /// Adds the `Authorization` header to every request of the `ApiClient`, from
 /// [AuthenticationHeaders] in memory: no storage is read per request.
 ///
 /// ```dart
 /// final authenticationHeaders = AuthenticationHeaders(sharedPreferences: sharedPreferences);
-/// final apiClient = ApiClient(
+/// final apiClient = ApiClientHttp(
 ///   baseUrl: Config.apiBaseUrl,
 ///   middlewares: <ApiClientMiddleware>[
 ///     const ApiClient$LoggerMiddleware().call,

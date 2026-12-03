@@ -996,9 +996,14 @@ void main() {
         containsAll(<String>[
           'packages/database/lib/src/database.dart',
           'packages/api_client/lib/src/api_client.dart',
+          'packages/api_client/lib/src/api_client_base.dart',
+          'packages/api_client/lib/src/api_client_http.dart',
+          'packages/api_client/lib/src/middleware.dart',
+          'packages/api_client/lib/src/api_client_exception.dart',
           'packages/api_client/lib/src/expected_exception.dart',
           'packages/api_client/lib/src/middleware/logger_mw.dart',
           'packages/api_client/lib/src/middleware/authentication_interceptor.dart',
+          'packages/api_client/test/api_client_http_test.dart',
         ]),
       );
     });
@@ -1059,7 +1064,19 @@ void main() {
         for (final path in sharedPackageTemplateFiles)
           if (path.startsWith('packages/api_client/lib/src/')) path,
       });
+      expect(
+        exported,
+        containsAll(<String>[
+          'packages/api_client/lib/src/api_client_base.dart',
+          'packages/api_client/lib/src/api_client_http.dart',
+          'packages/api_client/lib/src/middleware.dart',
+          'packages/api_client/lib/src/api_client_exception.dart',
+        ]),
+      );
       final declarations = exported.map((path) => files[path]!).join('\n');
+      expect(declarations, contains('abstract interface class ApiClient '));
+      expect(declarations, contains('abstract base class ApiClientBase implements ApiClient '));
+      expect(declarations, contains('final class ApiClientHttp extends ApiClientBase '));
       expect(declarations, contains('abstract base class ExpectedException '));
       expect(declarations, contains('final class RejectedException extends ExpectedException '));
       expect(exportedBy(files, 'database'), <String>{'packages/database/lib/src/database.dart'});

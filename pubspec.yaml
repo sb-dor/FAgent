@@ -141,6 +141,7 @@ flutter:
     - assets/project_template/architecture/packages/api_client/lib/
     - assets/project_template/architecture/packages/api_client/lib/src/
     - assets/project_template/architecture/packages/api_client/lib/src/middleware/
+    - assets/project_template/architecture/packages/api_client/test/
     - assets/project_template/monorepo/
     - assets/project_template/monorepo/scripts/
     # The telemetry module and its tests: a new project gets them as lib/_core/telemetry/.

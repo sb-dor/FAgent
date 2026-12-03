@@ -464,7 +464,8 @@ const List<String> sharedPackages = <String>['telemetry', 'database', 'api_clien
 
 /// The files of the shared packages, relative to [projectTemplateRoot] and to the project: their
 /// pubspecs, public libraries and, in `database` and `api_client`, the code behind them in
-/// `lib/src/`. The telemetry package's `lib/src/` is FAgent's own module.
+/// `lib/src/` (and the tests of `api_client`). The telemetry package's `lib/src/` is FAgent's own
+/// module.
 const List<String> sharedPackageTemplateFiles = <String>[
   'packages/telemetry/pubspec.yaml',
   'packages/telemetry/.gitignore',
@@ -478,9 +479,14 @@ const List<String> sharedPackageTemplateFiles = <String>[
   'packages/api_client/.gitignore',
   'packages/api_client/lib/api_client.dart',
   'packages/api_client/lib/src/api_client.dart',
+  'packages/api_client/lib/src/api_client_base.dart',
+  'packages/api_client/lib/src/api_client_http.dart',
+  'packages/api_client/lib/src/middleware.dart',
+  'packages/api_client/lib/src/api_client_exception.dart',
   'packages/api_client/lib/src/expected_exception.dart',
   'packages/api_client/lib/src/middleware/logger_mw.dart',
   'packages/api_client/lib/src/middleware/authentication_interceptor.dart',
+  'packages/api_client/test/api_client_http_test.dart',
 ];
 
 /// Where a project keeps the telemetry module: relative to the project.
