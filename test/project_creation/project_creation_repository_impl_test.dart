@@ -325,6 +325,12 @@ void main() {
             <String>['pub', 'add', ...analyticsPubAddArguments(AnalyticsService.logOnly)],
             p.join(path(), 'packages', 'analytics'),
           ],
+          for (final name in sharedPackages)
+            <Object?>[
+              _flutter,
+              <String>['pub', 'add', ...sharedPackagePubAddArguments(name)],
+              p.join(path(), 'packages', name),
+            ],
           <Object?>[
             _flutter,
             <String>['pub', 'get'],
@@ -332,7 +338,7 @@ void main() {
           ],
           <Object?>[
             p.join(p.dirname(_flutter), 'dart'),
-            <String>['run', 'build_runner', 'build', '--delete-conflicting-outputs'],
+            <String>['run', 'build_runner', 'build', '--workspace', '--delete-conflicting-outputs'],
             path(),
           ],
           <Object?>[
@@ -468,6 +474,8 @@ void main() {
           projectTemplateFiles.length +
               crashReporterTemplateFiles(CrashReporter.sentry).length +
               stateManagementTemplateFiles(StateManagement.control).length +
+              sharedPackageTemplateFiles.length +
+              sharedPackageSources.length +
               telemetryModuleFiles.length +
               telemetryModuleTestFiles.length +
               analyticsPackageFiles(AnalyticsService.logOnly).length,
@@ -512,12 +520,94 @@ void main() {
       expect(runs.last.notes, <CreationNote>[CreationNote.flutterfireConfigure]);
     });
 
+    test(
+      'a one-app project gets telemetry, database and api_client as workspace members',
+      () async {
+        final runs = await build().create(request(gitInit: false)).toList();
+        expect(runs.last.steps.map((step) => step.status), everyElement(CreationStepStatus.done));
+        String read(String relative) => File(p.join(path(), relative)).readAsStringSync();
+        bool exists(String relative) =>
+            FileSystemEntity.typeSync(p.join(path(), relative)) != FileSystemEntityType.notFound;
+        expect(
+          read('pubspec.yaml'),
+          contains(
+            'workspace:\n  - packages/ui\n  - packages/analytics\n  - packages/telemetry\n'
+            '  - packages/database\n  - packages/api_client\n',
+          ),
+        );
+        for (final name in sharedPackages) {
+          // The root's constraint (the fake `flutter create` writes ^3.10.4), once each.
+          final pubspec = read('packages/$name/pubspec.yaml');
+          expect(pubspec, contains('environment:\n  sdk: ^3.10.4\n'), reason: name);
+          expect('resolution: workspace'.allMatches(pubspec), hasLength(1), reason: name);
+        }
+        expect(exists('lib/_core/api_client'), isFalse);
+        expect(exists('lib/_core/database'), isFalse);
+        expect(exists('lib/_core/telemetry/error_hub.dart'), isFalse);
+        expect(exists('lib/_core/telemetry/app_zone.dart'), isTrue);
+        expect(exists('test/_core/telemetry/error_hub_test.dart'), isFalse);
+        expect(exists('packages/telemetry/lib/src/error_hub.dart'), isTrue);
+        expect(exists('packages/telemetry/test/error_hub_test.dart'), isTrue);
+        expect(exists(crashReporterConfigPath), isFalse);
+        expect(read('lib/main.dart'), isNot(contains('package:avera_booking/_core/database')));
+        expect(
+          read('lib/initialization/data/initialize_dependencies.dart'),
+          isNot(contains('package:avera_booking/_core/telemetry/error_hub.dart')),
+        );
+      },
+    );
+
+    test('a log-only one app gets no Sentry in the app or in packages/telemetry', () async {
+      final runs = await build()
+          .create(request(gitInit: false, crashReporter: CrashReporter.logOnly))
+          .toList();
+
+      expect(runs.last.steps.map((step) => step.status), everyElement(CreationStepStatus.done));
+      List<String> pubAddIn(String directory) => started
+          .singleWhere(
+            (process) =>
+                process.arguments.take(2).join(' ') == 'pub add' &&
+                process.workingDirectory == directory,
+          )
+          .arguments;
+      expect(pubAddIn(path()), isNot(contains('sentry')));
+      expect(pubAddIn(p.join(path(), 'packages', 'telemetry')), isNot(contains('sentry')));
+      expect(
+        File(p.join(path(), 'packages/telemetry/lib/src/sentry_gateway.dart')).existsSync(),
+        isFalse,
+      );
+    });
+
+    test('a Crashlytics one app keeps its gateway and imports the module by package', () async {
+      final runs = await build()
+          .create(request(gitInit: false, crashReporter: CrashReporter.crashlytics))
+          .toList();
+
+      expect(runs.last.steps.map((step) => step.status), everyElement(CreationStepStatus.done));
+      expect(
+        File(p.join(path(), 'lib/_core/telemetry/crashlytics_gateway.dart')).existsSync(),
+        isTrue,
+      );
+      final reporter = File(p.join(path(), 'lib/_core/telemetry/crash_reporter.dart'))
+          .readAsStringSync();
+      expect(reporter, contains("import 'package:telemetry/telemetry.dart';"));
+      for (final file in telemetryModuleFiles) {
+        expect(
+          reporter,
+          isNot(contains('package:avera_booking/_core/telemetry/$file')),
+          reason: file,
+        );
+      }
+    });
+
     test('the startup of a new project starts the analytics reporter', () async {
       await build().create(request(gitInit: false)).toList();
 
       expect(
         File(p.join(path(), 'lib/_core/telemetry/expected_failure.dart')).readAsStringSync(),
-        contains("<String>{'avera_booking', 'ui', 'analytics'}"),
+        contains(
+          "<String>{'avera_booking', 'ui', 'analytics', 'telemetry', 'database', 'api_client'}",
+        ),
       );
     });
 
@@ -609,10 +699,14 @@ void main() {
       String read(String relative) =>
           File(p.joinAll(<String>[path(), ...relative.split('/')])).readAsStringSync();
 
-      String template(String from) => fillProjectTemplate(
-        File('$projectTemplateRoot$from').readAsStringSync(),
+      /// The template file [from] as the app gets it: filled, importing the shared packages.
+      String template(String from) => appPackageFile(
+        fillProjectTemplate(
+          File('$projectTemplateRoot$from').readAsStringSync(),
+          package: 'avera_booking',
+          date: DateTime(2026, 11, 6),
+        ),
         package: 'avera_booking',
-        date: DateTime(2026, 11, 6),
       );
 
       List<List<String>> pubAdds() => <List<String>>[
@@ -621,6 +715,15 @@ void main() {
               process.workingDirectory == path())
             process.arguments,
       ];
+
+      /// The arguments of the `pub add` in `packages/telemetry`.
+      List<String> telemetryAdd() => started
+          .singleWhere(
+            (process) =>
+                process.arguments.take(2).join(' ') == 'pub add' &&
+                process.workingDirectory == p.join(path(), 'packages', 'telemetry'),
+          )
+          .arguments;
 
       test('Sentry is the default: its reporter, no note', () async {
         final runs = await build().create(request(gitInit: false)).toList();
@@ -631,8 +734,10 @@ void main() {
               .existsSync(),
           isFalse,
         );
-        expect(pubAdds().single, containsAllInOrder(<String>['pub', 'add', 'sentry']));
+        // Sentry is the telemetry package's: only its gateway imports it.
+        expect(pubAdds().single, isNot(contains('sentry')));
         expect(pubAdds().single, isNot(contains('firebase_core')));
+        expect(telemetryAdd(), contains('sentry'));
         expect(runs.last.notes, isEmpty);
       });
 
@@ -647,10 +752,14 @@ void main() {
           'add',
           ...skeletonPubAddArgumentsFor(
             uiPath: 'packages/ui',
+            sharedPackagesPath: 'packages',
             crashReporter: CrashReporter.crashlytics,
           ),
         ]);
-        expect(add, containsAll(<String>['sentry', 'firebase_core', 'firebase_crashlytics']));
+        expect(add, containsAll(<String>['firebase_core', 'firebase_crashlytics']));
+        // Sentry, for Windows and Linux, is the telemetry package's.
+        expect(add, isNot(contains('sentry')));
+        expect(telemetryAdd(), contains('sentry'));
         for (final MapEntry(key: from, value: to) in crashReporterTemplateFiles(
           CrashReporter.crashlytics,
         ).entries) {
@@ -679,18 +788,18 @@ void main() {
         expect(add, isNot(contains('firebase_core')));
         expect(read(crashReporterTarget), template(crashReporterFile(CrashReporter.logOnly)));
         for (final relative in <String>[
-          'lib/_core/telemetry/sentry_gateway.dart',
-          'test/_core/telemetry/sentry_gateway_test.dart',
+          '${sharedTelemetryModuleTarget}sentry_gateway.dart',
+          '${sharedTelemetryModuleTestTarget}sentry_gateway_test.dart',
           'lib/_core/telemetry/crashlytics_gateway.dart',
         ]) {
           expect(File(p.join(path(), relative)).existsSync(), isFalse, reason: relative);
         }
-        expect(read('lib/_core/telemetry/telemetry.dart'), isNot(contains('sentry')));
+        expect(read('${sharedTelemetryModuleTarget}telemetry.dart'), isNot(contains('sentry')));
         expect(
-          read('lib/_core/telemetry/telemetry.dart'),
+          read('${sharedTelemetryModuleTarget}telemetry.dart'),
           copyTelemetryModule(
             File('${telemetryModuleRoot}telemetry.dart').readAsStringSync(),
-            importPrefix: 'package:avera_booking/_core/telemetry/',
+            importPrefix: sharedTelemetryImportPrefix,
             crashReporter: CrashReporter.logOnly,
           ),
         );
@@ -698,44 +807,42 @@ void main() {
       });
     });
 
-    test(
-      'skeleton copies the telemetry module and its tests with the imports of the app',
-      () async {
-        final runs = await build().create(request(gitInit: false)).toList();
+    test('skeleton copies the telemetry module and its tests into packages/telemetry', () async {
+      final runs = await build().create(request(gitInit: false)).toList();
 
-        for (final (from, to) in <(String, String)>[
-          for (final file in telemetryModuleFiles)
-            ('$telemetryModuleRoot$file', '$telemetryModuleTarget$file'),
-          for (final file in telemetryModuleTestFiles)
-            ('$telemetryModuleTestRoot$file', '$telemetryModuleTestTarget$file'),
-        ]) {
-          expect(
-            File(p.joinAll(<String>[path(), ...to.split('/')])).readAsStringSync(),
-            copyTelemetryModule(
-              File(from).readAsStringSync(),
-              importPrefix: 'package:avera_booking/_core/telemetry/',
-            ),
-            reason: to,
-          );
-        }
+      for (final (from, to) in <(String, String)>[
+        for (final file in telemetryModuleFiles)
+          ('$telemetryModuleRoot$file', '$sharedTelemetryModuleTarget$file'),
+        for (final file in telemetryModuleTestFiles)
+          ('$telemetryModuleTestRoot$file', '$sharedTelemetryModuleTestTarget$file'),
+      ]) {
         expect(
-          File(p.join(path(), 'lib', '_core', 'telemetry', 'telemetry_database.g.dart'))
-              .existsSync(),
-          isFalse,
+          File(p.joinAll(<String>[path(), ...to.split('/')])).readAsStringSync(),
+          copyTelemetryModule(
+            File(from).readAsStringSync(),
+            importPrefix: sharedTelemetryImportPrefix,
+          ),
+          reason: to,
         );
-        expect(
-          File(p.join(path(), 'test', '_core', 'telemetry', 'portability_test.dart')).existsSync(),
-          isFalse,
-        );
-        expect(
-          step(runs.last, CreationStepKind.skeleton).output,
-          containsAll(<String>[
-            '✎ lib/_core/telemetry/telemetry.dart',
-            '✎ test/_core/telemetry/error_hub_test.dart',
-          ]),
-        );
-      },
-    );
+      }
+      expect(
+        File(p.join(path(), '${sharedTelemetryModuleTarget}telemetry_database.g.dart'))
+            .existsSync(),
+        isFalse,
+      );
+      expect(
+        File(p.join(path(), '${sharedTelemetryModuleTestTarget}portability_test.dart'))
+            .existsSync(),
+        isFalse,
+      );
+      expect(
+        step(runs.last, CreationStepKind.skeleton).output,
+        containsAll(<String>[
+          '✎ ${sharedTelemetryModuleTarget}telemetry.dart',
+          '✎ ${sharedTelemetryModuleTestTarget}error_hub_test.dart',
+        ]),
+      );
+    });
 
     test('skeleton keeps the Sentry DSN out of git', () async {
       await build().create(request(gitInit: false)).toList();
@@ -773,10 +880,13 @@ void main() {
           '  shaders:\n    - packages/ui/shaders/shimmer.frag\n\n  # The following line',
         ),
       );
-      // `packages/ui` is a workspace member, declared right before the dependencies.
+      // The workspace members, declared right before the dependencies.
       expect(
         pubspec,
-        contains('workspace:\n  - packages/ui\n  - packages/analytics\n\ndependencies:\n'),
+        contains(
+          'workspace:\n  - packages/ui\n  - packages/analytics\n  - packages/telemetry\n'
+          '  - packages/database\n  - packages/api_client\n\ndependencies:\n',
+        ),
       );
       // The `flutter:` of the dependencies stays as it was.
       expect(pubspec, contains('dependencies:\n  flutter:\n    sdk: flutter\n'));
@@ -788,7 +898,7 @@ void main() {
         finish(process);
         if (isCreate(process)) {
           File(p.join(process.arguments.last, 'pubspec.yaml'))
-              .writeAsStringSync('name: avera_booking\n');
+              .writeAsStringSync('name: avera_booking\n\nenvironment:\n  sdk: ^3.10.4\n');
         }
       };
       final runs = await build().create(request(gitInit: false)).toList();
@@ -797,6 +907,22 @@ void main() {
       expect(skeleton.status, CreationStepStatus.failed);
       expect(skeleton.output.last, 'pubspec.yaml has no flutter: section');
       expect(step(runs.last, CreationStepKind.analyze).status, CreationStepStatus.pending);
+      expect(started.map((process) => process.arguments.first), <String>['create']);
+    });
+
+    test('a root pubspec without an SDK constraint fails the skeleton step', () async {
+      script = (process) {
+        finish(process);
+        if (isCreate(process)) {
+          File(p.join(process.arguments.last, 'pubspec.yaml'))
+              .writeAsStringSync('name: avera_booking\n');
+        }
+      };
+      final runs = await build().create(request(gitInit: false)).toList();
+
+      final skeleton = step(runs.last, CreationStepKind.skeleton);
+      expect(skeleton.status, CreationStepStatus.failed);
+      expect(skeleton.output.last, 'The root pubspec.yaml has no environment: sdk:');
       expect(started.map((process) => process.arguments.first), <String>['create']);
     });
 
@@ -1260,7 +1386,7 @@ void main() {
         expect(exists(to), isTrue, reason: to);
       }
       expect(read('packages/analytics/pubspec.yaml'), contains('environment:\n  sdk: ^3.10.4\n'));
-      for (final name in monorepoSharedPackages) {
+      for (final name in sharedPackages) {
         final pubspec = read('packages/$name/pubspec.yaml');
         expect(pubspec, contains('environment:\n  sdk: ^3.14.0\n'), reason: name);
         expect('resolution: workspace'.allMatches(pubspec), hasLength(1), reason: name);
@@ -1354,7 +1480,7 @@ void main() {
             <String>['pub', 'add', ...analyticsPubAddArguments(AnalyticsService.logOnly)],
             p.join(root(), 'packages', 'analytics'),
           ],
-          for (final name in monorepoSharedPackages)
+          for (final name in sharedPackages)
             <Object?>[
               _flutter,
               <String>['pub', 'add', ...sharedPackagePubAddArguments(name)],
@@ -1508,7 +1634,7 @@ void main() {
         '${buildRunner ? '\ndev_dependencies:\n  build_runner: ^2.11.0\n' : ''}',
       );
       File(file('packages/ui/pubspec.yaml')).writeAsStringSync('name: ui\n');
-      for (final name in monorepoSharedPackages) {
+      for (final name in sharedPackages) {
         Directory(file('packages/$name')).createSync(recursive: true);
         File(file('packages/$name/pubspec.yaml')).writeAsStringSync('name: $name\n');
       }
@@ -1770,7 +1896,7 @@ void main() {
       ).entries) {
         expect(
           read('apps/admin/$to'),
-          monorepoAppFile(
+          appPackageFile(
             fillProjectTemplate(
               File('$projectTemplateRoot$from').readAsStringSync(),
               package: 'shop_admin',
@@ -2440,9 +2566,9 @@ void main() {
         relative: File(p.joinAll(<String>[to, ...relative.split('/')])).readAsStringSync(),
     };
 
-    /// The template's Dart files of [files], filled for [package]: copied as they are, or, in a
-    /// [monorepoApp], importing the shared packages.
-    Map<String, String> expected(List<String> files, String package, {bool monorepoApp = false}) =>
+    /// The template's Dart files of [files], filled for [package]: copied as they are, or, as the
+    /// files of an [app], importing the shared packages.
+    Map<String, String> expected(List<String> files, String package, {bool app = false}) =>
         <String, String>{
           for (final relative in files.where((relative) => relative.endsWith('.dart')))
             relative: () {
@@ -2451,7 +2577,7 @@ void main() {
                 package: package,
                 date: DateTime(2026, 11, 6),
               );
-              return monorepoApp ? monorepoAppFile(filled, package: package) : filled;
+              return app ? appPackageFile(filled, package: package) : filled;
             }(),
         };
 
@@ -2489,6 +2615,12 @@ void main() {
         <String>['pub', 'add', ...analyticsPubAddArguments(AnalyticsService.logOnly)],
         p.join(path(), 'packages', 'analytics'),
       ],
+      for (final name in sharedPackages)
+        <Object?>[
+          _flutter,
+          <String>['pub', 'add', ...sharedPackagePubAddArguments(name)],
+          p.join(path(), 'packages', name),
+        ],
       <Object?>[
         _flutter,
         <String>['pub', 'get'],
@@ -2496,7 +2628,7 @@ void main() {
       ],
       <Object?>[
         dart(),
-        <String>['run', 'build_runner', 'build', '--delete-conflicting-outputs'],
+        <String>['run', 'build_runner', 'build', '--workspace', '--delete-conflicting-outputs'],
         path(),
       ],
       <Object?>[
@@ -2517,7 +2649,7 @@ void main() {
       expect(runs.last.steps.map((step) => step.status), everyElement(CreationStepStatus.done));
       expect(commands(), oneApp());
       final files = written(path(), projectTemplateFiles);
-      expect(files, expected(projectTemplateFiles, 'avera_booking'));
+      expect(files, expected(projectTemplateFiles, 'avera_booking', app: true));
       for (final entry in files.entries) {
         expect(entry.value, isNot(contains('package:flutter/material.dart')), reason: entry.key);
       }
@@ -2557,7 +2689,7 @@ void main() {
         <String>['pub', 'add', ...analyticsPubAddArguments(AnalyticsService.logOnly)],
         p.join(shop(), 'packages', 'analytics'),
       ],
-      for (final name in monorepoSharedPackages)
+      for (final name in sharedPackages)
         <Object?>[
           _flutter,
           <String>['pub', 'add', ...sharedPackagePubAddArguments(name)],
@@ -2597,7 +2729,7 @@ void main() {
       expect(commands().skip(1), monorepoCommands());
       expect(
         written(p.join(shop(), 'apps', 'app'), projectTemplateAppFiles),
-        expected(projectTemplateAppFiles, 'shop_app', monorepoApp: true),
+        expected(projectTemplateAppFiles, 'shop_app', app: true),
       );
       expect(written(shop(), projectTemplateUiFiles), expected(projectTemplateUiFiles, 'shop'));
     });
@@ -2645,7 +2777,7 @@ void main() {
           '\ndev_dependencies:\n  build_runner: ^2.11.0\n',
         );
         File(p.join(shop(), 'packages', 'ui', 'pubspec.yaml')).writeAsStringSync('name: ui\n');
-        for (final name in monorepoSharedPackages) {
+        for (final name in sharedPackages) {
           Directory(p.join(shop(), 'packages', name)).createSync(recursive: true);
           File(p.join(shop(), 'packages', name, 'pubspec.yaml')).writeAsStringSync('name: $name\n');
         }
@@ -2713,7 +2845,7 @@ void main() {
         expect(commands().skip(1), memberCommands());
         expect(
           written(admin(), projectTemplateAppFiles),
-          expected(projectTemplateAppFiles, 'shop_admin', monorepoApp: true),
+          expected(projectTemplateAppFiles, 'shop_admin', app: true),
         );
         expect(
           File(p.join(shop(), 'packages', 'ui', 'pubspec.yaml')).readAsStringSync(),

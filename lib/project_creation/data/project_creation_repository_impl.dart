@@ -146,7 +146,7 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
       File(p.join(projectPath, 'packages', 'ui', 'pubspec.yaml')).existsSync();
 
   @override
-  Future<bool> hasSharedPackages(String projectPath) async => monorepoSharedPackages.every(
+  Future<bool> hasSharedPackages(String projectPath) async => sharedPackages.every(
     (name) => File(p.join(projectPath, 'packages', name, 'pubspec.yaml')).existsSync(),
   );
 
@@ -519,10 +519,16 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
         }
         final request = run.request;
         final monorepo = request.monorepo;
-        if (monorepo) {
-          await _writeUiPackage(run, index, root);
-          await _writeSharedPackages(run, index, root, request.crashReporter);
-        }
+        // One app gets `packages/ui` with the rest of the template (projectTemplateFiles).
+        if (monorepo) await _writeUiPackage(run, index, root);
+        await _writeSharedPackages(
+          run,
+          index,
+          root,
+          request.crashReporter,
+          sdkConstraint: monorepo ? _sdkConstraint(run) : _rootSdkConstraint(root),
+          monorepo: monorepo,
+        );
         await _writeAnalyticsPackage(run, index, root, request.analytics, monorepo: monorepo);
         await _writeAppSkeleton(
           run,
@@ -537,10 +543,11 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
           run,
           index,
           appPath: request.appPath,
-          // The root has no dependencies yet; `build_runner build --workspace` runs from it.
+          // A monorepo's root has no dependencies yet; `build_runner build --workspace` runs from
+          // it in both layouts.
           addRootBuildRunner: monorepo,
           buildIn: root,
-          workspace: monorepo,
+          workspace: true,
           fixIn: root,
           packagesWritten: true,
           crashReporter: request.crashReporter,
@@ -571,12 +578,12 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
   }
 
   /// The packages of the skeleton and their generated code: `pub add` in [appPath] (and, when the
-  /// run wrote the [packagesWritten], in `packages/ui` and, in a monorepo, in the shared packages),
-  /// `pub get` at the root, `build_runner` in [buildIn] (over the whole [workspace] or that package
-  /// alone), and the imports sorted in [fixIn]. With [addRootBuildRunner] the root gets
-  /// `build_runner` first. The `pub add`s have the packages of [crashReporter] and of
-  /// [stateManagement]; an app in `apps/` depends on the shared packages by path. With
-  /// [installAnalytics] the freshly written `packages/analytics` gets its packages.
+  /// run wrote the [packagesWritten], in `packages/ui` and in the shared packages), `pub get` at
+  /// the root, `build_runner` in [buildIn] (over the whole [workspace] or that package alone), and
+  /// the imports sorted in [fixIn]. With [addRootBuildRunner] the root gets `build_runner` first.
+  /// The `pub add`s have the packages of [crashReporter] and of [stateManagement]; the app depends
+  /// on the shared packages by path. With [installAnalytics] the freshly written
+  /// `packages/analytics` gets its packages.
   Future<void> _installSkeleton(
     _Run run,
     int index, {
@@ -599,7 +606,7 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
       ...skeletonPubAddArgumentsFor(
         uiPath: oneApp ? 'packages/ui' : p.join('..', '..', 'packages', 'ui'),
         analyticsPath: oneApp ? 'packages/analytics' : p.join('..', '..', 'packages', 'analytics'),
-        sharedPackagesPath: oneApp ? null : p.join('..', '..', 'packages'),
+        sharedPackagesPath: oneApp ? 'packages' : p.join('..', '..', 'packages'),
         crashReporter: crashReporter,
         stateManagement: stateManagement,
       ),
@@ -620,14 +627,12 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
       ], workingDirectory: p.join(root, 'packages', 'analytics'));
     }
     if (packagesWritten) {
-      if (!oneApp) {
-        for (final name in monorepoSharedPackages) {
-          await _command(run, index, flutter, <String>[
-            'pub',
-            'add',
-            ...sharedPackagePubAddArguments(name, crashReporter: crashReporter),
-          ], workingDirectory: p.join(root, 'packages', name));
-        }
+      for (final name in sharedPackages) {
+        await _command(run, index, flutter, <String>[
+          'pub',
+          'add',
+          ...sharedPackagePubAddArguments(name, crashReporter: crashReporter),
+        ], workingDirectory: p.join(root, 'packages', name));
       }
     }
     if (addRootBuildRunner) {
@@ -638,8 +643,8 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
       ], workingDirectory: root);
     }
     await _command(run, index, flutter, const <String>['pub', 'get'], workingDirectory: root);
-    // The drift databases (`lib/_core/database/` or `packages/database`, and the log's) need
-    // their generated parts to compile.
+    // The drift databases (`packages/database` and the log's in `packages/telemetry`) need their
+    // generated parts to compile.
     await _command(run, index, _dart(flutter), <String>[
       'run',
       'build_runner',
@@ -683,11 +688,7 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
     if (type != FileSystemEntityType.notFound) {
       throw const _StepFailure('The folder already exists');
     }
-    final environment = _rootPubspec(member.projectPath)?['environment'];
-    final constraint = environment is YamlMap ? environment['sdk'] : null;
-    if (constraint is! String) {
-      throw const _StepFailure('The root pubspec.yaml has no environment: sdk:');
-    }
+    final constraint = _rootSdkConstraint(member.projectPath);
     // From here on the folder is the add's own, and a rollback may delete it.
     run.created = true;
     await _createMember(
@@ -732,6 +733,17 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
   /// The SDK constraint of a monorepo (`^3.14.0`), worked out by the workspace step.
   String _sdkConstraint(_Run run) =>
       run.sdkConstraint ?? (throw const _StepFailure('Dart version unknown'));
+
+  /// The `environment: sdk:` of the root `pubspec.yaml` of the project at [root]: in a one-app
+  /// project the one `flutter create` wrote, in a monorepo the workspace's.
+  String _rootSdkConstraint(String root) {
+    final environment = _rootPubspec(root)?['environment'];
+    final constraint = environment is YamlMap ? environment['sdk'] : null;
+    if (constraint is! String) {
+      throw const _StepFailure('The root pubspec.yaml has no environment: sdk:');
+    }
+    return constraint;
+  }
 
   /// The root of a monorepo: its `pubspec.yaml`, `.gitignore`, scripts, `Makefile`,
   /// `analysis_options.yaml` and `CHANGELOG.md`. Creates the project folder.
@@ -851,16 +863,18 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
     return AnalyticsService.logOnly;
   }
 
-  /// Writes the shared packages of a monorepo at [root] ([monorepoSharedPackages]): their pubspecs
-  /// (on the root's SDK constraint) and public libraries, the one app's database and HTTP client in
-  /// their `lib/src/`, the telemetry module of [crashReporter] with its tests, and the reporter in
-  /// [crashReporterConfigPath], for an add to read.
+  /// Writes the shared packages of the project at [root] ([sharedPackages]): their pubspecs (on
+  /// [sdkConstraint], the root's) and public libraries, the template's database and HTTP client in
+  /// their `lib/src/`, and the telemetry module of [crashReporter] with its tests. A [monorepo]
+  /// also keeps the reporter in [crashReporterConfigPath], for an add to read.
   Future<void> _writeSharedPackages(
     _Run run,
     int index,
     String root,
-    CrashReporter crashReporter,
-  ) async {
+    CrashReporter crashReporter, {
+    required String sdkConstraint,
+    required bool monorepo,
+  }) async {
     final package = run.request.name;
     await _copyTemplate(
       run,
@@ -870,11 +884,8 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
       to: root,
       package: package,
     );
-    for (final name in monorepoSharedPackages) {
-      await _joinWorkspace(
-        File(p.join(root, 'packages', name, 'pubspec.yaml')),
-        _sdkConstraint(run),
-      );
+    for (final name in sharedPackages) {
+      await _joinWorkspace(File(p.join(root, 'packages', name, 'pubspec.yaml')), sdkConstraint);
     }
     await _copyTemplate(
       run,
@@ -895,6 +906,7 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
       importPrefix: sharedTelemetryImportPrefix,
       crashReporter: crashReporter,
     );
+    if (!monorepo) return;
     await File(p.join(root, crashReporterConfigPath))
         .writeAsString(crashReporterConfig(crashReporter));
     run.addLine(index, '✎ $crashReporterConfigPath');
@@ -1074,13 +1086,13 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
     return was;
   }
 
-  /// Copies the template with the package name filled in, the files of [crashReporter] and of
-  /// [stateManagement] (its observer, startup and `build.yaml`), and the
-  /// telemetry module with its tests next to its glue, then keeps the Sentry DSN out of git and
-  /// edits `pubspec.yaml`: gen-l10n on and, in a one-app project, `packages/ui` as a workspace
-  /// member and the shader of its shimmer. In a [monorepo] only the app's files go to [appPath],
-  /// importing the shared packages ([monorepoAppFile]) instead of the module, the database and the
-  /// HTTP client; those and `packages/ui` are written apart, and `packages/ui` declares its shader.
+  /// Copies the template with the package name filled in and the files of [crashReporter] and of
+  /// [stateManagement] (its observer, startup and `build.yaml`), importing the shared packages
+  /// ([appPackageFile]) instead of the telemetry module, the database and the HTTP client, which
+  /// are written apart. Then keeps the Sentry DSN out of git and edits `pubspec.yaml`: gen-l10n on
+  /// and, in a one-app project, `packages/ui`, `packages/analytics` and the shared packages as
+  /// workspace members and the shader of the shimmer. In a [monorepo] only the app's files go to
+  /// [appPath]; `packages/ui` is written apart and declares its shader.
   Future<void> _writeAppSkeleton(
     _Run run,
     int index, {
@@ -1107,19 +1119,8 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
       package: package,
       label: label,
       renamed: reporterFiles,
-      transform: monorepo ? (text) => monorepoAppFile(text, package: package) : null,
+      transform: (text) => appPackageFile(text, package: package),
     );
-    if (!monorepo) {
-      await _copyModule(
-        run,
-        index,
-        to: appPath,
-        moduleTarget: telemetryModuleTarget,
-        testTarget: telemetryModuleTestTarget,
-        importPrefix: 'package:$package/_core/telemetry/',
-        crashReporter: crashReporter,
-      );
-    }
     await _ignoreSentryConfig(File(p.join(appPath, '.gitignore')));
     await _editPlatformFiles(run, index, appPath: appPath, crashReporter: crashReporter);
     final pubspec = File(p.join(appPath, 'pubspec.yaml'));
@@ -1140,11 +1141,12 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
     ]);
     final dependencies = lines.indexOf('dependencies:');
     if (dependencies < 0) throw const _StepFailure('pubspec.yaml has no dependencies: section');
-    lines.insertAll(dependencies, const <String>[
+    lines.insertAll(dependencies, <String>[
       '# The packages of this repository: https://dart.dev/tools/pub/workspaces',
       'workspace:',
       '  - packages/ui',
       '  - packages/analytics',
+      for (final name in sharedPackages) '  - packages/$name',
       '',
     ]);
     await pubspec.writeAsString(lines.join('\n'));

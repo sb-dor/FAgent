@@ -64,7 +64,7 @@ void main() {
       libFiles,
       containsAll(<String>[
         'lib/main.dart',
-        'lib/_core/api_client/api_client.dart',
+        'lib/_core/telemetry/app_zone.dart',
         'lib/initialization/widget/app.dart',
         'lib/home/widgets/home_screen.dart',
       ]),
@@ -116,7 +116,15 @@ void main() {
     }
     expect(
       names,
-      containsAll(<String>['control', 'drift', 'drift_flutter', 'http', 'ui', 'window_manager']),
+      containsAll(<String>[
+        'control',
+        'ui',
+        'analytics',
+        'telemetry',
+        'database',
+        'api_client',
+        'window_manager',
+      ]),
     );
     expect(
       skeletonPubAddArguments,
@@ -124,7 +132,6 @@ void main() {
         'control@{git: {url: https://github.com/PlugFox/control.git, ref: 685a9bc6ef60c987b99b5526e125813adba54e2a}}',
         'ui@{path: packages/ui}',
         'dev:build_runner',
-        'dev:drift_dev',
       ]),
     );
     // Routing is the app's own navigator; models are parsed by hand; `test` next to build_runner
@@ -143,25 +150,17 @@ void main() {
     expect(names, hasLength(names.toSet().length));
   });
 
-  test('repo, app, ui and shared files make up the one-app list', () {
+  test('repo, app and ui files make up the one-app list', () {
     final repo = projectTemplateRepoFiles.toSet();
     final app = projectTemplateAppFiles.toSet();
     final ui = projectTemplateUiFiles.toSet();
-    final shared = sharedPackageSources.keys.toSet();
-    expect(<String>{...repo, ...app, ...ui, ...shared}, projectTemplateFiles.toSet());
+    expect(<String>{...repo, ...app, ...ui}, projectTemplateFiles.toSet());
     expect(
-      repo.length + app.length + ui.length + shared.length,
+      repo.length + app.length + ui.length,
       projectTemplateFiles.length,
-      reason: 'the four lists overlap or repeat a file',
+      reason: 'the three lists overlap or repeat a file',
     );
-    for (final (a, b) in <(Set<String>, Set<String>)>[
-      (repo, app),
-      (repo, ui),
-      (repo, shared),
-      (app, ui),
-      (app, shared),
-      (ui, shared),
-    ]) {
+    for (final (a, b) in <(Set<String>, Set<String>)>[(repo, app), (repo, ui), (app, ui)]) {
       expect(a.intersection(b), isEmpty);
     }
   });
@@ -209,10 +208,14 @@ void main() {
     expect(arguments, contains('ui@{path: ../../packages/ui}'));
     expect(arguments, isNot(contains('ui@{path: packages/ui}')));
     expect(skeletonPubAddArguments, contains('ui@{path: packages/ui}'));
+    expect(skeletonPubAddArguments, contains('telemetry@{path: packages/telemetry}'));
+    expect(skeletonPubAddArguments, isNot(contains('drift')));
+    expect(skeletonPubAddArguments, isNot(contains('http')));
   });
 
-  /// The telemetry module and its tests as a new project `my_app` with [reporter] gets them, keyed
-  /// by their path in the project.
+  /// The telemetry module and its tests of [reporter] next to the glue, where the template's own
+  /// imports (`package:my_app/_core/telemetry/`) expect them before [appPackageFile] rewrites them,
+  /// keyed by that path.
   Future<Map<String, String>> copiedModule([CrashReporter reporter = CrashReporter.sentry]) async =>
       <String, String>{
         for (final file in telemetryModuleFilesFor(reporter))
@@ -243,8 +246,8 @@ void main() {
       to: await filled(from),
   };
 
-  /// Every Dart file a one-app project `my_app` with [reporter] gets from FAgent, keyed by its path
-  /// in the project.
+  /// Every Dart file of the template for `my_app` with [reporter], as the template has it (before
+  /// [appPackageFile]) with the module next to its glue ([copiedModule]), keyed by its path.
   Future<Map<String, String>> projectDartFiles(CrashReporter reporter) async => <String, String>{
     for (final path in projectTemplateFiles.where((path) => path.endsWith('.dart')))
       path: await filled(path),
@@ -381,7 +384,7 @@ void main() {
 
     test('no old log or error stubs', () {
       for (final list in <List<String>>[
-        projectTemplateFiles,
+        <String>[...projectTemplateFiles, ...sharedPackageSources.keys],
         <String>[...projectTemplateAppFiles, ...sharedPackageSources.keys],
       ]) {
         expect(
@@ -636,17 +639,24 @@ void main() {
       for (final reporter in CrashReporter.values) {
         final arguments = skeletonPubAddArgumentsFor(
           uiPath: 'packages/ui',
+          sharedPackagesPath: 'packages',
           crashReporter: reporter,
         );
         final names = packagesOf(arguments);
         expect(names, hasLength(names.toSet().length), reason: reporter.name);
+        // Sentry is the telemetry package's: only its gateway imports it.
         expect(
           names.where(const <String>{'sentry', 'firebase_core', 'firebase_crashlytics'}.contains),
-          crashReporterPubAddArguments(reporter),
+          crashReporterPubAddArguments(reporter).where((name) => name != 'sentry'),
+          reason: reporter.name,
+        );
+        expect(
+          sharedPackagePubAddArguments('telemetry', crashReporter: reporter).contains('sentry'),
+          crashReporterPubAddArguments(reporter).contains('sentry'),
           reason: reporter.name,
         );
       }
-      expect(skeletonPubAddArguments, contains('sentry'));
+      expect(skeletonPubAddArguments, isNot(contains('sentry')));
       expect(skeletonPubAddArguments, isNot(contains('firebase_core')));
     });
 
@@ -754,9 +764,12 @@ void main() {
     });
   });
 
-  test('pub add installs what the telemetry module imports', () {
+  test('the pub add of packages/telemetry installs what the module imports, not the app', () {
+    for (final name in const <String>['sentry', 'clock', 'archive', 'sqlite3', 'dev:fake_async']) {
+      expect(skeletonPubAddArguments, isNot(contains(name)), reason: name);
+    }
     expect(
-      skeletonPubAddArguments,
+      sharedPackagePubAddArguments('telemetry'),
       containsAll(<String>[
         'sentry',
         'clock',
@@ -920,12 +933,12 @@ void main() {
         ),
     };
 
-    /// The Dart files of a monorepo app `my_app` with [reporter], keyed by their path in the app.
+    /// The Dart files of an app `my_app` with [reporter], keyed by their path in the app.
     Future<Map<String, String>> appFiles(CrashReporter reporter) async => <String, String>{
       for (final path in projectTemplateAppFiles.where((path) => path.endsWith('.dart')))
-        path: monorepoAppFile(await filled(path), package: 'my_app'),
+        path: appPackageFile(await filled(path), package: 'my_app'),
       for (final MapEntry(key: path, value: text) in (await reporterFiles(reporter)).entries)
-        path: monorepoAppFile(text, package: 'my_app'),
+        path: appPackageFile(text, package: 'my_app'),
     };
 
     /// The files of [package] that `lib/<package>.dart` reaches through `export`s, as paths in
@@ -949,8 +962,8 @@ void main() {
     }
 
     test('three packages next to packages/ui, no core', () {
-      expect(monorepoSharedPackages, <String>['telemetry', 'database', 'api_client']);
-      for (final name in monorepoSharedPackages) {
+      expect(sharedPackages, <String>['telemetry', 'database', 'api_client']);
+      for (final name in sharedPackages) {
         expect(
           sharedPackageTemplateFiles,
           containsAll(<String>['packages/$name/pubspec.yaml', 'packages/$name/lib/$name.dart']),
@@ -958,7 +971,7 @@ void main() {
       }
       for (final path in <String>[...sharedPackageTemplateFiles, ...sharedPackageSources.values]) {
         expect(
-          monorepoSharedPackages.any((name) => path.startsWith('packages/$name/')),
+          sharedPackages.any((name) => path.startsWith('packages/$name/')),
           isTrue,
           reason: path,
         );
@@ -971,18 +984,13 @@ void main() {
         final text = await rootBundle.loadString('$monorepoTemplateRoot$path');
         expect(text, isNotEmpty, reason: path);
       }
-      // The code of database and api_client is the one app's lib/_core/: one source.
-      expect(
-        sharedPackageSources.keys.toSet(),
-        projectTemplateFiles
-            .where(
-              (path) =>
-                  path.startsWith('lib/_core/database/') ||
-                  path.startsWith('lib/_core/api_client/'),
-            )
-            .toSet(),
-      );
+      // The code of database and api_client is in the packages of both layouts, not in an app.
+      for (final path in projectTemplateFiles) {
+        expect(path, isNot(startsWith('lib/_core/database/')), reason: path);
+        expect(path, isNot(startsWith('lib/_core/api_client/')), reason: path);
+      }
       for (final MapEntry(key: from, value: to) in sharedPackageSources.entries) {
+        expect(await rootBundle.loadString('$projectTemplateRoot$from'), isNotEmpty, reason: from);
         final folder = from.startsWith('lib/_core/database/') ? 'database' : 'api_client';
         expect(
           to,
@@ -1062,7 +1070,7 @@ void main() {
 
     test('each package pubspec joins the workspace', () async {
       final files = await sharedFiles();
-      for (final name in monorepoSharedPackages) {
+      for (final name in sharedPackages) {
         final pubspec = files['packages/$name/pubspec.yaml']!;
         expect(pubspec, startsWith('name: $name\n'), reason: name);
         expect(pubspec, contains('\nresolution: workspace\n'), reason: name);
@@ -1077,7 +1085,7 @@ void main() {
       final packageImport = RegExp("(?:import|export) 'package:([a-z_0-9]+)/");
       for (final reporter in CrashReporter.values) {
         final files = await sharedFiles(reporter);
-        for (final name in monorepoSharedPackages) {
+        for (final name in sharedPackages) {
           final pubspec = files['packages/$name/pubspec.yaml']!;
           final own = <String>[
             name,
@@ -1150,7 +1158,7 @@ void main() {
       }
       // One app keeps its own copies.
       expect(
-        monorepoAppFile(await filled('lib/_core/telemetry/error_util.dart'), package: 'my_app'),
+        appPackageFile(await filled('lib/_core/telemetry/error_util.dart'), package: 'my_app'),
         await filled('lib/_core/telemetry/error_util.dart'),
       );
     });
@@ -1187,7 +1195,7 @@ void main() {
       }
     });
 
-    test('pub add of a monorepo app adds the three packages by path', () async {
+    test('pub add of an app adds the three packages by path', () async {
       final arguments = skeletonPubAddArgumentsFor(
         uiPath: '../../packages/ui',
         sharedPackagesPath: '../../packages',
@@ -1201,13 +1209,12 @@ void main() {
           'api_client@{path: ../../packages/api_client}',
         ]),
       );
-      for (final one in <List<String>>[
-        skeletonPubAddArguments,
-        skeletonPubAddArgumentsFor(uiPath: '../../packages/ui'),
-      ]) {
-        for (final name in monorepoSharedPackages) {
-          expect(packagesOf(one), isNot(contains(name)));
-        }
+      for (final name in sharedPackages) {
+        expect(skeletonPubAddArguments, contains('$name@{path: packages/$name}'));
+        expect(
+          packagesOf(skeletonPubAddArgumentsFor(uiPath: '../../packages/ui')),
+          isNot(contains(name)),
+        );
       }
       // What only the packages import stays with them.
       for (final name in const <String>['http', 'drift', 'drift_flutter', 'sentry', 'clock']) {

@@ -7,15 +7,12 @@ const String projectTemplateRoot = 'assets/project_template/architecture/';
 ///
 /// An app has no `lib/src/`: shared code is in `lib/_core/`, and every feature is a folder of its
 /// own directly in `lib/`, as `docs/rules/architecture.md` describes. The `packages/ui` package
-/// keeps the package layout (`lib/ui.dart` and `lib/src/`).
+/// keeps the package layout (`lib/ui.dart` and `lib/src/`). The database, the HTTP client and the
+/// telemetry module are not among them: every project gets them as packages ([sharedPackages]).
 const List<String> projectTemplateFiles = <String>[
   'lib/main.dart',
-  'lib/_core/api_client/api_client.dart',
-  'lib/_core/api_client/expected_exception.dart',
-  'lib/_core/api_client/middleware/logger_mw.dart',
-  'lib/_core/api_client/middleware/authentication_interceptor.dart',
-  // The glue of the error pipeline; the module next to it is FAgent's own (telemetryModuleFiles),
-  // the crash reporter is the one chosen (crashReporterTemplateFiles).
+  // The glue of the error pipeline; the module it imports is FAgent's own, in packages/telemetry
+  // (telemetryModuleFiles), the crash reporter is the one chosen (crashReporterTemplateFiles).
   'lib/_core/telemetry/app_zone.dart',
   'lib/_core/telemetry/error_util.dart',
   'lib/_core/telemetry/expected_failure.dart',
@@ -43,7 +40,6 @@ const List<String> projectTemplateFiles = <String>[
   'lib/_core/localization/localization.dart',
   'lib/_core/localization/intl_en.arb',
   'lib/_core/constant/config.dart',
-  'lib/_core/database/database.dart',
   'lib/_core/model/app_metadata.dart',
   'lib/_core/utils/extensions.dart',
   'lib/_core/utils/local_pagination.dart',
@@ -119,13 +115,12 @@ const List<String> projectTemplateRepoFiles = <String>[
   'scripts/test.bash',
 ];
 
-/// The files of [projectTemplateFiles] that belong to one app: in a monorepo they go to
-/// `apps/<folder>`, through [monorepoAppFile]. The database and the HTTP client are not among them:
-/// a monorepo shares them as packages ([sharedPackageSources]).
+/// The files of [projectTemplateFiles] that belong to one app, written through [appPackageFile]: in
+/// a monorepo they go to `apps/<folder>`.
 const List<String> projectTemplateAppFiles = <String>[
   'lib/main.dart',
-  // The glue of the error pipeline; the module next to it is FAgent's own (telemetryModuleFiles),
-  // the crash reporter is the one chosen (crashReporterTemplateFiles).
+  // The glue of the error pipeline; the module it imports is FAgent's own, in packages/telemetry
+  // (telemetryModuleFiles), the crash reporter is the one chosen (crashReporterTemplateFiles).
   'lib/_core/telemetry/app_zone.dart',
   'lib/_core/telemetry/error_util.dart',
   'lib/_core/telemetry/expected_failure.dart',
@@ -212,7 +207,7 @@ const List<String> projectTemplateUiFiles = <String>[
 ];
 
 /// Where the telemetry module lives in FAgent: its own folder, declared as assets. A new project
-/// gets it as [telemetryModuleTarget], so FAgent's tests test what the project gets.
+/// gets it in [sharedTelemetryModuleTarget], so FAgent's tests test what the project gets.
 const String telemetryModuleRoot = 'lib/_core/telemetry/';
 
 /// The files of the module, relative to [telemetryModuleRoot]: every Dart file but the generated
@@ -285,18 +280,20 @@ List<String> telemetryModuleTestFilesFor(CrashReporter reporter) =>
 const String _sentryGatewayFile = 'sentry_gateway.dart';
 const String _sentryGatewayTest = 'sentry_gateway_test.dart';
 
-/// Where a one-app project keeps the module, next to its glue: relative to the app.
+/// Where the template's own files expect the module, next to its glue (relative to the app): their
+/// imports of it are rewritten by [appPackageFile], since every project keeps it in
+/// [sharedTelemetryModuleTarget].
 const String telemetryModuleTarget = 'lib/_core/telemetry/';
 
-/// Where a one-app project keeps the tests of the module: relative to the app.
+/// Where the tests of the module would sit next to [telemetryModuleTarget]: relative to the app.
 const String telemetryModuleTestTarget = 'test/_core/telemetry/';
 
 /// The prefix of every import between the files of the module in FAgent.
 const String _telemetryImportPrefix = 'package:flutter_code_agent/_core/telemetry/';
 
 /// A file of the telemetry module (or of its tests) as a new project with [crashReporter] gets it:
-/// the module's imports of itself point at [importPrefix] (`package:<package>/_core/telemetry/` in
-/// one app). The module imports nothing else of FAgent, so nothing else changes, except that a
+/// the module's imports of itself point at [importPrefix] ([sharedTelemetryImportPrefix] in a
+/// project). The module imports nothing else of FAgent, so nothing else changes, except that a
 /// log-only project, which gets no `sentry_gateway.dart`, loses the lines that import or export it.
 String copyTelemetryModule(
   String text, {
@@ -459,14 +456,15 @@ workspace:
 /// files import `material_ui`, none `cupertino_ui`.
 const List<String> uiPubAddArguments = <String>['material_ui'];
 
-/// The packages a monorepo shares between its apps, next to `packages/ui`: the telemetry module,
-/// the database and the HTTP client. A one-app project keeps them in `lib/_core/` instead. There is
-/// no catch-all `core` package: `ExpectedException` and `RejectedException` live in `api_client`.
-const List<String> monorepoSharedPackages = <String>['telemetry', 'database', 'api_client'];
+/// The packages of every project with the skeleton, next to `packages/ui` and `packages/analytics`:
+/// the telemetry module, the database and the HTTP client. A monorepo shares them between its
+/// apps, a one-app project lists them as workspace members of its own. There is no catch-all
+/// `core` package: `ExpectedException` and `RejectedException` live in `api_client`.
+const List<String> sharedPackages = <String>['telemetry', 'database', 'api_client'];
 
-/// The files of the shared packages that only a monorepo has, relative to [monorepoTemplateRoot]
-/// and to the monorepo: their pubspecs and public libraries. The code behind the libraries is the
-/// one app's ([sharedPackageSources]) and, in `telemetry`, FAgent's module.
+/// The files of the shared packages, relative to [monorepoTemplateRoot] and to the project: their
+/// pubspecs and public libraries. The code behind the libraries is in [sharedPackageSources] and,
+/// in `telemetry`, FAgent's module.
 const List<String> sharedPackageTemplateFiles = <String>[
   'packages/telemetry/pubspec.yaml',
   'packages/telemetry/.gitignore',
@@ -480,8 +478,8 @@ const List<String> sharedPackageTemplateFiles = <String>[
   'packages/api_client/lib/api_client.dart',
 ];
 
-/// The files of a one-app project's `lib/_core/database/` and `lib/_core/api_client/`, relative to
-/// [projectTemplateRoot], and where a monorepo keeps them: in `lib/src/` of its shared packages,
+/// The template's `lib/_core/database/` and `lib/_core/api_client/` files, relative to
+/// [projectTemplateRoot], and where every project keeps them: in `lib/src/` of its shared packages,
 /// through [sharedPackageSource].
 const Map<String, String> sharedPackageSources = <String, String>{
   'lib/_core/database/database.dart': 'packages/database/lib/src/database.dart',
@@ -494,10 +492,10 @@ const Map<String, String> sharedPackageSources = <String, String>{
       'packages/api_client/lib/src/middleware/authentication_interceptor.dart',
 };
 
-/// Where a monorepo keeps the telemetry module: relative to the monorepo.
+/// Where a project keeps the telemetry module: relative to the project.
 const String sharedTelemetryModuleTarget = 'packages/telemetry/lib/src/';
 
-/// Where a monorepo keeps the tests of the module: relative to the monorepo.
+/// Where a project keeps the tests of the module: relative to the project.
 const String sharedTelemetryModuleTestTarget = 'packages/telemetry/test/';
 
 /// The import prefix of the module in `packages/telemetry`, for [copyTelemetryModule].
@@ -507,19 +505,20 @@ const String sharedTelemetryImportPrefix = 'package:telemetry/src/';
 /// `package:telemetry/portable.dart` exports them, for the app code the web build reaches.
 const List<String> portableTelemetryFiles = <String>['clip.dart', 'log_zone.dart', 'redact.dart'];
 
-/// A file of a one-app project's `lib/_core/database/` or `lib/_core/api_client/`, already filled
-/// for [package], as its shared package gets it: imports of its own folder point at the package's
+/// A file of the template's `lib/_core/database/` or `lib/_core/api_client/`, already filled for
+/// [package], as its shared package gets it: imports of its own folder point at the package's
 /// `lib/src/`.
 String sharedPackageSource(String text, {required String package}) => text
     .replaceAll('package:$package/_core/database/', 'package:database/src/')
     .replaceAll('package:$package/_core/api_client/', 'package:api_client/src/');
 
 /// A file of [projectTemplateAppFiles] (or of the crash reporter), already filled for [package], as
-/// a monorepo app gets it: its imports of the telemetry module, the database and the HTTP client go
-/// to the shared packages' public libraries, once each, and `projectPackages` lists the packages.
-/// The glue in `lib/_core/telemetry/` stays the app's own. A file that reaches only the web-safe
-/// part of the module ([portableTelemetryFiles]) imports `package:telemetry/portable.dart`.
-String monorepoAppFile(String text, {required String package}) {
+/// an app of either layout gets it: its imports of the telemetry module, the database and the HTTP
+/// client go to the shared packages' public libraries, once each, and `projectPackages` lists the
+/// packages. The glue in `lib/_core/telemetry/` stays the app's own. A file that reaches only
+/// the web-safe part of the module ([portableTelemetryFiles]) imports
+/// `package:telemetry/portable.dart`.
+String appPackageFile(String text, {required String package}) {
   final directive = RegExp(
     "^((?:import|export) )'package:${RegExp.escape(package)}/_core/"
     "(telemetry|database|api_client)/([^']+)'",
@@ -557,7 +556,7 @@ String monorepoAppFile(String text, {required String package}) {
     // Two files of one package become the same import: it is written once.
     if (written.add(rewritten)) out.add(rewritten);
   }
-  final shared = monorepoSharedPackages.map((name) => "'$name'").join(', ');
+  final shared = sharedPackages.map((name) => "'$name'").join(', ');
   return out
       .join('\n')
       .replaceAll(
@@ -566,7 +565,7 @@ String monorepoAppFile(String text, {required String package}) {
       );
 }
 
-/// The packages a package of [monorepoSharedPackages] gets besides those of its template pubspec,
+/// The packages a package of [sharedPackages] gets besides those of its template pubspec,
 /// newest versions: what its files import, and the generators of its drift database. The
 /// telemetry module of a project with [crashReporter] `logOnly` has no Sentry.
 List<String> sharedPackagePubAddArguments(
@@ -697,8 +696,8 @@ const String controlGitRef = '685a9bc6ef60c987b99b5526e125813adba54e2a';
 /// [crashReporter] and [stateManagement]. [uiPath] and [analyticsPath] are where `packages/ui` and
 /// `packages/analytics` are, relative to the package that depends on them.
 ///
-/// With [sharedPackagesPath] (where a monorepo's `packages/` is, relative to the app) the app gets
-/// [monorepoSharedPackages] by path instead of its own `lib/_core/` copies, and leaves the packages
+/// With [sharedPackagesPath] (where the project's `packages/` is, relative to the app) the app gets
+/// [sharedPackages] by path instead of its own `lib/_core/` copies, and leaves the packages
 /// only they import (the HTTP client, drift, the telemetry module's, Sentry) to them.
 List<String> skeletonPubAddArgumentsFor({
   required String uiPath,
@@ -735,7 +734,7 @@ List<String> skeletonPubAddArgumentsFor({
       'archive',
       'sqlite3',
     ],
-    // The crash reporter's own packages; in a monorepo Sentry is the telemetry package's.
+    // The crash reporter's own packages; with the shared packages Sentry is packages/telemetry's.
     for (final package in crashReporterPubAddArguments(crashReporter))
       if (!shared || package != 'sentry') package,
     'web',
@@ -748,7 +747,7 @@ List<String> skeletonPubAddArgumentsFor({
     'ui@{path: $uiPath}',
     'analytics@{path: $analyticsPath}',
     if (shared)
-      for (final package in monorepoSharedPackages) '$package@{path: $sharedPackagesPath/$package}',
+      for (final package in sharedPackages) '$package@{path: $sharedPackagesPath/$package}',
     'dev:freezed',
     'dev:build_runner',
     if (!shared) ...<String>[
@@ -762,6 +761,9 @@ List<String> skeletonPubAddArgumentsFor({
   ];
 }
 
-/// [skeletonPubAddArgumentsFor] for a one-app project with Sentry, where `packages/ui` is inside
-/// it.
-final List<String> skeletonPubAddArguments = skeletonPubAddArgumentsFor(uiPath: 'packages/ui');
+/// [skeletonPubAddArgumentsFor] for a one-app project with Sentry, where `packages/ui` and the
+/// shared packages are inside it.
+final List<String> skeletonPubAddArguments = skeletonPubAddArgumentsFor(
+  uiPath: 'packages/ui',
+  sharedPackagesPath: 'packages',
+);

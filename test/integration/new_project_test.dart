@@ -459,7 +459,7 @@ ${block('Testing a bloc')}
       final created = (await repository.create(request).toList()).last;
       expectFinished(created);
       // The app keeps its glue; the module, the database and the HTTP client are packages.
-      for (final name in <String>['ui', ...monorepoSharedPackages]) {
+      for (final name in <String>['ui', ...sharedPackages]) {
         expect(
           io.File(p.join(request.path, 'packages', name, 'pubspec.yaml')).existsSync(),
           isTrue,
