@@ -347,6 +347,11 @@ void main() {
             path(),
           ],
           <Object?>[
+            p.join(p.dirname(_flutter), 'dart'),
+            <String>['format', '.'],
+            path(),
+          ],
+          <Object?>[
             _flutter,
             <String>['analyze'],
             path(),
@@ -1506,6 +1511,11 @@ void main() {
             root(),
           ],
           <Object?>[
+            dart,
+            <String>['format', '.'],
+            root(),
+          ],
+          <Object?>[
             _flutter,
             <String>['analyze'],
             root(),
@@ -1806,6 +1816,11 @@ void main() {
         <Object?>[
           dart(),
           <String>['fix', '--apply', '--code=directives_ordering'],
+          admin,
+        ],
+        <Object?>[
+          dart(),
+          <String>['format', '.'],
           admin,
         ],
         <Object?>[
@@ -2636,6 +2651,11 @@ void main() {
         path(),
       ],
       <Object?>[
+        dart(),
+        <String>['format', '.'],
+        path(),
+      ],
+      <Object?>[
         _flutter,
         <String>['analyze'],
         path(),
@@ -2712,6 +2732,11 @@ void main() {
       <Object?>[
         dart(),
         <String>['fix', '--apply', '--code=directives_ordering'],
+        shop(),
+      ],
+      <Object?>[
+        dart(),
+        <String>['format', '.'],
         shop(),
       ],
       <Object?>[
@@ -2828,6 +2853,11 @@ void main() {
         <Object?>[
           dart(),
           <String>['fix', '--apply', '--code=directives_ordering'],
+          admin(),
+        ],
+        <Object?>[
+          dart(),
+          <String>['format', '.'],
           admin(),
         ],
         <Object?>[

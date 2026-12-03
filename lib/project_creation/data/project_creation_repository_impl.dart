@@ -659,6 +659,12 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
       '--apply',
       '--code=directives_ordering',
     ], workingDirectory: fixIn);
+    // The template is formatted for no package's name or SDK in particular; `make analyze` checks
+    // the format, each package in its own language version.
+    await _command(run, index, _dart(flutter), const <String>[
+      'format',
+      '.',
+    ], workingDirectory: fixIn);
   }
 
   /// Writes the request's `applicationId` over the IDs `flutter create` made for [package] in the
