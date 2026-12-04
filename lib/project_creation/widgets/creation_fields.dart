@@ -1,6 +1,7 @@
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_text.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
+import 'package:flutter_code_agent/_core/widget/label_badge.dart';
 import 'package:flutter_code_agent/_core/widget/preview_badge.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -106,6 +107,7 @@ class CreationTemplateCard extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.preview = false,
+    this.recommended = false,
     this.enabled = true,
     super.key,
   });
@@ -114,6 +116,9 @@ class CreationTemplateCard extends StatelessWidget {
   final String description;
   final bool selected;
   final bool preview;
+
+  /// Whether the card carries the "Recommended" pill.
+  final bool recommended;
   final VoidCallback onTap;
 
   /// Whether the card can be chosen; a disabled one is muted and ignores taps.
@@ -166,6 +171,7 @@ class CreationTemplateCard extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (recommended) ...<Widget>[const SizedBox(width: 8), const RecommendedBadge()],
                 if (preview) ...<Widget>[const SizedBox(width: 8), const PreviewBadge()],
               ],
             ),

@@ -27,7 +27,8 @@ import 'package:material_ui/material_ui.dart';
 /// Flutter version with Cancel and Create.
 ///
 /// The type comes first, as in `flutter create --template`: the platforms show only for an app and
-/// a plugin, the template only for an app, and the crash reporter only for "My architecture".
+/// a plugin, the template only for an app, and the crash reporter only for the feature-first
+/// architecture.
 ///
 /// The name is checked as `flutter create` does; "Create" is on only when everything is fine: the
 /// name, the application ID or organization, the folder (checked against the disk, the latest
@@ -146,12 +147,12 @@ class _NewProjectFormState extends State<NewProjectForm> {
   bool get _sdkLoaded =>
       _sdk.state is! FlutterSdk$InitialState && _sdk.state is! FlutterSdk$InProgressState;
 
-  /// Whether "My architecture" is off: the lookup finished with an older or unknown Flutter.
-  /// Until then the card shows the chosen template as it is.
+  /// Whether the feature-first architecture is off: the lookup finished with an older or unknown
+  /// Flutter. Until then the card shows the chosen template as it is.
   bool get _architectureOff => _sdkLoaded && !supportsArchitecture(_sdkInfo?.version);
 
-  /// The template the project is made from: "My architecture" falls back to the empty one on an
-  /// SDK that cannot make it.
+  /// The template the project is made from: the feature-first architecture falls back to the empty
+  /// one on an SDK that cannot make it.
   NewProjectTemplate get _templateUsed =>
       _template == NewProjectTemplate.architecture && _architectureOff
       ? NewProjectTemplate.plain
@@ -373,6 +374,7 @@ class _NewProjectFormState extends State<NewProjectForm> {
                   key: const ValueKey<String>('template-architecture'),
                   title: localization.newProjectTemplateArchitecture,
                   description: localization.newProjectTemplateArchitectureHint,
+                  recommended: true,
                   selected: _templateUsed == NewProjectTemplate.architecture,
                   enabled: !_architectureOff,
                   onTap: () {

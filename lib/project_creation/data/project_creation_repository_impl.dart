@@ -368,7 +368,7 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
     if (index == 0 && (member?.skeleton ?? run.request.skeleton)) {
       if (!supportsArchitecture(await _flutterVersion())) {
         throw const _StepFailure(
-          'Flutter $kArchitectureMinFlutter or newer is needed for My architecture',
+          'Flutter $kArchitectureMinFlutter or newer is needed for the feature-first architecture',
         );
       }
       // An added app shares the monorepo's packages and gets the reporter they were made with.

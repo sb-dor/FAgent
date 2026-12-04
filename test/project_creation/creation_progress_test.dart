@@ -98,7 +98,7 @@ void main() {
       projectCreationRepository: repository ?? memory,
       flutterSdkRepository: FlutterSdkRepositoryImpl(
         which: (_) => '/opt/flutter/bin/flutter',
-        // "My architecture" needs Flutter 3.50.
+        // The feature-first architecture needs Flutter 3.50.
         runProcess: (executable, arguments, {environment}) async =>
             io.ProcessResult(1, 0, '{"frameworkVersion":"3.50.0","channel":"stable"}', ''),
       ),
@@ -466,6 +466,8 @@ void main() {
     await pumpWindow(tester);
     await openFromMenu(tester);
     await tester.enterText(find.byKey(_nameField), 'avera_booking');
+    await tester.ensureVisible(find.text('Plain flutter create'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Plain flutter create'));
     // The project type sits above the fields: the switches start below the fold.
     await tester.ensureVisible(find.byKey(const ValueKey<String>('new-project-git')));

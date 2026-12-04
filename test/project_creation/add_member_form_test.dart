@@ -176,7 +176,7 @@ void main() {
   CreationTemplateCard card(WidgetTester tester, String key) =>
       tester.widget<CreationTemplateCard>(find.byKey(ValueKey<String>(key)));
 
-  testWidgets('My architecture is on with Flutter 3.50', (tester) async {
+  testWidgets('Feature-first architecture is on with Flutter 3.50', (tester) async {
     await openDialog(tester);
 
     expect(card(tester, 'template-architecture').enabled, isTrue);
@@ -190,7 +190,7 @@ void main() {
 
   for (final version in const <String?>['3.47.2', null]) {
     testWidgets(
-      'My architecture is off with Flutter ${version ?? 'unknown'}: the empty one is added',
+      'Feature-first architecture is off with Flutter ${version ?? 'unknown'}: the empty one is added',
       (tester) async {
         await openDialog(tester, flutterVersion: version);
 
@@ -245,7 +245,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('a late old Flutter turns My architecture off then', (tester) async {
+  testWidgets('a late old Flutter turns the feature-first architecture off then', (tester) async {
     final answer = Completer<void>();
     await openDialog(tester, flutterVersion: '3.47.2', versionAnswered: answer.future);
     expect(card(tester, 'template-architecture').selected, isTrue);
@@ -317,7 +317,9 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('the Flutter hint of My architecture is in Russian too', (tester) async {
+  testWidgets('the Flutter hint of the feature-first architecture is in Russian too', (
+    tester,
+  ) async {
     await openDialog(tester, flutterVersion: '3.47.2', locale: const Locale('ru'));
 
     expect(find.text('Нужен Flutter 3.50 или новее'), findsOneWidget);

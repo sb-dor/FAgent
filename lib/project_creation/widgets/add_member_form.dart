@@ -130,8 +130,8 @@ class _AddMemberFormState extends State<AddMemberForm> {
   bool get _sdkLoaded =>
       _sdk.state is! FlutterSdk$InitialState && _sdk.state is! FlutterSdk$InProgressState;
 
-  /// Whether "My architecture" is off: the lookup finished with an older or unknown Flutter.
-  /// Until then the card shows the chosen template as it is.
+  /// Whether the feature-first architecture is off: the lookup finished with an older or unknown
+  /// Flutter. Until then the card shows the chosen template as it is.
   bool get _architectureOff => _sdkLoaded && !supportsArchitecture(_sdkInfo?.version);
 
   /// Whether the project can take the skeleton: it has a `packages/ui` on `material_ui` and the
@@ -474,6 +474,7 @@ class _AddMemberFormState extends State<AddMemberForm> {
               key: const ValueKey<String>('template-architecture'),
               title: localization.newProjectTemplateArchitecture,
               description: localization.newProjectTemplateArchitectureHint,
+              recommended: true,
               selected: _templateUsed == NewProjectTemplate.architecture,
               enabled: !_architectureOff,
               onTap: () {

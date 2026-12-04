@@ -2765,7 +2765,10 @@ void main() {
 
         final create = step(runs.last, CreationStepKind.flutterCreate);
         expect(create.status, CreationStepStatus.failed);
-        expect(create.output.last, 'Flutter 3.50 or newer is needed for My architecture');
+        expect(
+          create.output.last,
+          'Flutter 3.50 or newer is needed for the feature-first architecture',
+        );
         expect(started, isEmpty);
         expect(Directory(path()).existsSync(), isFalse);
       });
@@ -2777,7 +2780,10 @@ void main() {
 
       final workspace = step(runs.last, CreationStepKind.workspace);
       expect(workspace.status, CreationStepStatus.failed);
-      expect(workspace.output.last, 'Flutter 3.50 or newer is needed for My architecture');
+      expect(
+        workspace.output.last,
+        'Flutter 3.50 or newer is needed for the feature-first architecture',
+      );
       expect(started, isEmpty);
       expect(Directory(shop()).existsSync(), isFalse);
     });
@@ -2888,7 +2894,10 @@ void main() {
 
         final create = step(runs.last, CreationStepKind.memberCreate);
         expect(create.status, CreationStepStatus.failed);
-        expect(create.output.last, 'Flutter 3.50 or newer is needed for My architecture');
+        expect(
+          create.output.last,
+          'Flutter 3.50 or newer is needed for the feature-first architecture',
+        );
         expect(started, isEmpty);
         expect(Directory(admin()).existsSync(), isFalse);
         expect(Directory(p.join(shop(), 'packages', 'ui')).existsSync(), isTrue);

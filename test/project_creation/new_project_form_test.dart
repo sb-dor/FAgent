@@ -5,6 +5,7 @@ import 'dart:io' show FileSystemException;
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter/services.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
+import 'package:flutter_code_agent/_core/widget/label_badge.dart';
 import 'package:flutter_code_agent/app_settings/models/app_settings.dart';
 import 'package:flutter_code_agent/app_settings/widgets/app_settings_config_widget.dart';
 import 'package:flutter_code_agent/flutter_sdk/data/flutter_sdk_repository_impl.dart';
@@ -212,7 +213,15 @@ void main() {
     expect(platformOn(tester, FlutterPlatform.web), isTrue);
     expect(platformOn(tester, FlutterPlatform.windows), isTrue);
     expect(platformOn(tester, FlutterPlatform.linux), isTrue);
-    expect(find.text('My architecture'), findsOneWidget);
+    expect(find.text('Feature-first architecture'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('template-architecture')),
+        matching: find.byType(RecommendedBadge),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byType(RecommendedBadge), findsOneWidget, reason: 'only the feature-first card');
     expect(find.text('Plain flutter create'), findsOneWidget);
     expect(find.text('From a git template…'), findsOneWidget);
     expect(checked(tester, 'new-project-git'), isTrue);
@@ -509,9 +518,9 @@ void main() {
     expect(find.text('Coming later'), findsOneWidget);
     expect(find.byType(SnackBar), findsNothing);
 
-    await tester.ensureVisible(find.text('My architecture'));
+    await tester.ensureVisible(find.text('Feature-first architecture'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('My architecture'));
+    await tester.tap(find.text('Feature-first architecture'));
     await tester.pump();
     expect(find.text('Coming later'), findsNothing);
 
@@ -564,7 +573,7 @@ void main() {
   CreationTemplateCard card(WidgetTester tester, String key) =>
       tester.widget<CreationTemplateCard>(find.byKey(ValueKey<String>(key)));
 
-  testWidgets('My architecture is on with Flutter 3.50', (tester) async {
+  testWidgets('Feature-first architecture is on with Flutter 3.50', (tester) async {
     await openDialog(tester);
 
     expect(card(tester, 'template-architecture').enabled, isTrue);
@@ -579,7 +588,7 @@ void main() {
 
   for (final version in const <String?>['3.47.2', null]) {
     testWidgets(
-      'My architecture is off with Flutter ${version ?? 'unknown'}: the empty one is made',
+      'Feature-first architecture is off with Flutter ${version ?? 'unknown'}: the empty one is made',
       (tester) async {
         await openDialog(tester, flutterVersion: version);
 
@@ -587,9 +596,9 @@ void main() {
         expect(card(tester, 'template-architecture').selected, isFalse);
         expect(card(tester, 'template-plain').selected, isTrue);
         expect(find.text('Needs Flutter 3.50 or newer'), findsOneWidget);
-        await tester.ensureVisible(find.text('My architecture'));
+        await tester.ensureVisible(find.text('Feature-first architecture'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('My architecture'));
+        await tester.tap(find.text('Feature-first architecture'));
         await tester.pump();
         expect(card(tester, 'template-architecture').selected, isFalse);
         await typeName(tester, 'avera_booking');
@@ -619,7 +628,9 @@ void main() {
     await disposeTestApp(tester, dependencies);
   });
 
-  testWidgets('the Flutter hint of My architecture is in Russian too', (tester) async {
+  testWidgets('the Flutter hint of the feature-first architecture is in Russian too', (
+    tester,
+  ) async {
     await openDialog(tester, flutterVersion: '3.47.2', locale: const Locale('ru'));
 
     expect(find.text('Нужен Flutter 3.50 или новее'), findsOneWidget);
@@ -648,7 +659,9 @@ void main() {
   Finder reporterOption(String label) =>
       find.descendant(of: find.byKey(reporterKey), matching: find.text(label));
 
-  testWidgets('crash reports: three options for My architecture, Sentry first', (tester) async {
+  testWidgets('crash reports: three options for the feature-first architecture, Sentry first', (
+    tester,
+  ) async {
     await openDialog(tester);
     await typeName(tester, 'avera_booking');
 
@@ -750,6 +763,8 @@ void main() {
 
   testWidgets('crash reports: hidden for Empty and for another type', (tester) async {
     await openDialog(tester);
+    await tester.ensureVisible(find.byKey(const ValueKey<String>('template-plain')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey<String>('template-plain')));
     await tester.pumpAndSettle();
     expect(find.byKey(reporterKey), findsNothing);
@@ -758,19 +773,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(reporterKey), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Package'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Package'));
     await tester.pumpAndSettle();
     expect(find.byKey(reporterKey), findsNothing);
     await disposeTestApp(tester, dependencies);
   });
 
-  testWidgets('crash reports: hidden when My architecture is off on an old Flutter', (
-    tester,
-  ) async {
-    await openDialog(tester, flutterVersion: '3.47.2');
-    expect(find.byKey(reporterKey), findsNothing);
-    await disposeTestApp(tester, dependencies);
-  });
+  testWidgets(
+    'crash reports: hidden when the feature-first architecture is off on an old Flutter',
+    (tester) async {
+      await openDialog(tester, flutterVersion: '3.47.2');
+      expect(find.byKey(reporterKey), findsNothing);
+      await disposeTestApp(tester, dependencies);
+    },
+  );
 
   testWidgets('crash reports: Russian', (tester) async {
     await openDialog(tester, locale: const Locale('ru'));
@@ -786,7 +804,9 @@ void main() {
   Finder analyticsOption(String label) =>
       find.descendant(of: find.byKey(analyticsKey), matching: find.text(label));
 
-  testWidgets('analytics: two options for My architecture, log only by default', (tester) async {
+  testWidgets('analytics: two options for the feature-first architecture, log only by default', (
+    tester,
+  ) async {
     await openDialog(tester);
     await typeName(tester, 'avera_booking');
 
@@ -821,6 +841,8 @@ void main() {
 
   testWidgets('analytics: hidden for Empty and for another type', (tester) async {
     await openDialog(tester);
+    await tester.ensureVisible(find.byKey(const ValueKey<String>('template-plain')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey<String>('template-plain')));
     await tester.pumpAndSettle();
     expect(find.byKey(analyticsKey), findsNothing);
@@ -829,6 +851,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(analyticsKey), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Package'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Package'));
     await tester.pumpAndSettle();
     expect(find.byKey(analyticsKey), findsNothing);
@@ -975,7 +999,7 @@ void main() {
     expect(find.text('Dart code to share: lib/<name>.dart and lib/src/.'), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('platform-ios')), findsNothing);
     expect(find.text('Choose at least one platform'), findsNothing);
-    expect(find.text('My architecture'), findsNothing);
+    expect(find.text('Feature-first architecture'), findsNothing);
     expect(canCreate(tester), isTrue);
     await tester.tap(createButton());
     await tester.pumpAndSettle();
@@ -992,7 +1016,7 @@ void main() {
     await tester.pump();
 
     expect(find.byKey(const ValueKey<String>('platform-ios')), findsOneWidget);
-    expect(find.text('My architecture'), findsNothing);
+    expect(find.text('Feature-first architecture'), findsNothing);
     await tester.tap(find.byKey(const ValueKey<String>('platform-web')));
     await tester.tap(createButton());
     await tester.pumpAndSettle();
@@ -1084,7 +1108,8 @@ void main() {
 
     expect(find.text('Новый Flutter-проект'), findsOneWidget);
     expect(find.text('Попробуйте "my_app"'), findsOneWidget);
-    expect(find.text('Моя архитектура'), findsOneWidget);
+    expect(find.text('Feature-first архитектура'), findsOneWidget);
+    expect(find.text('Рекомендуется'), findsOneWidget);
     expect(find.text('Тип проекта'), findsOneWidget);
     expect(find.text('Структура'), findsOneWidget);
     expect(find.text('Одно приложение'), findsOneWidget);

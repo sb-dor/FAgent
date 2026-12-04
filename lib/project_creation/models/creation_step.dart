@@ -135,8 +135,8 @@ const String kMonorepoMinDart = '3.14';
 /// Whether a Flutter SDK with [dartVersion] (for example `3.14.0`) can make a monorepo.
 bool supportsMonorepo(String? dartVersion) => _atLeast(dartVersion, kMonorepoMinDart);
 
-/// The oldest Flutter "My architecture" is made for: its template imports `material_ui` and
-/// `cupertino_ui`, which need it.
+/// The oldest Flutter the feature-first architecture is made for: its template imports
+/// `material_ui` and `cupertino_ui`, which need it.
 const String kArchitectureMinFlutter = '3.50';
 
 /// Whether a Flutter SDK of [flutterVersion] (for example `3.50.0` or `3.50.0-0.1.pre`) can make

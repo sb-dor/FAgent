@@ -16,7 +16,7 @@ import 'package:flutter_code_agent/project_creation/models/new_project_request.d
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
-/// Creates a project from the "My architecture" template with the real `flutter` (no git) in a
+/// Creates a project from the feature-first architecture template with the real `flutter` (no git) in a
 /// temp folder, then runs its `scripts/test.bash` (the app and every package with tests: the copied
 /// tests of the telemetry module in `packages/telemetry/` and those of `packages/api_client/`),
 /// `scripts/format.bash --check`, the `build_runner` commands of the packages' READMEs, and builds
