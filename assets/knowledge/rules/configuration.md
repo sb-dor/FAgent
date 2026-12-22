@@ -1,6 +1,6 @@
 ---
 name: configuration
-description: "Build-time configuration with --dart-define, no .env assets, what assets and fonts ship, and generated icon fonts and asset paths."
+description: "Build-time configuration with --dart-define, no .env assets, what assets and fonts ship, generated icon fonts and asset paths, and the app icon."
 ---
 
 # Configuration
@@ -323,7 +323,8 @@ groups:
   `Icon` widget. A glyph is drawn like text: no loading, no parsing, the color and size come from
   `IconTheme`, and it scales with the text. A release build keeps only the glyphs the code uses
   (icon tree shaking is on by default); a non-`const` `IconData` anywhere makes that build fail,
-  and each icon font family must be a single font file.
+  and each icon font family must be a single font file. A glyph has one color: an icon with
+  several colors or a gradient is an illustration (below).
 - **The font is generated from the SVGs** by the designer's tool or on the command line with
   `icon_font_generator` (dev dependency). It writes the `.otf` and a class of `static const
   IconData` constants; register the font under `flutter: fonts:` with the same family name.
@@ -349,6 +350,42 @@ dart run icon_font_generator:generator assets/icons assets/fonts/app_icons.otf \
   where every row shows different SVG icons compiles each of them, and on the web every SVG
   asset is one more download.
 
+### The app icon
+
+The launcher icon is not a Flutter asset: it lives in the platform folders. `flutter create` makes
+only `ic_launcher.png` files for Android and no adaptive icon (checked with Flutter 3.50.2).
+Generate the full set with `flutter_launcher_icons` (dev dependency; checked with 0.14.4):
+
+```yaml
+# flutter_launcher_icons.yaml, then: dart run flutter_launcher_icons
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: assets/icon/icon.png                          # 1024x1024, opaque, no rounded corners
+  min_sdk_android: 24
+  adaptive_icon_background: "#0050C8"                       # a color or an image
+  adaptive_icon_foreground: assets/icon/foreground.png      # the logo, transparent around it
+  adaptive_icon_monochrome: assets/icon/monochrome.png      # its one-color silhouette
+  remove_alpha_ios: true
+```
+
+- **Android 8 (API 26) and newer** use the adaptive icon, `res/mipmap-anydpi-v26/ic_launcher.xml`:
+  a background and a foreground layer that the launcher cuts to its own shape. The generator
+  writes it only when both the background and the foreground are set.
+- **Keep the logo in the safe zone.** A layer is 108x108 dp and only the middle 66x66 dp is never
+  cut. The generator insets the foreground by 16% on each side (`adaptive_icon_foreground_inset`),
+  so the logo may fill about 90% of `foreground.png`; the background fills the whole layer.
+- **The monochrome layer** is what Android 13 and newer tint for themed icons. Without it the icon
+  stays in full color, and from Android 16 QPR2 the system makes a themed one by itself.
+- **The `ic_launcher.png` files stay** while `minSdk` is below 26: Android 7 shows them.
+- A layer may be a PNG or a vector drawable. To turn an SVG into a vector drawable by hand, use
+  Android Studio's Vector Asset Studio (the `svg2android` site is deprecated and points to it).
+- Google Play takes its own icon, uploaded in the console: a 512x512 32-bit PNG of up to 1024 KB,
+  a full square without rounded corners or a shadow, which the store adds.
+- The sources in `assets/icon/` are not listed under `flutter: assets:`: nothing in the app reads
+  them. Never edit the generated files: change the source and run the command again.
+- With flavors, one file per flavor: see "Flavors".
+
 ### Asset transformers
 
 An asset can be transformed while the app builds, so the repository keeps the source and the app
@@ -371,14 +408,48 @@ flutter:
 - `vector_graphics_compiler`: an SVG to the binary format of `vector_graphics`, which loads without
   parsing XML at run time. Show it with `VectorGraphic(loader: AssetBytesLoader('assets/logo.svg'))`
   (or `SvgPicture(AssetBytesLoader(...))` from `flutter_svg`), not `SvgPicture.asset`.
-- What `vector_graphics` caches (checked in 1.2.3): `AssetBytesLoader` does not cache bytes (its
+- What `vector_graphics` caches (checked in 1.3.2): `AssetBytesLoader` does not cache bytes (its
   doc). Widgets that show the same asset at the same time share one decoded picture (a
   reference-counted cache keyed by the loader's `cacheKey`, the locale, the text direction and
   `clipViewbox`), and loads of the same key that overlap run once. When the last widget showing it
   goes, the picture is disposed: the next one reads and decodes the asset again, and shows nothing
-  until that finishes. Raster images embedded in the SVG go through `imageCache`.
+  until that finishes. Raster images embedded in the SVG go through `imageCache`. See "Preloading
+  vectors" for the few that must not appear late.
 - `jovial_svg_transformer`: SVG to `jovial_svg`'s binary format, for apps that render with
   `jovial_svg`.
+- Several transformers of one asset run in the order they are listed.
+
+### Preloading vectors
+
+A compiled vector is still read from the bundle each time it appears, so it is missing from the
+first frames. For the few on the first screen (a logo, an onboarding picture), read the bytes
+before `runApp` and keep them:
+
+```dart
+// lib/_core/widget/preloaded_vector_loader.dart
+class PreloadedVectorLoader extends AssetBytesLoader {
+  const PreloadedVectorLoader(super.assetName);
+
+  static final Map<String, ByteData> _bytes = <String, ByteData>{};
+
+  static Future<void> preload(Iterable<String> assets) => Future.wait<void>(
+    assets.map((asset) async => _bytes[asset] = await AssetBytesLoader(asset).loadBytes(null)),
+  );
+
+  @override
+  Future<ByteData> loadBytes(BuildContext? context) {
+    final bytes = _bytes[assetName];
+    return bytes == null ? super.loadBytes(context) : SynchronousFuture<ByteData>(bytes);
+  }
+}
+```
+
+- Call `PreloadedVectorLoader.preload([...])` in an initialization step, and show the picture with
+  `VectorGraphic(loader: PreloadedVectorLoader('assets/logo.svg'))`. Checked with 1.3.2 and a
+  bundle that takes 100 ms to answer: `AssetBytesLoader` shows the placeholder for those 100 ms
+  every time the widget comes back, the preloaded one is there without waiting.
+- Not every vector of the app: each one makes the start longer (on the web it is a download) and
+  its bytes stay in memory. Icons need none of this, they are a font.
 
 ### Web bundle size
 

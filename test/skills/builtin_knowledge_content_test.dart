@@ -314,7 +314,9 @@ void main() {
         'Secrets',
         'Assets and fonts',
         'Icons',
+        'The app icon',
         'Asset transformers',
+        'Preloading vectors',
         'Web bundle size',
       ],
       'dart': <String>[
