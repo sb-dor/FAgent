@@ -41,6 +41,9 @@ final class MemoryDartAnalysisRepository implements IDartAnalysisRepository {
   /// The caret of every [complete], in order.
   final List<LspPosition> positions = <LspPosition>[];
 
+  /// `sleep` and `wake` calls in order.
+  final List<String> rests = <String>[];
+
   /// How often [restart] was called.
   int restarts = 0;
 
@@ -50,6 +53,8 @@ final class MemoryDartAnalysisRepository implements IDartAnalysisRepository {
   final StreamController<DartFileDiagnostics> _diagnostics =
       StreamController<DartFileDiagnostics>.broadcast();
 
+  final StreamController<Set<String>> _analyzed = StreamController<Set<String>>.broadcast();
+
   @override
   final ValueNotifier<DartAnalysisStatus> status = ValueNotifier<DartAnalysisStatus>(
     const DartAnalysisStatus.ready(),
@@ -57,6 +62,9 @@ final class MemoryDartAnalysisRepository implements IDartAnalysisRepository {
 
   /// Publishes [diagnostics] as the server would.
   void push(DartFileDiagnostics diagnostics) => _diagnostics.add(diagnostics);
+
+  /// Ends the first analysis of a server that reported on [paths].
+  void endFirstAnalysis(Set<String> paths) => _analyzed.add(paths);
 
   @override
   void open(String path, String text) => calls.add(('open', path, text));
@@ -98,11 +106,21 @@ final class MemoryDartAnalysisRepository implements IDartAnalysisRepository {
   Stream<DartFileDiagnostics> get diagnostics => _diagnostics.stream;
 
   @override
+  Stream<Set<String>> get analyzed => _analyzed.stream;
+
+  @override
+  Future<void> sleep() async => rests.add('sleep');
+
+  @override
+  void wake() => rests.add('wake');
+
+  @override
   Future<void> restart() async => restarts++;
 
   @override
   Future<void> dispose() async {
     disposed = true;
     await _diagnostics.close();
+    await _analyzed.close();
   }
 }

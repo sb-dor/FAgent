@@ -16,7 +16,7 @@ import 'package:path/path.dart' as p;
 /// The Dart analysis of one project: the files the Code view has open, completion, and the
 /// server's errors. Only `.dart` files take part.
 abstract interface class IDartAnalysisRepository {
-  /// [path] is open with [text]; the first Dart file starts the server.
+  /// [path] is open with [text]; the first Dart file starts the server unless the analysis sleeps.
   void open(String path, String text);
 
   /// The open [path] now reads [text]; sent once the edits pause.
@@ -49,10 +49,24 @@ abstract interface class IDartAnalysisRepository {
   /// The server's errors and warnings, a file at a time.
   Stream<DartFileDiagnostics> get diagnostics;
 
+  /// The files a server reported on (errors or none) by the end of its first analysis: one event
+  /// for every started server.
+  Stream<Set<String>> get analyzed;
+
   /// What the analysis is doing.
   ValueListenable<DartAnalysisStatus> get status;
 
-  /// Stops the server and starts it again with the open files.
+  /// Stops the server until [wake] and goes on keeping the text of the open files. Completes when
+  /// the server has exited, or runs again because of a [wake] meanwhile. An unavailable analysis
+  /// stays unavailable.
+  Future<void> sleep();
+
+  /// Ends [sleep]: the server starts when a Dart file is open. A new analysis is awake. An
+  /// unavailable one stays unavailable.
+  void wake();
+
+  /// Stops the server and, unless the analysis sleeps, starts it again with the open files; the
+  /// only way out of an unavailable analysis.
   Future<void> restart();
 
   /// Stops the server.
@@ -81,6 +95,7 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
   );
   final StreamController<DartFileDiagnostics> _diagnostics =
       StreamController<DartFileDiagnostics>.broadcast();
+  final StreamController<Set<String>> _analyzed = StreamController<Set<String>>.broadcast();
 
   /// The open files: their text as the server has it, and its version.
   final Map<String, ({String text, int version})> _open = <String, ({String text, int version})>{};
@@ -90,10 +105,16 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
   final Map<String, Timer> _timers = <String, Timer>{};
 
   DartAnalysisServer? _server;
-  Future<void>? _starting;
 
-  /// Completes on [dispose]: a start still waiting for the server gives up and stops it.
-  final Completer<void> _cancelStart = Completer<void>();
+  /// Whether a server should run once a Dart file is open.
+  bool _awake = true;
+
+  /// Completed when the server that starts or runs now must stop ([sleep], [restart], [dispose]);
+  /// every start makes a new one.
+  Completer<void> _stopAsked = Completer<void>();
+
+  /// The running [_settle]; `null` when the server is as it should be.
+  Completer<void>? _settling;
   final List<StreamSubscription<Object?>> _subscriptions = <StreamSubscription<Object?>>[];
   bool _disposed = false;
 
@@ -102,6 +123,9 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
 
   @override
   Stream<DartFileDiagnostics> get diagnostics => _diagnostics.stream;
+
+  @override
+  Stream<Set<String>> get analyzed => _analyzed.stream;
 
   static bool _isDart(String path) => path.endsWith('.dart');
 
@@ -117,23 +141,71 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
     if (server != null) {
       server.open(path, text, 1);
     } else {
-      _start();
+      _settle().ignore();
     }
   }
 
-  /// Starts the server once; the files open by then are sent when it is up.
-  void _start() {
-    if (_starting != null || _server != null || _disposed) return;
-    if (_status.value is DartAnalysis$UnavailableState) return;
-    _starting = _run().whenComplete(() => _starting = null);
+  /// Whether a server is missing.
+  bool get _wantsServer =>
+      !_disposed &&
+      _awake &&
+      _open.isNotEmpty &&
+      _server == null &&
+      _status.value is! DartAnalysis$UnavailableState;
+
+  /// Stops and starts servers, one after another, until the last state asked for is reached. One
+  /// run at a time does it all, so there are never two servers; a call meanwhile waits for it.
+  Future<void> _settle() async {
+    if (_settling case final running?) return running.future;
+    final settling = _settling = Completer<void>();
+    try {
+      while (true) {
+        final server = _server;
+        if (server != null && _stopAsked.isCompleted) {
+          await _stop(server);
+        } else if (_wantsServer) {
+          await _start();
+        } else {
+          break;
+        }
+      }
+    } on Object catch (error, stackTrace) {
+      // Nobody waits for the outcome, so it is told here. Without a half-started server the next
+      // [open] or [wake] can start one.
+      l.w('Dart analysis | starting or stopping the server failed: $error', stackTrace);
+      if (_server case final server?) {
+        await _stop(server);
+      } else {
+        _setStatus(const DartAnalysisStatus.idle());
+      }
+    } finally {
+      _settling = null;
+      settling.complete();
+    }
   }
 
-  Future<void> _run() async {
+  /// Asks the server that starts or runs to stop.
+  void _askToStop() {
+    if (!_stopAsked.isCompleted) _stopAsked.complete();
+  }
+
+  Future<void> _stop(DartAnalysisServer server) async {
+    _forget();
+    _setStatus(const DartAnalysisStatus.idle());
+    try {
+      await server.dispose();
+    } on Object catch (error, stackTrace) {
+      l.w('Dart analysis | the server did not stop: $error', stackTrace);
+    }
+  }
+
+  Future<void> _start() async {
     final flutter = flutterExecutableFor(_root, which: _environment.which);
     if (flutter == null) {
       _setStatus(const DartAnalysisStatus.unavailable(reason: 'dart not found'));
       return;
     }
+    final stopAsked = _stopAsked = Completer<void>();
     _setStatus(const DartAnalysisStatus.starting());
     final DartAnalysisServer server;
     try {
@@ -142,42 +214,65 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
         root: _root,
         environment: _environment.variables,
         starter: _starter,
-        cancel: _cancelStart.future,
+        cancel: stopAsked.future,
       );
     } on Object catch (error, stackTrace) {
+      // Nobody needs this server any more: that it did not start is no failure.
+      if (stopAsked.isCompleted) {
+        _setStatus(const DartAnalysisStatus.idle());
+        return;
+      }
       l.w('Dart analysis | the server did not start: $error', stackTrace);
       _setStatus(DartAnalysisStatus.unavailable(reason: '$error'));
       return;
     }
-    if (_disposed) {
-      await server.dispose();
-      return;
-    }
     _server = server;
+    // [_settle] stops it.
+    if (stopAsked.isCompleted) return;
+    _listen(server);
+    _setStatus(const DartAnalysisStatus.ready());
+    _openAll(server);
+  }
+
+  void _listen(DartAnalysisServer server) {
+    final reported = <String>{};
+    var analyzing = false;
+    var analyzedOnce = false;
     _subscriptions
       ..add(
         server.diagnostics.listen((diagnostics) {
+          if (!analyzedOnce) reported.add(diagnostics.path);
           if (!_diagnostics.isClosed) _diagnostics.add(diagnostics);
         }),
       )
       ..add(
-        server.analyzing.listen(
-          (analyzing) => _setStatus(
-            analyzing ? const DartAnalysisStatus.analyzing() : const DartAnalysisStatus.ready(),
-          ),
-        ),
+        server.analyzing.listen((now) {
+          if (analyzing && !now && !analyzedOnce) {
+            analyzedOnce = true;
+            if (!_analyzed.isClosed) _analyzed.add(reported);
+          }
+          analyzing = now;
+          _setStatus(now ? const DartAnalysisStatus.analyzing() : const DartAnalysisStatus.ready());
+        }),
       );
-    _setStatus(const DartAnalysisStatus.ready());
-    for (final MapEntry(key: path, value: file) in _open.entries) {
-      server.open(path, file.text, file.version);
-    }
     unawaited(
       server.exited.then((_) {
+        // One that was asked to stop is forgotten by now.
         if (_disposed || !identical(_server, server)) return;
         _forget();
         _setStatus(const DartAnalysisStatus.unavailable(reason: 'the server stopped'));
       }),
     );
+  }
+
+  /// Opens every open file on the new [server], with its current text at version 1.
+  void _openAll(DartAnalysisServer server) {
+    for (final path in _open.keys.toList()) {
+      _timers.remove(path)?.cancel();
+      final text = _pending.remove(path) ?? _open[path]!.text;
+      _open[path] = (text: text, version: 1);
+      server.open(path, text, 1);
+    }
   }
 
   @override
@@ -277,23 +372,28 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
   }
 
   @override
-  Future<void> restart() async {
-    final server = _server;
-    _forget();
-    await server?.dispose();
-    await _starting;
+  Future<void> sleep() async {
     if (_disposed) return;
-    _setStatus(const DartAnalysisStatus.idle());
-    // The server lost what it had: every open file is sent again at version 1.
-    for (final path in _open.keys.toList()) {
-      final text = _pending.remove(path) ?? _open[path]!.text;
-      _timers.remove(path)?.cancel();
-      _open[path] = (text: text, version: 1);
+    _awake = false;
+    _askToStop();
+    await _settle();
+  }
+
+  @override
+  void wake() {
+    if (_disposed) return;
+    _awake = true;
+    _settle().ignore();
+  }
+
+  @override
+  Future<void> restart() async {
+    if (_disposed) return;
+    if (_status.value is DartAnalysis$UnavailableState) {
+      _setStatus(const DartAnalysisStatus.idle());
     }
-    if (_open.isNotEmpty) {
-      _start();
-      await _starting;
-    }
+    _askToStop();
+    await _settle();
   }
 
   @override
@@ -304,12 +404,10 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
       timer.cancel();
     }
     _timers.clear();
-    if (!_cancelStart.isCompleted) _cancelStart.complete();
-    await _starting;
-    final server = _server;
-    _forget();
-    await server?.dispose();
+    _askToStop();
+    await _settle();
     await _diagnostics.close();
+    await _analyzed.close();
     _status.dispose();
   }
 }

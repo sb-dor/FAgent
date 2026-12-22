@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:collection/collection.dart';
+import 'package:flutter_code_agent/_core/constant/window_constants.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -42,6 +45,7 @@ final class AppSettings {
     this.sidebarVisible = true,
     this.rightPaneVisible,
     this.rightPaneWidth = defaultRightPaneWidth,
+    this.chatPaneWidth = defaultChatPaneWidth,
     this.defaultAgentId = 'claude',
     this.sessionDefaults = const <String, Map<String, String>>{},
     this.reloadAfterTurn = false,
@@ -61,6 +65,7 @@ final class AppSettings {
     final themeName = json['themeMode'];
     final localeCode = json['locale'];
     final width = json['rightPaneWidth'];
+    final chatWidth = json['chatPaneWidth'];
     final agentId = json['defaultAgentId'];
     final sidebarVisible = json['sidebarVisible'];
     final rightPaneVisible = json['rightPaneVisible'];
@@ -85,6 +90,9 @@ final class AppSettings {
       rightPaneWidth: width is num && width.isFinite
           ? width.toDouble().clamp(minRightPaneWidth, maxRightPaneWidth)
           : defaultRightPaneWidth,
+      chatPaneWidth: chatWidth is num && chatWidth.isFinite
+          ? math.max(chatWidth.toDouble(), minChatPaneWidth)
+          : defaultChatPaneWidth,
       defaultAgentId: agentId is String && agentId.isNotEmpty ? agentId : 'claude',
       sessionDefaults: _readSessionDefaults(json['sessionDefaults']),
       reloadAfterTurn: reloadAfterTurn is bool && reloadAfterTurn,
@@ -150,6 +158,12 @@ final class AppSettings {
   /// Right pane width until the user drags it.
   static const double defaultRightPaneWidth = 380;
 
+  /// Narrowest chat beside the code.
+  static const double minChatPaneWidth = kMinChatWidth;
+
+  /// Chat width beside the code until the user drags it.
+  static const double defaultChatPaneWidth = 420;
+
   /// Light, dark, or follow the system.
   final ThemeMode themeMode;
 
@@ -164,6 +178,10 @@ final class AppSettings {
 
   /// Right pane width, within [minRightPaneWidth]–[maxRightPaneWidth].
   final double rightPaneWidth;
+
+  /// The chat's width beside the code, at least [minChatPaneWidth]; the room in the window limits
+  /// what is shown.
+  final double chatPaneWidth;
 
   /// The agent a new chat starts with.
   final String defaultAgentId;
@@ -208,6 +226,7 @@ final class AppSettings {
     'sidebarVisible': sidebarVisible,
     'rightPaneVisible': rightPaneVisible,
     'rightPaneWidth': rightPaneWidth,
+    'chatPaneWidth': chatPaneWidth,
     'defaultAgentId': defaultAgentId,
     'sessionDefaults': sessionDefaults,
     'reloadAfterTurn': reloadAfterTurn,
@@ -232,6 +251,7 @@ final class AppSettings {
     bool? rightPaneVisible,
     bool resetRightPaneVisible = false,
     double? rightPaneWidth,
+    double? chatPaneWidth,
     String? defaultAgentId,
     Map<String, Map<String, String>>? sessionDefaults,
     bool? reloadAfterTurn,
@@ -249,6 +269,7 @@ final class AppSettings {
     sidebarVisible: sidebarVisible ?? this.sidebarVisible,
     rightPaneVisible: resetRightPaneVisible ? null : rightPaneVisible ?? this.rightPaneVisible,
     rightPaneWidth: rightPaneWidth ?? this.rightPaneWidth,
+    chatPaneWidth: chatPaneWidth ?? this.chatPaneWidth,
     defaultAgentId: defaultAgentId ?? this.defaultAgentId,
     sessionDefaults: sessionDefaults == null
         ? this.sessionDefaults
@@ -275,6 +296,7 @@ final class AppSettings {
           other.sidebarVisible == sidebarVisible &&
           other.rightPaneVisible == rightPaneVisible &&
           other.rightPaneWidth == rightPaneWidth &&
+          other.chatPaneWidth == chatPaneWidth &&
           other.defaultAgentId == defaultAgentId &&
           other.reloadAfterTurn == reloadAfterTurn &&
           other.askBeforeQuit == askBeforeQuit &&
@@ -294,6 +316,7 @@ final class AppSettings {
     sidebarVisible,
     rightPaneVisible,
     rightPaneWidth,
+    chatPaneWidth,
     defaultAgentId,
     const DeepCollectionEquality().hash(sessionDefaults),
     reloadAfterTurn,

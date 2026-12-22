@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io' as io;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show FocusNode;
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_location.dart';
 import 'package:flutter_code_agent/_core/unsaved_files/unsaved_files.dart';
@@ -16,12 +17,16 @@ import 'package:flutter_code_agent/code_view/data/code_files_repository.dart';
 import 'package:flutter_code_agent/code_view/data/code_package_labels.dart';
 import 'package:flutter_code_agent/code_view/data/code_view_state_repository.dart';
 import 'package:flutter_code_agent/code_view/data/dart_analysis_repository.dart';
+import 'package:flutter_code_agent/code_view/models/code_view_state.dart';
 import 'package:path/path.dart' as p;
 import 'package:re_editor/re_editor.dart';
 
 /// {@template code_workspace}
 /// The Code view of one project: its explorer and its tabs, both following one watch of the
 /// project's folder, and the Dart [analysis] of its open files.
+///
+/// The analysis runs only for code that is shown (the project is [selected] and the mode is not
+/// Chat); once the code was hidden for [sleepAfter], it sleeps.
 /// {@endtemplate}
 final class CodeWorkspace {
   /// {@macro code_workspace}
@@ -49,10 +54,14 @@ final class CodeWorkspace {
       changes: changes,
     );
     _diagnostics = _analysis?.diagnostics.listen(_onDiagnostics);
+    _firstAnalyses = _analysis?.analyzed.listen(_dropUnreported);
+    // Nothing is shown yet: the restored tabs start no server.
+    _analysis?.sleep().ignore();
     tabs.beforeSave = _formatBeforeSave;
     tabs
       ..addListener(_dropClosedViews)
       ..addListener(_syncAnalysis)
+      ..addListener(_followShown)
       ..restore().ignore();
   }
 
@@ -101,6 +110,7 @@ final class CodeWorkspace {
   /// The last diagnostics the analysis published, by file (it analyzes the whole project).
   final Map<String, List<DartDiagnostic>> _published = <String, List<DartDiagnostic>>{};
   StreamSubscription<DartFileDiagnostics>? _diagnostics;
+  StreamSubscription<Set<String>>? _firstAnalyses;
 
   /// The files the analysis reports errors in.
   ValueListenable<Set<String>> get filesWithErrors => _filesWithErrors;
@@ -111,6 +121,20 @@ final class CodeWorkspace {
     for (final document in tabs.tabs) {
       if (document.path == published.path) document.setDiagnostics(published.diagnostics);
     }
+    _updateFilesWithErrors();
+  }
+
+  /// A new server may say nothing about a file that has no errors any more: once its first analysis
+  /// ended, what the one before it said about files not in [reported] is outdated.
+  void _dropUnreported(Set<String> reported) {
+    _published.removeWhere((path, _) => !reported.contains(path));
+    for (final document in tabs.tabs) {
+      if (!reported.contains(document.path)) document.setDiagnostics(const <DartDiagnostic>[]);
+    }
+    _updateFilesWithErrors();
+  }
+
+  void _updateFilesWithErrors() {
     _filesWithErrors.value = <String>{
       for (final MapEntry(key: path, value: diagnostics) in _published.entries)
         if (diagnostics.any((d) => d.severity == DartSeverity.error)) path,
@@ -147,6 +171,47 @@ final class CodeWorkspace {
       // A file opened again shows what the analysis reported about it before.
       if (_published[document.path] case final diagnostics?) document.setDiagnostics(diagnostics);
     }
+  }
+
+  /// How long the code must be hidden before the analysis sleeps.
+  static const Duration sleepAfter = Duration(minutes: 5);
+
+  /// Whether the window shows this project.
+  bool get selected => _selected;
+  bool _selected = false;
+  set selected(bool value) {
+    if (value == _selected) return;
+    _selected = value;
+    _followShown();
+  }
+
+  /// Whether the analysis was last told to wake.
+  bool _awake = false;
+
+  /// Runs from the moment the code was hidden; kept once it fired, until the analysis sleeps or
+  /// the code is shown.
+  Timer? _sleepTimer;
+  bool _closed = false;
+
+  /// Wakes the analysis when the code is shown, and puts it to sleep once the code was hidden for
+  /// [sleepAfter]. An unsaved Dart file puts that off, because saving formats it through the
+  /// server.
+  void _followShown() {
+    if (_closed) return;
+    if (_selected && tabs.mode != CodeViewMode.chat) {
+      _sleepTimer?.cancel();
+      _sleepTimer = null;
+      if (_awake) return;
+      _awake = true;
+      _analysis?.wake();
+      return;
+    }
+    if (!_awake) return;
+    final timer = _sleepTimer ??= Timer(sleepAfter, _followShown);
+    if (timer.isActive || tabs.tabs.any((tab) => tab.dirty && tab.path.endsWith('.dart'))) return;
+    _sleepTimer = null;
+    _awake = false;
+    _analysis?.sleep().ignore();
   }
 
   /// `projects.id`.
@@ -266,9 +331,18 @@ final class CodeWorkspace {
   final Map<CodeDocument, CodeTabView> _views = <CodeDocument, CodeTabView>{};
 
   /// The find and scroll state of [document]'s tab: kept while the tab is open, so switching tabs,
-  /// Chat and Code, or projects brings it back as it was.
+  /// Chat, Both and Code, or projects brings it back as it was.
   CodeTabView viewOf(CodeDocument document) =>
       _views.putIfAbsent(document, () => CodeTabView(document));
+
+  /// Moves the keyboard to the editor of the active tab, which must be on screen; `false` when that
+  /// tab has no editor or there is none.
+  bool focusEditor() {
+    final document = tabs.active;
+    if (document == null || document.kind != CodeDocumentKind.text) return false;
+    viewOf(document).focus.requestFocus();
+    return true;
+  }
 
   void _dropClosedViews() {
     final open = tabs.tabs.toSet();
@@ -282,14 +356,18 @@ final class CodeWorkspace {
 
   /// [dispose], completing when the analysis server has stopped too.
   Future<void> close() async {
+    _closed = true;
+    _sleepTimer?.cancel();
     tabs
       ..removeListener(_dropClosedViews)
-      ..removeListener(_syncAnalysis);
+      ..removeListener(_syncAnalysis)
+      ..removeListener(_followShown);
     for (final MapEntry(key: document, value: (_, listener)) in _analyzed.entries) {
       document.editing.removeListener(listener);
     }
     _analyzed.clear();
     await _diagnostics?.cancel();
+    await _firstAnalyses?.cancel();
     _filesWithErrors.dispose();
     for (final view in _views.values) {
       view.dispose();
@@ -303,13 +381,15 @@ final class CodeWorkspace {
 }
 
 /// {@template code_tab_view}
-/// What the editor of one tab remembers besides the text: the find panel and the scroll position.
+/// What the editor of one tab keeps besides the text: the find panel, the scroll position and the
+/// keyboard focus.
 /// {@endtemplate}
 final class CodeTabView {
   /// {@macro code_tab_view}
   CodeTabView(CodeDocument document)
     : find = CodeFindController(document.editing),
-      scroll = CodeScrollController();
+      scroll = CodeScrollController(),
+      focus = FocusNode();
 
   /// The find panel's state.
   final CodeFindController find;
@@ -317,11 +397,15 @@ final class CodeTabView {
   /// The scroll position.
   final CodeScrollController scroll;
 
-  /// Frees both.
+  /// The editor's focus.
+  final FocusNode focus;
+
+  /// Frees them.
   void dispose() {
     find.dispose();
     scroll.verticalScroller.dispose();
     scroll.horizontalScroller.dispose();
+    focus.dispose();
   }
 }
 

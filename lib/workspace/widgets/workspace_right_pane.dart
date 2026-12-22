@@ -2,13 +2,13 @@ import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
 import 'package:flutter_code_agent/_core/widget/pane_tabs.dart';
 import 'package:flutter_code_agent/app_run/widgets/run_tab.dart';
-import 'package:flutter_code_agent/app_settings/models/app_settings.dart';
 import 'package:flutter_code_agent/changes_pane/controller/changed_files_notifier.dart';
 import 'package:flutter_code_agent/changes_pane/models/changed_file.dart';
 import 'package:flutter_code_agent/changes_pane/widgets/changes_tab.dart';
 import 'package:flutter_code_agent/chat/models/chat_handle.dart';
 import 'package:flutter_code_agent/chat/models/chat_item.dart';
 import 'package:flutter_code_agent/plan_pane/widgets/plan_tab.dart';
+import 'package:flutter_code_agent/workspace/models/workspace_layout.dart';
 import 'package:flutter_code_agent/workspace/widgets/controllers/workspace_data_controller.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_config_widget.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,16 +16,15 @@ import 'package:material_ui/material_ui.dart';
 /// {@template workspace_right_pane}
 /// The right pane: Changes, Run and Plan tabs. Its left edge is a handle that resizes the pane.
 ///
-/// The width follows the drag live and is stored, clamped to
-/// [AppSettings.minRightPaneWidth]–[AppSettings.maxRightPaneWidth], when the drag ends.
+/// The width follows the drag live, as far as the [layout] lets it, and is stored when the drag
+/// ends.
 /// {@endtemplate}
 class WorkspaceRightPane extends StatefulWidget {
   /// {@macro workspace_right_pane}
-  const WorkspaceRightPane({required this.maxWidth, super.key});
+  const WorkspaceRightPane({required this.layout, super.key});
 
-  /// The widest the pane may be right now: the chat keeps its minimum width. The stored width is
-  /// not changed by this, it only limits what is shown and dragged.
-  final double maxWidth;
+  /// Limits what is shown and dragged to the room there is; the stored width stays as it is.
+  final WorkspaceLayout layout;
 
   @override
   State<WorkspaceRightPane> createState() => _WorkspaceRightPaneState();
@@ -38,19 +37,9 @@ class _WorkspaceRightPaneState extends State<WorkspaceRightPane> {
   double? _dragWidth;
   bool _dragging = false;
 
-  /// The files the open chat changed: one result for the tab and its counter.
-  late final ChangedFilesNotifier _changes = ChangedFilesNotifier(
-    handle: _scope.dataController.chatHandle,
-    projectRoot: () => _scope.selectedProject?.path ?? '',
-    rootChanges: Listenable.merge(<Listenable>[_scope.projectsController, _scope.dataController]),
+  double _width() => widget.layout.rightPaneWidth(
+    stored: _dragWidth ?? _scope.settingsController.settings.rightPaneWidth,
   );
-
-  double get _storedWidth => _scope.settingsController.settings.rightPaneWidth;
-
-  double _width() {
-    final max = widget.maxWidth.clamp(AppSettings.minRightPaneWidth, AppSettings.maxRightPaneWidth);
-    return (_dragWidth ?? _storedWidth).clamp(AppSettings.minRightPaneWidth, max);
-  }
 
   @override
   void initState() {
@@ -61,7 +50,6 @@ class _WorkspaceRightPaneState extends State<WorkspaceRightPane> {
   @override
   void dispose() {
     _scope.settingsController.removeListener(_onSettingsChanged);
-    _changes.dispose();
     super.dispose();
   }
 
@@ -71,8 +59,9 @@ class _WorkspaceRightPaneState extends State<WorkspaceRightPane> {
   }
 
   void _onDragUpdate(DragUpdateDetails details) => setState(() {
+    // A drag starts at the width on screen, which can be less than the stored one.
+    _dragWidth = (_dragging ? _dragWidth! : _width()) - details.delta.dx;
     _dragging = true;
-    _dragWidth = (_dragWidth ?? _storedWidth) - details.delta.dx;
   });
 
   void _onDragEnd() {
@@ -84,7 +73,6 @@ class _WorkspaceRightPaneState extends State<WorkspaceRightPane> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final localization = Localization.of(context);
     return ListenableBuilder(
       listenable: _scope.settingsController,
       builder: (context, child) => SizedBox(width: _width(), child: child),
@@ -96,67 +84,7 @@ class _WorkspaceRightPaneState extends State<WorkspaceRightPane> {
                 color: colors.surfaceAlt,
                 border: Border(left: BorderSide(color: colors.border)),
               ),
-              child: ListenableBuilder(
-                listenable: _scope.dataController,
-                builder: (context, _) {
-                  final tab = _scope.dataController.paneTab;
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      ListenableBuilder(
-                        listenable: _scope.runController,
-                        builder: (context, _) => ValueListenableBuilder<List<ChangedFile>>(
-                          valueListenable: _changes,
-                          builder: (context, files, _) => PaneTabs<RightPaneTab>(
-                            tabs: <PaneTab<RightPaneTab>>[
-                              PaneTab<RightPaneTab>(
-                                id: RightPaneTab.changes,
-                                label: localization.paneChanges,
-                                count: files.isEmpty ? null : files.length,
-                              ),
-                              PaneTab<RightPaneTab>(
-                                id: RightPaneTab.run,
-                                label: localization.paneRun,
-                                errors: _scope.runController.state.errorCount,
-                              ),
-                              PaneTab<RightPaneTab>(
-                                id: RightPaneTab.plan,
-                                label: localization.panePlan,
-                              ),
-                            ],
-                            selected: tab,
-                            onSelected: _scope.dataController.selectPaneTab,
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: switch (tab) {
-                          RightPaneTab.changes => ChangesTab(files: _changes),
-                          RightPaneTab.plan => ValueListenableBuilder<ChatHandle?>(
-                            valueListenable: _scope.dataController.chatHandle,
-                            builder: (context, handle, _) =>
-                                PlanTab(items: handle?.view.items ?? const <ChatItem>[]),
-                          ),
-                          RightPaneTab.run => RunTab(
-                            key: ValueKey<int?>(_scope.dataController.projectId),
-                            projectId: _scope.dataController.projectId,
-                            projectRoot: _scope.selectedProject?.path,
-                            isPreview: _scope.runIsPreview,
-                            devices: _scope.devicesController,
-                            run: _scope.runController,
-                            actions: _scope.runActionsController,
-                            runConfig: _scope.runConfigController,
-                            onSendError: _scope.sendRunErrorToAgent,
-                            onAddWidget: _scope.addRunWidgetToMessage,
-                            onOpenFile: (path, line) => _scope.openRunFile(path, line).ignore(),
-                            onOpenFlutterSettings: _scope.openFlutterSettings,
-                          ),
-                        },
-                      ),
-                    ],
-                  );
-                },
-              ),
+              child: const _RightPaneContent(),
             ),
           ),
           Positioned(
@@ -178,6 +106,96 @@ class _WorkspaceRightPaneState extends State<WorkspaceRightPane> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The tabs and the chosen one. Constant, so a new width or layout of the pane only lays it out
+/// again.
+class _RightPaneContent extends StatefulWidget {
+  const _RightPaneContent();
+
+  @override
+  State<_RightPaneContent> createState() => _RightPaneContentState();
+}
+
+class _RightPaneContentState extends State<_RightPaneContent> {
+  late final _scope = WorkspaceConfigInhWidget.of(context);
+
+  /// The files the open chat changed: one result for the tab and its counter.
+  late final ChangedFilesNotifier _changes = ChangedFilesNotifier(
+    handle: _scope.dataController.chatHandle,
+    projectRoot: () => _scope.selectedProject?.path ?? '',
+    rootChanges: Listenable.merge(<Listenable>[_scope.projectsController, _scope.dataController]),
+  );
+
+  @override
+  void dispose() {
+    _changes.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final localization = Localization.of(context);
+    return ListenableBuilder(
+      // The projects too: the Run tab needs the selected one's folder.
+      listenable: Listenable.merge(<Listenable>[_scope.dataController, _scope.projectsController]),
+      builder: (context, _) {
+        final tab = _scope.dataController.paneTab;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            ListenableBuilder(
+              listenable: _scope.runController,
+              builder: (context, _) => ValueListenableBuilder<List<ChangedFile>>(
+                valueListenable: _changes,
+                builder: (context, files, _) => PaneTabs<RightPaneTab>(
+                  tabs: <PaneTab<RightPaneTab>>[
+                    PaneTab<RightPaneTab>(
+                      id: RightPaneTab.changes,
+                      label: localization.paneChanges,
+                      count: files.isEmpty ? null : files.length,
+                    ),
+                    PaneTab<RightPaneTab>(
+                      id: RightPaneTab.run,
+                      label: localization.paneRun,
+                      errors: _scope.runController.state.errorCount,
+                    ),
+                    PaneTab<RightPaneTab>(id: RightPaneTab.plan, label: localization.panePlan),
+                  ],
+                  selected: tab,
+                  onSelected: _scope.dataController.selectPaneTab,
+                ),
+              ),
+            ),
+            Expanded(
+              child: switch (tab) {
+                RightPaneTab.changes => ChangesTab(files: _changes),
+                RightPaneTab.plan => ValueListenableBuilder<ChatHandle?>(
+                  valueListenable: _scope.dataController.chatHandle,
+                  builder: (context, handle, _) =>
+                      PlanTab(items: handle?.view.items ?? const <ChatItem>[]),
+                ),
+                RightPaneTab.run => RunTab(
+                  key: ValueKey<int?>(_scope.dataController.projectId),
+                  projectId: _scope.dataController.projectId,
+                  projectRoot: _scope.selectedProject?.path,
+                  isPreview: _scope.runIsPreview,
+                  devices: _scope.devicesController,
+                  run: _scope.runController,
+                  actions: _scope.runActionsController,
+                  runConfig: _scope.runConfigController,
+                  onSendError: _scope.sendRunErrorToAgent,
+                  onAddWidget: _scope.addRunWidgetToMessage,
+                  onOpenFile: (path, line) => _scope.openRunFile(path, line).ignore(),
+                  onOpenFlutterSettings: _scope.openFlutterSettings,
+                ),
+              },
+            ),
+          ],
+        );
+      },
     );
   }
 }

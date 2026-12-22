@@ -163,6 +163,7 @@ void main() {
               status: SessionStatus.idle,
             ),
             insertDraft: (_) {},
+            focusComposer: () {},
           ),
         );
 

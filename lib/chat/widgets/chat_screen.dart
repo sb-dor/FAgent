@@ -33,6 +33,9 @@ import 'package:material_ui/material_ui.dart';
 
 /// {@template chat_screen}
 /// Feed, problem banner, status line and composer of one chat.
+///
+/// While tickers are disabled (the chat is hidden) a new chat state builds nothing; what was built
+/// last stays, and the chat catches up when it is shown.
 /// {@endtemplate}
 class ChatScreen extends StatefulWidget {
   /// {@macro chat_screen}
@@ -44,6 +47,9 @@ class ChatScreen extends StatefulWidget {
 
 class _ChatScreenState extends State<ChatScreen> {
   late final _scope = ChatConfigInhWidget.of(context);
+
+  /// What the chat state was last built into.
+  Widget? _built;
 
   /// Answers the latest waiting request with its Enter (`allow_once`) or Esc (`reject_once`)
   /// option; `null` when there is nothing to answer.
@@ -65,173 +71,180 @@ class _ChatScreenState extends State<ChatScreen> {
       };
 
   @override
-  Widget build(BuildContext context) => StateConsumer<ChatController, ChatState>(
-    controller: _scope.chatController,
-    builder: (context, state, _) => switch (state) {
-      Chat$CompletedState(:final view) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Expanded(
-            child: ValueListenableBuilder<ChatSkills>(
-              valueListenable: _scope.chatSkills,
-              builder: (context, chatSkills, _) => ChatFeed(
-                items: view.items,
-                onAnswerPermission: _scope.answerPermission,
-                onRejectAndSay: _scope.rejectAndSay,
-                projectRoot: _scope.projectRoot,
-                onOpenChange: _scope.onOpenChange,
-                skills: chatSkills,
-                onOpenSkill: _scope.canOpenSkills ? (id) => _scope.openSkills(itemId: id) : null,
-                keyboardRequestId: view.pendingPermission?.requestId,
-              ),
+  Widget build(BuildContext context) {
+    final shown = TickerMode.valuesOf(context).enabled;
+    return StateConsumer<ChatController, ChatState>(
+      controller: _scope.chatController,
+      // The same instance again: its subtree is neither built nor laid out.
+      builder: (context, state, _) =>
+          shown ? _built = _buildChat(context, state) : _built ??= _buildChat(context, state),
+    );
+  }
+
+  Widget _buildChat(BuildContext context, ChatState state) => switch (state) {
+    Chat$CompletedState(:final view) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Expanded(
+          child: ValueListenableBuilder<ChatSkills>(
+            valueListenable: _scope.chatSkills,
+            builder: (context, chatSkills, _) => ChatFeed(
+              items: view.items,
+              onAnswerPermission: _scope.answerPermission,
+              onRejectAndSay: _scope.rejectAndSay,
+              projectRoot: _scope.projectRoot,
+              onOpenChange: _scope.onOpenChange,
+              skills: chatSkills,
+              onOpenSkill: _scope.canOpenSkills ? (id) => _scope.openSkills(itemId: id) : null,
+              keyboardRequestId: view.pendingPermission?.requestId,
             ),
           ),
-          // Rebuilt when the agent's check finds its sign-in methods.
-          StateConsumer<ChatLoginMethodsController, Map<String, List<AgentLoginMethod>>>(
-            controller: _scope.loginMethodsController,
-            builder: (context, methods, _) =>
-                StateConsumer<ChatRecoveryController, ChatRecoveryState>(
-                  controller: _scope.recoveryController,
-                  builder: (context, recovery, _) => ChatProblemBanner(
-                    view: view,
-                    busy: recovery is ChatRecovery$InProgressState,
-                    loginFailed: recovery is ChatRecovery$ErrorState,
-                    loginOutput: switch (recovery) {
-                      ChatRecovery$InProgressState(:final output) => output,
-                      ChatRecovery$ErrorState(:final output) => output,
-                      _ => const <String>[],
-                    },
-                    loginMethods: methods[view.agentId] ?? const <AgentLoginMethod>[],
-                    onRetry: _scope.retry,
-                    onStartNewAgentSession: _scope.startNewAgentSession,
-                    onForceStop: () => _scope.forceStop(view.agentId),
-                    onLogin: (method) => _scope.login(view.agentId, method),
-                    onCancelLogin: recovery is ChatRecovery$InProgressState && recovery.cancellable
-                        ? () => _scope.cancelLogin(view.agentId)
-                        : null,
-                    onRepeatPrompt: _scope.repeatPrompt,
-                  ),
+        ),
+        // Rebuilt when the agent's check finds its sign-in methods.
+        StateConsumer<ChatLoginMethodsController, Map<String, List<AgentLoginMethod>>>(
+          controller: _scope.loginMethodsController,
+          builder: (context, methods, _) =>
+              StateConsumer<ChatRecoveryController, ChatRecoveryState>(
+                controller: _scope.recoveryController,
+                builder: (context, recovery, _) => ChatProblemBanner(
+                  view: view,
+                  busy: recovery is ChatRecovery$InProgressState,
+                  loginFailed: recovery is ChatRecovery$ErrorState,
+                  loginOutput: switch (recovery) {
+                    ChatRecovery$InProgressState(:final output) => output,
+                    ChatRecovery$ErrorState(:final output) => output,
+                    _ => const <String>[],
+                  },
+                  loginMethods: methods[view.agentId] ?? const <AgentLoginMethod>[],
+                  onRetry: _scope.retry,
+                  onStartNewAgentSession: _scope.startNewAgentSession,
+                  onForceStop: () => _scope.forceStop(view.agentId),
+                  onLogin: (method) => _scope.login(view.agentId, method),
+                  onCancelLogin: recovery is ChatRecovery$InProgressState && recovery.cancellable
+                      ? () => _scope.cancelLogin(view.agentId)
+                      : null,
+                  onRepeatPrompt: _scope.repeatPrompt,
                 ),
-          ),
-          ChatStatusLine(status: view.status, preparing: view.preparingTurn),
-          if (view.bypassBlocked) BypassGateBanner(onAllow: _scope.allowBypass),
-          StateConsumer<ChatQueueController, ChatQueueState>(
-            controller: _scope.queueController,
-            builder: (context, queue, _) => ChatQueueView(
-              items: queue.items,
-              paused: queue.paused,
-              onEdit: _scope.editQueued,
-              onRemove: _scope.removeQueued,
-              // While the agent works "Send next" resumes the queue for the end of the turn.
-              onSendNext: _canSend(view) || view.status.isBusy ? _scope.sendNextQueued : null,
-            ),
-          ),
-          ValueListenableBuilder<int>(
-            valueListenable: _scope.unsavedGate.held,
-            builder: (context, held, _) => held == 0
-                ? const SizedBox.shrink()
-                : ChatUnsavedFilesBar(
-                    count: held,
-                    onSaveAll: () => _scope.unsavedGate.saveAll().ignore(),
-                    onSendAnyway: () => _scope.unsavedGate.sendAnyway().ignore(),
-                  ),
-          ),
-          StateConsumer<FileMentionController, FileMentionState>(
-            controller: _scope.fileMentionController,
-            builder: (context, _, _) => ValueListenableBuilder<RunMentions?>(
-              valueListenable: _scope.runContext,
-              builder: (context, runContext, _) => ValueListenableBuilder<ChatSkills>(
-                valueListenable: _scope.chatSkills,
-                builder: (context, chatSkills, _) =>
-                    StateConsumer<ChatSkillsController, ChatSkillsState>(
-                      controller: _scope.chatSkillsController,
-                      builder: (context, chatSkillsState, _) =>
-                          ValueListenableBuilder<List<ComposerImage>>(
-                            valueListenable: _scope.images,
-                            builder: (context, images, _) =>
-                                ValueListenableBuilder<List<ComposerFile>>(
-                                  valueListenable: _scope.files,
-                                  builder: (context, files, _) => PromptComposer(
-                                    images: images,
-                                    onRemoveImage: _scope.removeImage,
-                                    files: files,
-                                    onRemoveFile: _scope.removeFile,
-                                    onPasteImage: _scope.pasteImage,
-                                    runContext: runContext,
-                                    onAppCommand: _scope.widget.onAppCommand,
-                                    // The `/` menu offers the skills this chat has on.
-                                    chatSkills: chatSkills.forChat(
-                                      _scope.chatSkillsController.states,
-                                    ),
-                                    controller: _scope.textController,
-                                    focusNode: _scope.composerFocus,
-                                    canSend: _canSend(view),
-                                    canStop:
-                                        view.status == SessionStatus.running ||
-                                        view.status == SessionStatus.awaitingPermission,
-                                    stopping: view.status == SessionStatus.cancelling,
-                                    busy: view.status.isBusy,
-                                    onQueue: _scope.queue,
-                                    onSend: _scope.send,
-                                    onStop: _scope.stop,
-                                    mentionFiles: _scope.fileMentionController.files,
-                                    onMentionStart: _scope.refreshFiles,
-                                    commands: view.commands,
-                                    onAcceptPending: _answerPending(
-                                      view.pendingPermission,
-                                      accept: true,
-                                    ),
-                                    onRejectPending: _answerPending(
-                                      view.pendingPermission,
-                                      accept: false,
-                                    ),
-                                    onCycleMode:
-                                        view.canChangeConfig &&
-                                            permissionModeOf(view.configOptions) != null
-                                        ? _scope.cycleMode
-                                        : null,
-                                    trailing: ChatUsageMeter(usage: view.usage),
-                                    toolbar: <Widget>[
-                                      // Rebuilt when an agent's check changes its status.
-                                      StateConsumer<AgentsController, AgentsState>(
-                                        controller: _scope.agentsController,
-                                        builder: (context, _, _) => ComposerToolbar(
-                                          agentName: agentDisplayName(
-                                            view.agentId,
-                                            _scope.agentsController.agents,
-                                            Localization.of(context),
-                                          ),
-                                          agentId: view.agentId,
-                                          agents: _scope.agentsController.agents,
-                                          onAgentSelected: _scope.setAgent,
-                                          agentLocked: !view.agentChangeable,
-                                          options: view.configOptions,
-                                          enabled: view.canChangeConfig,
-                                          onChanged: _scope.setConfig,
-                                          onAttach: _scope.attachFile,
-                                          onMakeDefault: _scope.makeDefault,
-                                          chatSkills: chatSkills,
-                                          chatSkillStates: _scope.chatSkillsController.states,
-                                          onToggleChatSkill: _scope.setChatSkill,
-                                          onOpenSkillLibrary: _scope.canOpenSkills
-                                              ? _scope.openSkills
-                                              : null,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                          ),
-                    ),
               ),
+        ),
+        ChatStatusLine(status: view.status, preparing: view.preparingTurn),
+        if (view.bypassBlocked) BypassGateBanner(onAllow: _scope.allowBypass),
+        StateConsumer<ChatQueueController, ChatQueueState>(
+          controller: _scope.queueController,
+          builder: (context, queue, _) => ChatQueueView(
+            items: queue.items,
+            paused: queue.paused,
+            onEdit: _scope.editQueued,
+            onRemove: _scope.removeQueued,
+            // While the agent works "Send next" resumes the queue for the end of the turn.
+            onSendNext: _canSend(view) || view.status.isBusy ? _scope.sendNextQueued : null,
+          ),
+        ),
+        ValueListenableBuilder<int>(
+          valueListenable: _scope.unsavedGate.held,
+          builder: (context, held, _) => held == 0
+              ? const SizedBox.shrink()
+              : ChatUnsavedFilesBar(
+                  count: held,
+                  onSaveAll: () => _scope.unsavedGate.saveAll().ignore(),
+                  onSendAnyway: () => _scope.unsavedGate.sendAnyway().ignore(),
+                ),
+        ),
+        StateConsumer<FileMentionController, FileMentionState>(
+          controller: _scope.fileMentionController,
+          builder: (context, _, _) => ValueListenableBuilder<RunMentions?>(
+            valueListenable: _scope.runContext,
+            builder: (context, runContext, _) => ValueListenableBuilder<ChatSkills>(
+              valueListenable: _scope.chatSkills,
+              builder: (context, chatSkills, _) =>
+                  StateConsumer<ChatSkillsController, ChatSkillsState>(
+                    controller: _scope.chatSkillsController,
+                    builder: (context, chatSkillsState, _) =>
+                        ValueListenableBuilder<List<ComposerImage>>(
+                          valueListenable: _scope.images,
+                          builder: (context, images, _) =>
+                              ValueListenableBuilder<List<ComposerFile>>(
+                                valueListenable: _scope.files,
+                                builder: (context, files, _) => PromptComposer(
+                                  images: images,
+                                  onRemoveImage: _scope.removeImage,
+                                  files: files,
+                                  onRemoveFile: _scope.removeFile,
+                                  onPasteImage: _scope.pasteImage,
+                                  runContext: runContext,
+                                  onAppCommand: _scope.widget.onAppCommand,
+                                  // The `/` menu offers the skills this chat has on.
+                                  chatSkills: chatSkills.forChat(
+                                    _scope.chatSkillsController.states,
+                                  ),
+                                  controller: _scope.textController,
+                                  focusNode: _scope.composerFocus,
+                                  canSend: _canSend(view),
+                                  canStop:
+                                      view.status == SessionStatus.running ||
+                                      view.status == SessionStatus.awaitingPermission,
+                                  stopping: view.status == SessionStatus.cancelling,
+                                  busy: view.status.isBusy,
+                                  onQueue: _scope.queue,
+                                  onSend: _scope.send,
+                                  onStop: _scope.stop,
+                                  mentionFiles: _scope.fileMentionController.files,
+                                  onMentionStart: _scope.refreshFiles,
+                                  commands: view.commands,
+                                  onAcceptPending: _answerPending(
+                                    view.pendingPermission,
+                                    accept: true,
+                                  ),
+                                  onRejectPending: _answerPending(
+                                    view.pendingPermission,
+                                    accept: false,
+                                  ),
+                                  onCycleMode:
+                                      view.canChangeConfig &&
+                                          permissionModeOf(view.configOptions) != null
+                                      ? _scope.cycleMode
+                                      : null,
+                                  trailing: ChatUsageMeter(usage: view.usage),
+                                  toolbar: <Widget>[
+                                    // Rebuilt when an agent's check changes its status.
+                                    StateConsumer<AgentsController, AgentsState>(
+                                      controller: _scope.agentsController,
+                                      builder: (context, _, _) => ComposerToolbar(
+                                        agentName: agentDisplayName(
+                                          view.agentId,
+                                          _scope.agentsController.agents,
+                                          Localization.of(context),
+                                        ),
+                                        agentId: view.agentId,
+                                        agents: _scope.agentsController.agents,
+                                        onAgentSelected: _scope.setAgent,
+                                        agentLocked: !view.agentChangeable,
+                                        options: view.configOptions,
+                                        enabled: view.canChangeConfig,
+                                        onChanged: _scope.setConfig,
+                                        onAttach: _scope.attachFile,
+                                        onMakeDefault: _scope.makeDefault,
+                                        chatSkills: chatSkills,
+                                        chatSkillStates: _scope.chatSkillsController.states,
+                                        onToggleChatSkill: _scope.setChatSkill,
+                                        onOpenSkillLibrary: _scope.canOpenSkills
+                                            ? _scope.openSkills
+                                            : null,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                        ),
+                  ),
             ),
           ),
-        ],
-      ),
-      Chat$ErrorState(:final error) => Center(
-        child: Text(errorText(Localization.of(context), error)),
-      ),
-      _ => const Center(child: CircularProgressIndicator()),
-    },
-  );
+        ),
+      ],
+    ),
+    Chat$ErrorState(:final error) => Center(
+      child: Text(errorText(Localization.of(context), error)),
+    ),
+    _ => const Center(child: CircularProgressIndicator()),
+  };
 }

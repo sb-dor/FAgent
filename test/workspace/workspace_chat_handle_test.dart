@@ -77,6 +77,7 @@ void main() {
       status: SessionStatus.idle,
     ),
     insertDraft: onInsert ?? (_) {},
+    focusComposer: () {},
   );
 
   testWidgets('the selected chat publishes its view', (tester) async {

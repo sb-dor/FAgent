@@ -8,6 +8,7 @@ import 'package:flutter_code_agent/app_settings/data/app_settings_repository.dar
 import 'package:flutter_code_agent/app_settings/models/app_settings.dart';
 import 'package:flutter_code_agent/app_settings/widgets/app_settings_config_widget.dart';
 import 'package:flutter_code_agent/initialization/models/dependencies.dart';
+import 'package:flutter_code_agent/prompt_sending/widgets/prompt_composer.dart';
 import 'package:flutter_code_agent/workspace/widgets/controllers/workspace_data_controller.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_chat_area.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_config_widget.dart';
@@ -247,6 +248,76 @@ void main() {
       expect(find.byType(WorkspaceRightPane), findsNothing);
       expect(settingsOf(tester).settings.sidebarVisible, isFalse);
       expect(settingsOf(tester).settings.rightPaneVisible, isFalse);
+      await disposeTestApp(tester, dependencies);
+    });
+  });
+
+  group('the keyboard', () {
+    bool inComposer() =>
+        FocusManager.instance.primaryFocus?.context
+            ?.findAncestorWidgetOfExactType<PromptComposer>() !=
+        null;
+
+    testWidgets('goes to the composer of an opened chat and back to it after a dialog', (
+      tester,
+    ) async {
+      useWindow(tester, 1280, 800);
+      await pumpShell(tester, withChat: true);
+      await openChat(tester);
+      expect(inComposer(), isTrue);
+
+      await pressWithMeta(tester, LogicalKeyboardKey.keyK);
+      expect(find.byType(Dialog), findsOneWidget);
+      expect(inComposer(), isFalse);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+      await settle(tester);
+      expect(find.byType(Dialog), findsNothing);
+      expect(inComposer(), isTrue);
+      await disposeTestApp(tester, dependencies);
+    });
+
+    testWidgets('leaves the hidden chat on Settings, where Esc and ⌘J go on working', (
+      tester,
+    ) async {
+      useWindow(tester, 1280, 800);
+      await pumpShell(tester, withChat: true);
+      await openChat(tester);
+
+      await pressWithMeta(tester, LogicalKeyboardKey.comma);
+      expect(dataOf(tester).view, WorkspaceView.settings);
+      expect(inComposer(), isFalse);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+      expect(dataOf(tester).view, WorkspaceView.chat);
+      await pressWithMeta(tester, LogicalKeyboardKey.keyJ);
+      expect(find.byType(WorkspaceRightPane), findsNothing);
+      await disposeTestApp(tester, dependencies);
+    });
+
+    testWidgets('reaches the close button of a snack bar with Tab', (tester) async {
+      useWindow(tester, 1280, 800);
+      // Its own messenger: as in the app, the window's Scaffold is the one that shows snack bars.
+      await tester.pumpWidget(
+        testApp(
+          const ScaffoldMessenger(child: WorkspaceConfigWidget()),
+          dependencies: dependencies,
+          withSettings: true,
+        ),
+      );
+      await settle(tester);
+      ScaffoldMessenger.of(tester.element(find.byType(WorkspaceWidget)))
+          .showSnackBar(const SnackBar(content: Text('A notice'), showCloseIcon: true));
+      await settle(tester);
+
+      bool inSnackBar() =>
+          FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<SnackBar>() !=
+          null;
+      for (var i = 0; i < 40 && !inSnackBar(); i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      expect(inSnackBar(), isTrue);
       await disposeTestApp(tester, dependencies);
     });
   });

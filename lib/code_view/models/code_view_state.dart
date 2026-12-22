@@ -1,11 +1,15 @@
+import 'package:flutter_code_agent/_core/constant/window_constants.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 part 'code_view_state.freezed.dart';
 
-/// What the chat column of a project shows.
+/// What the middle of the window shows for a project.
 enum CodeViewMode {
   /// The selected chat.
   chat,
+
+  /// The chat beside the explorer and the editor.
+  both,
 
   /// The explorer and the editor.
   code,
@@ -27,6 +31,6 @@ abstract class CodeViewState with _$CodeViewState {
     String? activeTab,
 
     /// The explorer's width in logical pixels.
-    @Default(240) double explorerWidth,
+    @Default(kDefaultExplorerWidth) double explorerWidth,
   }) = _CodeViewState;
 }

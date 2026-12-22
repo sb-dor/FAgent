@@ -82,7 +82,7 @@ void main() {
     );
     await tester.pumpWidget(
       testApp(
-        CodeView(workspace: workspace, onOpenExternally: (_) {}, listFiles: () async => <String>[]),
+        CodeView(workspace: workspace, onOpenExternally: (_) {}),
         locale: locale,
         theme: dark ? AppTheme.dark() : AppTheme.light(),
       ),

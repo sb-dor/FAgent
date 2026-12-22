@@ -160,4 +160,38 @@ void main() {
 
     expect(editing.text, 'void main() {}\n');
   }, skip: enabled ? false : 'Runs the real dart language-server; set DART_LSP_TEST=1');
+
+  /// The language servers started by this test process.
+  Future<List<String>> servers() async {
+    final result = await io.Process.run('ps', const <String>['-Ao', 'ppid=,command=']);
+    return <String>[
+      for (final line in (result.stdout as String).split('\n'))
+        if (line.trim().startsWith('${io.pid} ') && line.contains('language-server')) line,
+    ];
+  }
+
+  test('sleep ends the process, wake reports the same error again', () async {
+    final errors = StreamController<void>.broadcast();
+    addTearDown(errors.close);
+    analysis.diagnostics.listen((diagnostics) {
+      if (diagnostics.path == file &&
+          diagnostics.diagnostics.any((d) => d.severity == DartSeverity.error)) {
+        errors.add(null);
+      }
+    });
+
+    final first = errors.stream.first;
+    analysis.open(file, 'void main() { x; }\n');
+    await first.timeout(const Duration(minutes: 1));
+    expect(await servers(), hasLength(1));
+
+    await analysis.sleep();
+    expect(await servers(), isEmpty);
+    expect(analysis.status.value, isA<DartAnalysis$IdleState>());
+
+    final again = errors.stream.first;
+    analysis.wake();
+    await again.timeout(const Duration(minutes: 1));
+    expect(await servers(), hasLength(1));
+  }, skip: enabled ? false : 'Runs the real dart language-server; set DART_LSP_TEST=1');
 }

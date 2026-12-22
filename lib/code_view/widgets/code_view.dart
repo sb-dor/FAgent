@@ -1,10 +1,12 @@
 import 'dart:io' as io;
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_range.dart';
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
+import 'package:flutter_code_agent/_core/widget/pane_divider.dart';
 import 'package:flutter_code_agent/code_view/controller/code_document.dart';
 import 'package:flutter_code_agent/code_view/controller/code_navigation_controller.dart';
 import 'package:flutter_code_agent/code_view/controller/code_workspace.dart';
@@ -13,22 +15,24 @@ import 'package:flutter_code_agent/code_view/widgets/code_analysis_footer.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_editor_view.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_explorer.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_file_bars.dart';
-import 'package:flutter_code_agent/code_view/widgets/code_quick_open.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_references_dialog.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_tab_bar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 /// {@template code_view}
-/// The Code view of one project in place of the chat: the explorer, a divider that sets its width,
-/// the tabs and the editor. ⌘S saves, ⌘W closes the tab and ⌘P opens a file by name.
+/// The Code view of one project, beside the chat or in place of it: the explorer, a divider that
+/// sets its width, the tabs and the editor. ⌘S saves and ⌘W closes the tab.
 /// {@endtemplate}
 class CodeView extends StatefulWidget {
   /// {@macro code_view}
   const CodeView({
     required this.workspace,
     required this.onOpenExternally,
-    required this.listFiles,
+    this.showExplorer = true,
+    this.explorerMaxWidth,
+    this.autofocus = true,
+    this.focusNode,
     super.key,
   });
 
@@ -38,8 +42,17 @@ class CodeView extends StatefulWidget {
   /// Opens a path in the system's default app.
   final ValueChanged<String> onOpenExternally;
 
-  /// The project's files for ⌘P, relative to its folder.
-  final Future<List<String>> Function() listFiles;
+  /// Whether the explorer is shown; without room for it the editor has the whole width.
+  final bool showExplorer;
+
+  /// The widest the explorer can be dragged in the room there is now; `null` for no limit.
+  final ValueGetter<double>? explorerMaxWidth;
+
+  /// Whether the file the view appears with takes the focus. A file opened later always does.
+  final bool autofocus;
+
+  /// Focus of the whole view, for when it shows no editor.
+  final FocusScopeNode? focusNode;
 
   @override
   State<CodeView> createState() => _CodeViewState();
@@ -51,6 +64,9 @@ class _CodeViewState extends State<CodeView> {
   /// The short name of a file outside the project, once the project's package names are read: the
   /// tooltips of read-only tabs.
   String Function(String path)? _packageLabel;
+
+  /// Whether an editor that appears takes the focus (see [CodeView.autofocus]).
+  late bool _autofocus = widget.autofocus;
 
   @override
   void initState() {
@@ -80,6 +96,7 @@ class _CodeViewState extends State<CodeView> {
       : p.relative(document.path, from: _workspace.root);
 
   Future<void> _open(String path) async {
+    _autofocus = true;
     try {
       await _workspace.tabs.open(path);
     } on io.PathNotFoundException {
@@ -126,16 +143,6 @@ class _CodeViewState extends State<CodeView> {
         _workspace.tabs.close(target.path, discard: true);
       case null:
         break;
-    }
-  }
-
-  Future<void> _quickOpen() async {
-    final relative = await showCodeQuickOpen(context, files: widget.listFiles);
-    if (relative == null) return;
-    try {
-      await _workspace.navigateTo(p.join(_workspace.root, relative));
-    } on io.PathNotFoundException {
-      // Gone since it was listed.
     }
   }
 
@@ -194,31 +201,38 @@ class _CodeViewState extends State<CodeView> {
     bindings: <ShortcutActivator, VoidCallback>{
       const SingleActivator(LogicalKeyboardKey.keyS, meta: true): () => _save().ignore(),
       const SingleActivator(LogicalKeyboardKey.keyW, meta: true): () => _close().ignore(),
-      const SingleActivator(LogicalKeyboardKey.keyP, meta: true): () => _quickOpen().ignore(),
       const SingleActivator(LogicalKeyboardKey.minus, control: true): () =>
           _workspace.goBack().ignore(),
       const SingleActivator(LogicalKeyboardKey.minus, control: true, shift: true): () =>
           _workspace.goForward().ignore(),
     },
     child: FocusScope(
+      node: widget.focusNode,
       child: ListenableBuilder(
         listenable: _workspace.tabs,
         builder: (context, _) => Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            SizedBox(
-              width: _workspace.tabs.explorerWidth,
-              child: CodeExplorer(
-                tree: _workspace.tree,
-                onOpenFile: (path) => _open(path).ignore(),
-                onOpenExternally: widget.onOpenExternally,
-                filesWithErrors: _workspace.analysis == null ? null : _workspace.filesWithErrors,
+            if (widget.showExplorer) ...<Widget>[
+              SizedBox(
+                width: _workspace.tabs.explorerWidth,
+                child: CodeExplorer(
+                  tree: _workspace.tree,
+                  onOpenFile: (path) => _open(path).ignore(),
+                  onOpenExternally: widget.onOpenExternally,
+                  filesWithErrors: _workspace.analysis == null ? null : _workspace.filesWithErrors,
+                ),
               ),
-            ),
-            _Divider(
-              onDrag: (delta) =>
-                  _workspace.tabs.setExplorerWidth(_workspace.tabs.explorerWidth + delta),
-            ),
+              PaneDivider(
+                key: const ValueKey<String>('code-explorer-divider'),
+                onDrag: (delta) => _workspace.tabs.setExplorerWidth(
+                  math.min(
+                    _workspace.tabs.explorerWidth + delta,
+                    widget.explorerMaxWidth?.call() ?? double.infinity,
+                  ),
+                ),
+              ),
+            ],
             Expanded(child: _buildEditorArea(context)),
           ],
         ),
@@ -230,13 +244,23 @@ class _CodeViewState extends State<CodeView> {
     final tabs = _workspace.tabs;
     final active = tabs.active;
     if (active == null) {
-      return Center(
-        child: Text(
-          Localization.of(context).codeEmptyHint,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: context.colors.muted),
+      final localization = Localization.of(context);
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        // With no editor to click into, a click gives the keyboard to the pane.
+        onTap: () => FocusScope.of(context, createDependency: false).requestFocus(),
+        child: Center(
+          child: Text(
+            widget.showExplorer ? localization.codeEmptyHint : localization.codeEmptyHintNoExplorer,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: context.colors.muted),
+          ),
         ),
       );
     }
+    // The first file is on screen after this frame: the next one was opened by the user.
+    if (!_autofocus) WidgetsBinding.instance.addPostFrameCallback((_) => _autofocus = true);
+    final view = _workspace.viewOf(active);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -259,8 +283,10 @@ class _CodeViewState extends State<CodeView> {
             CodeDocumentKind.text => CodeEditorView(
               key: ObjectKey(active),
               document: active,
-              find: _workspace.viewOf(active).find,
-              scroll: _workspace.viewOf(active).scroll,
+              find: view.find,
+              scroll: view.scroll,
+              focus: view.focus,
+              autofocus: _autofocus,
               onSave: () => _save(active).ignore(),
               analysis: _workspace.analysis,
               onJump: _jump,
@@ -282,23 +308,3 @@ class _CodeViewState extends State<CodeView> {
 }
 
 enum _CloseAnswer { save, discard }
-
-class _Divider extends StatelessWidget {
-  const _Divider({required this.onDrag});
-
-  final ValueChanged<double> onDrag;
-
-  @override
-  Widget build(BuildContext context) => MouseRegion(
-    key: const ValueKey<String>('code-explorer-divider'),
-    cursor: SystemMouseCursors.resizeColumn,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onHorizontalDragUpdate: (details) => onDrag(details.delta.dx),
-      child: SizedBox(
-        width: 5,
-        child: Center(child: VerticalDivider(width: 1, color: context.colors.border)),
-      ),
-    ),
-  );
-}

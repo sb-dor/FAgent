@@ -175,11 +175,7 @@ void main() {
       );
       await tester.pumpWidget(
         testApp(
-          CodeView(
-            workspace: workspace,
-            onOpenExternally: (_) {},
-            listFiles: () async => <String>[],
-          ),
+          CodeView(workspace: workspace, onOpenExternally: (_) {}),
           locale: locale,
           theme: dark ? AppTheme.dark() : AppTheme.light(),
         ),
@@ -281,6 +277,30 @@ void main() {
       publish('$root/lib/other.dart', const <DartDiagnostic>[]);
       await settle(tester);
       expect(colorOf('other.dart'), context.colors.text);
+    });
+
+    testCode('errors a new server does not report leave the tab and the explorer', (tester) async {
+      await pump(tester);
+      workspace.tree.toggle('$root/lib');
+      publish(main, <DartDiagnostic>[_diagnostic(DartSeverity.error, start: 0, end: 1)]);
+      publish('$root/lib/other.dart', <DartDiagnostic>[
+        _diagnostic(DartSeverity.error, start: 0, end: 1),
+      ]);
+      await settle(tester);
+      Color? colorOf(String name) => tester
+          .widget<Text>(find.descendant(of: find.byType(CodeExplorer), matching: find.text(name)))
+          .style
+          ?.color;
+      final colors = tester.element(find.byType(CodeExplorer)).colors;
+      expect(find.text('ⓧ 1'), findsOneWidget);
+      expect(colorOf('main.dart'), colors.danger);
+
+      analysis.endFirstAnalysis(<String>{'$root/lib/other.dart'});
+      await settle(tester);
+
+      expect(find.text('ⓧ 1'), findsNothing);
+      expect(colorOf('main.dart'), isNot(colors.danger));
+      expect(colorOf('other.dart'), colors.danger);
     });
 
     testCode('a reopened tab gets the diagnostics published before', (tester) async {

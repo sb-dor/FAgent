@@ -65,11 +65,7 @@ void main() {
       analysis: analysis,
       formatOnSave: () => formatOnSave,
     );
-    await tester.pumpWidget(
-      testApp(
-        CodeView(workspace: workspace, onOpenExternally: (_) {}, listFiles: () async => <String>[]),
-      ),
-    );
+    await tester.pumpWidget(testApp(CodeView(workspace: workspace, onOpenExternally: (_) {})));
     final document = (await tester.runAsync(() => workspace.tabs.open(main)))!;
     await settle(tester);
     await tester.tap(find.byType(CodeEditor));

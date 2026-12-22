@@ -235,8 +235,10 @@ void useDesktopView(WidgetTester tester) {
 
 /// Unmounts the app so drift's stream subscriptions are cancelled, then lets
 /// their zero-length cleanup timers fire (flutter_test fails on timers left
-/// after a test). The in-memory database is simply dropped.
+/// after a test). The code views are closed as when the app quits, with the timers that put their
+/// analysis to sleep. The in-memory database is simply dropped.
 Future<void> disposeTestApp(WidgetTester tester, Dependencies dependencies) async {
   await tester.pumpWidget(const SizedBox.shrink());
+  dependencies.codeViews.close().ignore();
   await tester.pump(const Duration(seconds: 1));
 }

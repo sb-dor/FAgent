@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io' as io;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_code_agent/_core/constant/window_constants.dart';
 import 'package:flutter_code_agent/code_view/controller/code_document.dart';
 import 'package:flutter_code_agent/code_view/data/code_files_repository.dart';
 import 'package:flutter_code_agent/code_view/data/code_view_state_repository.dart';
@@ -11,8 +12,9 @@ import 'package:path/path.dart' as p;
 import 'package:re_editor/re_editor.dart';
 
 /// {@template code_tabs_controller}
-/// The Code view of one project: Chat or Code, the open files in tab order and the active one,
-/// and the explorer's width, remembered between launches. Documents live while their tab is open.
+/// The Code view of one project: Chat, Both or Code, the open files in tab order and the active
+/// one, and the explorer's width, remembered between launches. Documents live while their tab is
+/// open.
 /// {@endtemplate}
 final class CodeTabsController extends ChangeNotifier {
   /// {@macro code_tabs_controller}
@@ -56,7 +58,7 @@ final class CodeTabsController extends ChangeNotifier {
 
   /// The explorer's width.
   double get explorerWidth => _explorerWidth;
-  double _explorerWidth = 240;
+  double _explorerWidth = kDefaultExplorerWidth;
 
   /// Unsaved open files.
   int get unsavedCount => _tabs.where((tab) => tab.dirty).length;
@@ -160,7 +162,7 @@ final class CodeTabsController extends ChangeNotifier {
     return true;
   }
 
-  /// Switches between the chat and the Code view.
+  /// Shows the chat, the code or both.
   void setMode(CodeViewMode mode) {
     _modeChosen = true;
     if (mode == _mode) return;

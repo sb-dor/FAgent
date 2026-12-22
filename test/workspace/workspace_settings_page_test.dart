@@ -143,6 +143,9 @@ void main() {
     for (final keys in <String>[
       '⌘N',
       '⌘K',
+      '⌘1',
+      '⌘2',
+      '⌘3',
       r'⌘\',
       '⌘J',
       '⌘,',
@@ -155,6 +158,7 @@ void main() {
       expect(find.text(keys), findsOneWidget, reason: keys);
     }
     expect(find.text('Answer the permission card'), findsOneWidget);
+    expect(find.text('Both'), findsOneWidget);
     await disposeTestApp(tester, dependencies);
   });
 

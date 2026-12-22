@@ -5,7 +5,7 @@ part 'dart_analysis_status.freezed.dart';
 /// What the Dart analysis of a project is doing.
 @freezed
 sealed class DartAnalysisStatus with _$DartAnalysisStatus {
-  /// No Dart file was opened yet: nothing runs.
+  /// Nothing runs: no Dart file was opened yet, or the analysis sleeps while the code is hidden.
   const factory DartAnalysisStatus.idle() = DartAnalysis$IdleState;
 
   /// The server is starting.

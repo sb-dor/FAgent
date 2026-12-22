@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:io' as io;
+import 'dart:math' as math;
 
 import 'package:flutter_code_agent/_core/dart_analysis/lsp_process.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
@@ -6,6 +8,7 @@ import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
 import 'package:flutter_code_agent/code_view/data/dart_analysis_repository.dart';
 import 'package:flutter_code_agent/code_view/models/dart_analysis_status.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:l/l.dart';
 import 'package:path/path.dart' as p;
 
 import '../support/scripted_lsp_process.dart';
@@ -19,8 +22,18 @@ void main() {
   /// Whether the scripted server leaves `textDocument/formatting` unanswered.
   var silentFormat = false;
 
+  /// While set, the scripted server answers `initialize` or `shutdown` only once it completes.
+  Completer<void>? initializeGate;
+  Completer<void>? shutdownGate;
+
+  /// The most servers that ran at the same time.
+  var mostRunning = 0;
+
   setUp(() {
     silentFormat = false;
+    initializeGate = null;
+    shutdownGate = null;
+    mostRunning = 0;
     // A fake Flutter SDK whose bin holds `flutter` (found on PATH) and `dart` next to it.
     sdk = io.Directory.systemTemp.createTempSync('fake_sdk');
     io.File(p.join(sdk.path, 'bin', 'flutter')).createSync(recursive: true);
@@ -34,12 +47,14 @@ void main() {
   });
 
   ScriptedLspProcess server() => ScriptedLspProcess(
-    onMessage: (process, message) {
+    onMessage: (process, message) async {
       if (!message.containsKey('id')) return;
       switch (message['method']) {
         case 'initialize':
+          if (initializeGate case final gate?) await gate.future;
           process.reply(message, <String, Object?>{'capabilities': {}});
         case 'shutdown':
+          if (shutdownGate case final gate?) await gate.future;
           process.reply(message, null);
         case 'textDocument/completion':
           process.reply(message, <Object?>[
@@ -67,6 +82,7 @@ void main() {
     expect(executable, p.join(sdk.path, 'bin', 'dart'));
     final process = server();
     processes.add(process);
+    mostRunning = math.max(mostRunning, processes.where((process) => process.running).length);
     return process;
   };
 
@@ -315,5 +331,337 @@ void main() {
       expect(await repository.format(file, 'x'), isNull);
       expect(watch.elapsed, greaterThanOrEqualTo(const Duration(seconds: 2)));
     });
+  });
+
+  /// The texts the server was told with `didOpen`, by path.
+  Map<String, String> opened(ScriptedLspProcess process) => <String, String>{
+    for (final message in process.received)
+      if (message case {
+        'method': 'textDocument/didOpen',
+        'params': {'textDocument': {'uri': final String uri, 'text': final String text}},
+      })
+        Uri.parse(uri).toFilePath(): text,
+  };
+
+  group('sleep and wake', () {
+    test('open while asleep starts nothing; wake starts with the current text', () async {
+      final repository = create();
+      await repository.sleep();
+      repository
+        ..open(file, 'a')
+        ..change(file, 'ab');
+      await settle();
+      expect(processes, isEmpty);
+      expect(repository.status.value, const DartAnalysisStatus.idle());
+
+      repository.wake();
+      await settle(350);
+
+      expect(opened(processes.single), <String, String>{file: 'ab'});
+      expect(methods(processes.single), isNot(contains('textDocument/didChange')));
+      expect(repository.status.value, const DartAnalysisStatus.ready());
+    });
+
+    test('a file changed while asleep reaches the next server, a closed one does not', () async {
+      final other = p.join(root, 'lib', 'other.dart');
+      final repository = create()
+        ..open(file, 'a')
+        ..open(other, 'b');
+      await settle();
+      await repository.sleep();
+
+      repository
+        ..change(file, 'by the agent')
+        ..close(other);
+      await settle(350);
+      repository.wake();
+      await settle();
+
+      expect(processes, hasLength(2));
+      expect(opened(processes.last), <String, String>{file: 'by the agent'});
+    });
+
+    test('sleep stops the server', () async {
+      final repository = create()..open(file, 'x');
+      var ended = false;
+      repository.diagnostics.listen((_) {}, onDone: () => ended = true);
+      await settle();
+
+      await repository.sleep();
+      await settle();
+
+      expect(methods(processes.single), containsAllInOrder(<String>['shutdown', 'exit']));
+      expect(processes.single.running, isFalse);
+      expect(repository.status.value, const DartAnalysisStatus.idle());
+      expect(ended, isFalse);
+    });
+
+    test('waking an awake analysis changes nothing', () async {
+      final repository = create()..open(file, 'x');
+      await settle();
+
+      repository.wake();
+      await settle();
+
+      expect(processes.single.running, isTrue);
+      expect(opened(processes.single), hasLength(1));
+    });
+
+    test('sleep during the start leaves no process', () async {
+      initializeGate = Completer<void>();
+      final repository = create()..open(file, 'x');
+      await settle();
+      expect(repository.status.value, const DartAnalysisStatus.starting());
+
+      await repository.sleep().timeout(const Duration(seconds: 2));
+
+      expect(processes.single.running, isFalse);
+      expect(repository.status.value, const DartAnalysisStatus.idle());
+    });
+
+    test('wake during the stop starts one after the old one exited', () async {
+      final gate = shutdownGate = Completer<void>();
+      final repository = create()..open(file, 'x');
+      await settle();
+
+      final asleep = repository.sleep();
+      repository.wake();
+      await settle();
+      expect(processes, hasLength(1));
+
+      gate.complete();
+      await asleep;
+      await settle();
+      expect(processes, hasLength(2));
+      expect(processes.last.running, isTrue);
+      expect(mostRunning, 1);
+      expect(opened(processes.last), <String, String>{file: 'x'});
+    });
+
+    for (final (name, wait) in <(String, bool)>[('up', true), ('starting', false)]) {
+      test('sleep, wake, sleep, wake at once while the server is $name ends with one running '
+          'process and the file open', () async {
+        final repository = create()..open(file, 'x');
+        if (wait) await settle();
+
+        repository
+          ..sleep().ignore()
+          ..wake()
+          ..sleep().ignore()
+          ..wake();
+        await settle(50);
+
+        expect(processes.where((process) => process.running), hasLength(1));
+        expect(mostRunning, 1);
+        expect(opened(processes.last), <String, String>{file: 'x'});
+        expect(repository.status.value, const DartAnalysisStatus.ready());
+      });
+    }
+
+    test('sleep, wake, sleep at once ends asleep', () async {
+      final repository = create()..open(file, 'x');
+      await settle();
+
+      repository
+        ..sleep().ignore()
+        ..wake();
+      await repository.sleep();
+
+      expect(processes.where((process) => process.running), isEmpty);
+      expect(repository.status.value, const DartAnalysisStatus.idle());
+    });
+
+    test('dispose while asleep completes', () async {
+      final repository = create()..open(file, 'x');
+      await settle();
+      await repository.sleep();
+
+      await repository.dispose().timeout(const Duration(seconds: 2));
+
+      expect(processes.single.running, isFalse);
+    });
+
+    test('dispose while falling asleep waits for the server to exit', () async {
+      final gate = shutdownGate = Completer<void>();
+      final repository = create()..open(file, 'x');
+      await settle();
+      repository
+        ..sleep().ignore()
+        ..wake();
+      var disposed = false;
+      final done = repository.dispose().then((_) => disposed = true);
+      await settle();
+      expect(disposed, isFalse);
+
+      gate.complete();
+      await done.timeout(const Duration(seconds: 2));
+
+      expect(processes.single.running, isFalse);
+    });
+
+    test('an unavailable analysis stays unavailable after sleep and wake', () async {
+      final repository = create()..open(file, 'x');
+      await settle();
+      await processes.single.exit(1);
+      await settle();
+      final unavailable = repository.status.value;
+      expect(unavailable, isA<DartAnalysis$UnavailableState>());
+
+      await repository.sleep();
+      expect(repository.status.value, unavailable);
+      repository.wake();
+      await settle();
+
+      expect(repository.status.value, unavailable);
+      expect(processes, hasLength(1));
+    });
+
+    test('a server that crashes while falling asleep is not a failure', () async {
+      shutdownGate = Completer<void>();
+      final repository = create()..open(file, 'x');
+      await settle();
+
+      final asleep = repository.sleep();
+      await processes.single.exit(1);
+      await asleep;
+      expect(repository.status.value, const DartAnalysisStatus.idle());
+
+      repository.wake();
+      await settle();
+      expect(processes, hasLength(2));
+      expect(repository.status.value, const DartAnalysisStatus.ready());
+    });
+
+    test('a start that fails while falling asleep is not a failure', () async {
+      final spawn = Completer<LspProcess>();
+      final repository = DartAnalysisRepositoryImpl(
+        root: root,
+        environment: ShellEnvironment(<String, String>{'PATH': p.join(sdk.path, 'bin')}),
+        starter: (executable, arguments, {workingDirectory, environment}) => spawn.future,
+      )..open(file, 'x');
+      addTearDown(repository.dispose);
+
+      final asleep = repository.sleep();
+      spawn.completeError(const io.ProcessException('dart', <String>[]));
+      await asleep;
+
+      expect(repository.status.value, const DartAnalysisStatus.idle());
+    });
+
+    test('an unexpected failure of a start is logged, and the next wake starts again', () async {
+      final logs = <String>[];
+      final subscription = l.listen((message) => logs.add('${message.message}'));
+      addTearDown(subscription.cancel);
+      final repository = DartAnalysisRepositoryImpl(
+        root: root,
+        environment: ShellEnvironment(<String, String>{'PATH': p.join(sdk.path, 'bin')}),
+        starter: (executable, arguments, {workingDirectory, environment}) async {
+          final first = processes.isEmpty;
+          final process = server();
+          final answer = process.onMessage!;
+          process.onMessage = (process, message) {
+            if (first && message['method'] == 'textDocument/didOpen') throw StateError('no pipe');
+            return answer(process, message);
+          };
+          processes.add(process);
+          return process;
+        },
+      )..open(file, 'x');
+      addTearDown(repository.dispose);
+      await settle();
+
+      expect(logs, contains(contains('no pipe')));
+      expect(repository.status.value, const DartAnalysisStatus.idle());
+      expect(processes.single.running, isFalse);
+
+      repository.wake();
+      await settle();
+      expect(processes, hasLength(2));
+      expect(processes.last.running, isTrue);
+      expect(repository.status.value, const DartAnalysisStatus.ready());
+      expect(methods(processes.last), contains('textDocument/didOpen'));
+    });
+
+    test('restart while the server starts ends with one ready server', () async {
+      final repository = create()..open(file, 'x');
+
+      await repository.restart();
+      await settle();
+
+      expect(processes.where((process) => process.running), hasLength(1));
+      expect(mostRunning, 1);
+      expect(repository.status.value, const DartAnalysisStatus.ready());
+    });
+
+    test('restart while asleep starts nothing until the next wake', () async {
+      final repository = create()..open(file, 'x');
+      await settle();
+      await processes.single.exit(1);
+      await settle();
+      await repository.sleep();
+
+      await repository.restart();
+      expect(repository.status.value, const DartAnalysisStatus.idle());
+      expect(processes, hasLength(1));
+
+      repository.wake();
+      await settle();
+      expect(processes, hasLength(2));
+      expect(repository.status.value, const DartAnalysisStatus.ready());
+    });
+  });
+
+  test('analyzed tells the files the first analysis reported on, once', () async {
+    final other = p.join(root, 'lib', 'other.dart');
+    final repository = create()..open(file, 'x');
+    final analyzed = <Set<String>>[];
+    var ended = false;
+    repository.analyzed.listen(analyzed.add, onDone: () => ended = true);
+    await settle();
+
+    List<int> publish(String path) => ScriptedLspProcess.frame(<String, Object?>{
+      'jsonrpc': '2.0',
+      'method': 'textDocument/publishDiagnostics',
+      'params': <String, Object?>{'uri': Uri.file(path).toString(), 'diagnostics': <Object?>[]},
+    });
+    List<int> analyzing({required bool on}) => ScriptedLspProcess.frame(<String, Object?>{
+      'jsonrpc': '2.0',
+      'method': r'$/analyzerStatus',
+      'params': <String, Object?>{'isAnalyzing': on},
+    });
+
+    // One chunk, as a fast server writes it.
+    processes.single.sendRaw(<int>[
+      ...analyzing(on: true),
+      ...publish(file),
+      ...publish(other),
+      ...analyzing(on: false),
+    ]);
+    await settle();
+    expect(analyzed, <Set<String>>[
+      <String>{file, other},
+    ]);
+
+    processes.single.sendRaw(<int>[
+      ...analyzing(on: true),
+      ...publish(file),
+      ...analyzing(on: false),
+    ]);
+    await settle();
+    expect(analyzed, hasLength(1));
+
+    await repository.restart();
+    await settle();
+    processes.last.sendRaw(<int>[
+      ...analyzing(on: true),
+      ...publish(other),
+      ...analyzing(on: false),
+    ]);
+    await settle();
+    expect(analyzed, hasLength(2));
+    expect(analyzed.last, <String>{other});
+
+    await repository.dispose();
+    expect(ended, isTrue);
   });
 }

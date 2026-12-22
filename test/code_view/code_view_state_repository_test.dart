@@ -40,6 +40,12 @@ void main() {
     expect(await repository.load(projectId), state.copyWith(explorerWidth: 320));
   });
 
+  test('both survives save and load', () async {
+    await repository.save(projectId, const CodeViewState(mode: CodeViewMode.both));
+
+    expect((await repository.load(projectId)).mode, CodeViewMode.both);
+  });
+
   test('an unknown mode reads as chat', () async {
     await database.customStatement(
       "INSERT INTO code_view_state (project_id, mode) VALUES ($projectId, 'split')",

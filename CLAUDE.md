@@ -52,7 +52,9 @@ with uncommitted Dart changes. If the Stop hook reports issues, fix them; do not
 
 Before adding a package, check its latest version and status on pub.dev (Dart MCP `pub_dev_search`,
 or `https://pub.dev/api/packages/<name>`). Do not add discontinued packages. `control` is pinned to a
-git commit because the pub.dev release lacks `handle(..., error:)`.
+git commit because the pub.dev release lacks `handle(..., error:)`. `re_editor` is pinned to our fork
+(`sb-dor/re-editor`, branch `latest-only-tasks`): release 0.10.0 plus a fix that skips outdated
+highlight and fold passes.
 
 ## Platform notes
 

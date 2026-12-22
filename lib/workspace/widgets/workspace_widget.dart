@@ -12,8 +12,8 @@ import 'package:flutter_code_agent/workspace/widgets/workspace_title_bar.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// {@template workspace_widget}
-/// Main window layout: the title bar over [sidebar | chat | right pane], or over the Skills or
-/// Settings screen.
+/// Main window layout: the title bar over [sidebar | chat and code | right pane], or over the
+/// Skills or Settings screen.
 /// {@endtemplate}
 class WorkspaceWidget extends StatefulWidget {
   /// {@macro workspace_widget}
@@ -29,11 +29,13 @@ class _WorkspaceWidgetState extends State<WorkspaceWidget> {
   /// The chat layout stays mounted under Skills and Settings, so the composer draft, scroll
   /// position and the like survive a visit there; it is hidden, silent and cannot take focus.
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: WorkspaceShortcuts(
-      child: ListenableBuilder(
+  Widget build(BuildContext context) => WorkspaceShortcuts(
+    // The whole Scaffold, so that Tab reaches a snack bar's close button too.
+    child: Scaffold(
+      body: ListenableBuilder(
         listenable: Listenable.merge(<Listenable>[
           _scope.dataController,
+          _scope.projectsController,
           _scope.settingsController,
         ]),
         builder: (context, _) {
@@ -61,36 +63,32 @@ class _WorkspaceWidgetState extends State<WorkspaceWidget> {
     ),
   );
 
-  Widget _buildChat(BuildContext context) {
-    final settings = _scope.settingsController.settings;
-    final rightPaneVisible =
-        settings.rightPaneVisible ?? MediaQuery.sizeOf(context).width >= kWideWindowWidth;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        const WorkspaceTitleBar(),
-        Expanded(
-          child: LayoutBuilder(
+  Widget _buildChat(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: <Widget>[
+      const WorkspaceTitleBar(),
+      Expanded(
+        // The mode and the explorer's width decide what fits.
+        child: ListenableBuilder(
+          listenable: Listenable.merge(<Listenable?>[_scope.codeWorkspace?.tabs]),
+          builder: (context, _) => LayoutBuilder(
             builder: (context, constraints) {
-              final sidebarWidth = settings.sidebarVisible ? kSidebarWidth + 1 : 0;
+              final layout = _scope.layoutFor(constraints.maxWidth);
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  if (settings.sidebarVisible) ...<Widget>[
+                  if (_scope.settingsController.settings.sidebarVisible) ...<Widget>[
                     const SizedBox(width: kSidebarWidth, child: WorkspaceSidebar()),
                     VerticalDivider(width: 1, color: context.colors.border),
                   ],
-                  const Expanded(child: WorkspaceChatArea()),
-                  if (rightPaneVisible)
-                    WorkspaceRightPane(
-                      maxWidth: constraints.maxWidth - sidebarWidth - kMinChatWidth,
-                    ),
+                  Expanded(child: WorkspaceChatArea(layout: layout)),
+                  if (layout.rightPaneVisible) WorkspaceRightPane(layout: layout),
                 ],
               );
             },
           ),
         ),
-      ],
-    );
-  }
+      ),
+    ],
+  );
 }

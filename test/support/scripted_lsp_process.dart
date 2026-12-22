@@ -27,6 +27,9 @@ final class ScriptedLspProcess implements LspProcess {
   /// Whether [stop] was called.
   bool stopped = false;
 
+  /// Whether the process has not exited yet.
+  bool get running => !_exit.isCompleted;
+
   /// Frames [message] as the server's stdout.
   void send(Map<String, Object?> message) => sendRaw(frame(message));
 

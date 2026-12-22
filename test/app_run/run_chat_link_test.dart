@@ -214,6 +214,7 @@ void main() {
     sessionId: sessionId,
     view: ChatView(sessionId: sessionId, agentId: 'claude', items: const [], status: status),
     insertDraft: (_) {},
+    focusComposer: () {},
   );
 
   Future<void> publish(
@@ -226,6 +227,7 @@ void main() {
         sessionId: workspaceOf(tester).dataController.sessionId!,
         view: handleWith(status).view,
         insertDraft: insertDraft ?? (_) {},
+        focusComposer: () {},
       ),
     );
     await settle(tester);

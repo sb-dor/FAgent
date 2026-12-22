@@ -35,6 +35,23 @@ void main() {
     expect(AppSettings.fromJson(const <String, Object?>{'locale': 'xx'}).locale, isNull);
   });
 
+  test('chatPaneWidth defaults to 420, is read tolerantly and round-trips', () {
+    double read(Object? value) =>
+        AppSettings.fromJson(<String, Object?>{'chatPaneWidth': value}).chatPaneWidth;
+    expect(const AppSettings().chatPaneWidth, 420);
+    expect(read(10), 320);
+    expect(read(900), 900);
+    expect(read('x'), 420);
+    expect(read(double.nan), 420);
+    expect(read(double.infinity), 420);
+
+    final changed = const AppSettings().copyWith(chatPaneWidth: 500);
+    expect(AppSettings.fromJson(changed.toJson()), changed);
+    expect(changed.copyWith(themeMode: ThemeMode.dark).chatPaneWidth, 500);
+    expect(changed, isNot(const AppSettings()));
+    expect(changed.hashCode, isNot(const AppSettings().hashCode));
+  });
+
   test('reloadAfterTurn round-trips and defaults to false', () {
     expect(const AppSettings().reloadAfterTurn, isFalse);
     expect(AppSettings.fromJson(null).reloadAfterTurn, isFalse);

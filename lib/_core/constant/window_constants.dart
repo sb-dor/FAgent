@@ -12,3 +12,12 @@ const double kWideWindowWidth = 1100;
 
 /// The chat never gets narrower than this; the right pane gives way first.
 const double kMinChatWidth = 320;
+
+/// The editor never gets narrower than this.
+const double kMinEditorWidth = 320;
+
+/// Width of the Code view's explorer until the user drags it.
+const double kDefaultExplorerWidth = 240;
+
+/// Width of a draggable divider between two panes.
+const double kPaneDividerWidth = 5;

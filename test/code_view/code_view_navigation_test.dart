@@ -43,15 +43,7 @@ void main() {
       files: files,
       state: MemoryCodeViewStateRepository(),
     );
-    await tester.pumpWidget(
-      testApp(
-        CodeView(
-          workspace: workspace,
-          onOpenExternally: (_) {},
-          listFiles: () async => <String>['lib/main.dart', 'lib/other.dart'],
-        ),
-      ),
-    );
+    await tester.pumpWidget(testApp(CodeView(workspace: workspace, onOpenExternally: (_) {})));
     await tester.runAsync(() => workspace.tabs.open(main));
     await settle(tester);
   }
@@ -80,17 +72,11 @@ void main() {
     await settle(tester);
   }
 
-  testCode('⌘P records the place it leaves; ⌃- and ⌃⇧- go back and forward', (tester) async {
+  testCode('⌃- and ⌃⇧- go back to the place a jump left and forward', (tester) async {
     await pump(tester);
     await focusAt(tester, const CodeLineSelection.collapsed(index: 1, offset: 4));
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
-    await settle(tester);
-    await tester.enterText(find.byType(TextField), 'other');
-    await settle(tester);
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.runAsync(() => workspace.navigateTo(other));
     await settle(tester);
     expect(workspace.tabs.active?.path, other);
     expect(workspace.history.canGoBack, isTrue);

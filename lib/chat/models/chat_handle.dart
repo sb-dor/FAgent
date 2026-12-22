@@ -2,13 +2,18 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_code_agent/chat/models/chat_view.dart';
 
 /// {@template chat_handle}
-/// What the workspace may use of the open chat: its latest [view] and a way to put text into
-/// its composer. Published by the chat after every new view.
+/// What the workspace may use of the open chat: its latest [view], a way to put text into its
+/// composer and one to focus it. Published by the chat after every new view.
 /// {@endtemplate}
 @immutable
 final class ChatHandle {
   /// {@macro chat_handle}
-  const ChatHandle({required this.sessionId, required this.view, required this.insertDraft});
+  const ChatHandle({
+    required this.sessionId,
+    required this.view,
+    required this.insertDraft,
+    required this.focusComposer,
+  });
 
   /// `sessions.id` of the chat.
   final int sessionId;
@@ -19,4 +24,7 @@ final class ChatHandle {
   /// Appends text to the composer (after a blank line when it already holds something), moves
   /// the caret to the end and focuses the composer.
   final void Function(String text) insertDraft;
+
+  /// Puts the caret into the composer.
+  final VoidCallback focusComposer;
 }

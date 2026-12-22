@@ -62,11 +62,7 @@ void main() {
     );
     await tester.pumpWidget(
       testApp(
-        CodeView(
-          workspace: workspace,
-          onOpenExternally: external.add,
-          listFiles: () async => <String>['lib/main.dart', 'lib/src/domain.dart', 'pubspec.yaml'],
-        ),
+        CodeView(workspace: workspace, onOpenExternally: external.add),
         locale: locale,
         theme: dark ? AppTheme.dark() : AppTheme.light(),
       ),
@@ -258,27 +254,6 @@ void main() {
     await settle(tester);
 
     expect(external, <String>['$root/app.bin']);
-  });
-
-  testCode('⌘P finds lib/main.dart by "main" and opens it', (tester) async {
-    await pump(tester, open: <String>[pubspec]);
-    await focusEditor(tester);
-
-    await shortcut(tester, LogicalKeyboardKey.keyP);
-    await tester.enterText(find.byType(TextField), 'main');
-    await settle(tester);
-
-    expect(find.text('lib/main.dart'), findsOneWidget);
-    expect(find.text('lib/src/domain.dart'), findsOneWidget);
-    // A basename match ranks above a path match.
-    expect(
-      tester.getTopLeft(find.text('lib/main.dart')).dy,
-      lessThan(tester.getTopLeft(find.text('lib/src/domain.dart')).dy),
-    );
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await settle(tester);
-
-    expect(workspace.tabs.active?.path, main);
   });
 
   testCode('a read-only tab cannot be edited, find works, replace is hidden', (tester) async {

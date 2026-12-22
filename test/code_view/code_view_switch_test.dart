@@ -15,6 +15,7 @@ import 'package:re_editor/re_editor.dart';
 
 import '../support/memory_code_files_repository.dart';
 import '../support/memory_code_view_state_repository.dart';
+import '../support/memory_dart_analysis_repository.dart';
 import '../support/test_app.dart';
 
 void main() {
@@ -23,14 +24,17 @@ void main() {
   late MemoryCodeViewStateRepository state;
   late List<int> projects;
   late int session;
+  late Map<String, MemoryDartAnalysisRepository> analyses;
 
   setUp(() {
+    analyses = <String, MemoryDartAnalysisRepository>{};
     state = MemoryCodeViewStateRepository();
     dependencies = testDependencies(
       codeFilesRepository: MemoryCodeFilesRepository(
         files: <String, String>{'/p/lib/main.dart': 'void main() {}\n', '/q/README.md': '# q\n'},
       ),
       codeViewStateRepository: state,
+      analysisFor: (root) => analyses[root] = MemoryDartAnalysisRepository(),
     );
   });
 
@@ -176,6 +180,30 @@ void main() {
     await disposeTestApp(tester, dependencies);
   });
 
+  testWidgets('the analysis is awake for the selected project whose code is shown', (tester) async {
+    final workspace = await pump(tester);
+    expect(analyses['/p']!.rests, <String>['sleep']);
+
+    await tester.tap(segment('Code'));
+    await settle(tester);
+    expect(analyses['/p']!.rests, <String>['sleep', 'wake']);
+
+    workspace.dataController.selectProject(projects.last);
+    await settle(tester);
+    expect(analyses['/q']!.rests, <String>['sleep', 'wake']);
+    await tester.pump(const Duration(minutes: 5));
+    expect(analyses['/p']!.rests, <String>['sleep', 'wake', 'sleep']);
+
+    // `p` was left in Code; coming to it from Chat shows its chat, so nothing wakes.
+    await tester.tap(segment('Chat'));
+    await settle(tester);
+    workspace.dataController.selectProject(projects.first);
+    await settle(tester);
+    expect(workspace.codeWorkspace!.tabs.mode, CodeViewMode.chat);
+    expect(analyses['/p']!.rests, <String>['sleep', 'wake', 'sleep']);
+    await disposeTestApp(tester, dependencies);
+  });
+
   testWidgets('clicking a file opens a tab', (tester) async {
     final workspace = await pump(tester);
     await tester.tap(segment('Code'));
@@ -229,7 +257,7 @@ void main() {
 
   for (final locale in const <Locale>[Locale('en'), Locale('ru')]) {
     for (final dark in const <bool>[false, true]) {
-      testWidgets('the Code view does not overflow at 900×600 in ${locale.languageCode}, '
+      testWidgets('Code and Both do not overflow at 900×600 in ${locale.languageCode}, '
           '${dark ? 'dark' : 'light'}', (tester) async {
         await pump(tester, size: const Size(900, 600), locale: locale, dark: dark);
 
@@ -237,6 +265,13 @@ void main() {
         await settle(tester);
 
         expect(find.byType(CodeExplorer), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(segment(locale.languageCode == 'ru' ? 'Оба' : 'Both'));
+        await settle(tester);
+
+        expect(find.byType(CodeView), findsOneWidget);
+        expect(find.byType(PromptComposer), findsOneWidget);
         expect(tester.takeException(), isNull);
         await disposeTestApp(tester, dependencies);
       });

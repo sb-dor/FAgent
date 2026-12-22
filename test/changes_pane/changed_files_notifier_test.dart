@@ -11,6 +11,7 @@ void main() {
     sessionId: 1,
     view: ChatView(sessionId: 1, agentId: 'claude', items: items, status: SessionStatus.idle),
     insertDraft: (_) {},
+    focusComposer: () {},
   );
 
   test('files are recomputed when the project root arrives late', () {

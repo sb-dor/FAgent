@@ -22,8 +22,8 @@ import 'package:re_editor/re_editor.dart';
 /// {@template code_editor_view}
 /// The editor on one text [document]: line numbers, folding, highlighting in the app's colors and
 /// find (⌘F); for a Dart file with an [analysis], completion at the caret, the hover card, and
-/// go to definition (F12, ⌘-click) and find references (⇧F12) through [onJump]. [find] and [scroll]
-/// belong to the document's tab, so they outlive this widget when another tab is shown.
+/// go to definition (F12, ⌘-click) and find references (⇧F12) through [onJump]. [find], [scroll]
+/// and [focus] belong to the document's tab, so they outlive this widget when another tab is shown.
 /// {@endtemplate}
 class CodeEditorView extends StatefulWidget {
   /// {@macro code_editor_view}
@@ -31,9 +31,11 @@ class CodeEditorView extends StatefulWidget {
     required this.document,
     required this.find,
     required this.scroll,
+    required this.focus,
     required this.onSave,
     this.analysis,
     this.onJump,
+    this.autofocus = true,
     super.key,
   });
 
@@ -46,6 +48,9 @@ class CodeEditorView extends StatefulWidget {
   /// Scroll position of the tab.
   final CodeScrollController scroll;
 
+  /// Keyboard focus of the tab.
+  final FocusNode focus;
+
   /// ⌘S inside the editor.
   final VoidCallback onSave;
 
@@ -55,6 +60,9 @@ class CodeEditorView extends StatefulWidget {
   /// Opens what go to definition ([references] `false`) or find references found; `false` when
   /// nothing could be opened (the file is gone), so the editor says nothing was found.
   final Future<bool> Function(CodeJump jump, {required bool references})? onJump;
+
+  /// Whether the editor takes the focus when it appears; a later change does nothing.
+  final bool autofocus;
 
   /// How long "No definition found" stays.
   static const Duration messageDuration = Duration(seconds: 2);
@@ -120,6 +128,7 @@ class _CodeEditorViewState extends State<CodeEditorView> {
   final GlobalKey _gutterKey = GlobalKey();
   final OverlayPortalController _overlay = OverlayPortalController();
   final OverlayPortalController _hoverOverlay = OverlayPortalController();
+  late final bool _autofocus = widget.autofocus;
   DartCompletionController? _completion;
   CodeNavigationController? _navigation;
 
@@ -442,6 +451,8 @@ class _CodeEditorViewState extends State<CodeEditorView> {
       readOnly: widget.document.readOnly,
       findController: widget.find,
       scrollController: widget.scroll,
+      focusNode: widget.focus,
+      autofocus: _autofocus,
       wordWrap: false,
       padding: const EdgeInsets.all(CodeEditorView.padding),
       style: CodeEditorStyle(

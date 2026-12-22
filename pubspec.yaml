@@ -58,7 +58,11 @@ dependencies:
   path: ^1.9.1
   path_provider: ^2.1.6
   platform_info: ^5.0.0
-  re_editor: ^0.10.0
+  # 0.10.0 plus one fix: outdated highlight and fold passes are skipped (branch latest-only-tasks).
+  re_editor:
+    git:
+      url: https://github.com/sb-dor/re-editor.git
+      ref: c48fdf471dad052dc3c0f526159e30ade689f417
   re_highlight: ^0.0.3
   sentry: ^10.6.0
   sqlite3: ^3.9.1

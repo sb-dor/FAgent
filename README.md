@@ -87,11 +87,12 @@ templates.
 
 ![The Code view: explorer, editor with Dart analysis](docs/images/code.png)
 
-- **Chat | Code** switch: an explorer, tabs and an editor that stays in sync with what the agent
-  writes on disk.
-- One `dart language-server` per project: completion with Flutter snippets (`stful`, `stless`) and
-  auto-imports, errors and warnings in the editor, hover documentation, go to definition (F12,
-  ⌘-click), find references (⇧F12), back and forward, format on save (⇧⌥F).
+- **Chat | Both | Code** switch (⌘1, ⌘2, ⌘3): only the chat, only the code, or both side by side. The
+  explorer, tabs and editor stay in sync with what the agent writes on disk.
+- One `dart language-server` per project, running only while its code is in use: completion with
+  Flutter snippets (`stful`, `stless`) and auto-imports, errors and warnings in the editor, hover
+  documentation, go to definition (F12, ⌘-click), find references (⇧F12), back and forward, format
+  on save (⇧⌥F).
 
 ### Flutter rules, built in
 

@@ -323,7 +323,14 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
       final onHandle = widget.onHandle;
       if (!mounted || view == null || onHandle == null || identical(view, _publishedView)) return;
       _publishedView = view;
-      onHandle(ChatHandle(sessionId: sessionId, view: view, insertDraft: insertDraft));
+      onHandle(
+        ChatHandle(
+          sessionId: sessionId,
+          view: view,
+          insertDraft: insertDraft,
+          focusComposer: composerFocus.requestFocus,
+        ),
+      );
     });
   }
 

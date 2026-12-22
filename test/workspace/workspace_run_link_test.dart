@@ -261,6 +261,7 @@ void main() {
               sessionId: 7,
               view: ChatView(sessionId: 7, agentId: 'claude', items: const [], status: status),
               insertDraft: (_) {},
+              focusComposer: () {},
             ),
           );
         }

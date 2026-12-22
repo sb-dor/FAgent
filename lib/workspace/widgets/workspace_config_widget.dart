@@ -1,4 +1,5 @@
 import 'dart:io' as io;
+import 'dart:math' as math;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter_code_agent/_core/acp/agent_definition.dart';
@@ -25,6 +26,7 @@ import 'package:flutter_code_agent/app_settings/widgets/app_settings_config_widg
 import 'package:flutter_code_agent/chat_search/widgets/chat_search_dialog.dart';
 import 'package:flutter_code_agent/code_view/controller/code_workspace.dart';
 import 'package:flutter_code_agent/code_view/models/code_view_state.dart';
+import 'package:flutter_code_agent/code_view/widgets/code_quick_open.dart';
 import 'package:flutter_code_agent/file_mention/data/project_files_repository.dart';
 import 'package:flutter_code_agent/initialization/models/dependencies.dart';
 import 'package:flutter_code_agent/project_creation/controller/project_creation_controller.dart';
@@ -47,6 +49,7 @@ import 'package:flutter_code_agent/sessions/data/sessions_repository.dart';
 import 'package:flutter_code_agent/sessions/models/chat_session.dart';
 import 'package:flutter_code_agent/skills/controller/skill_library_controller.dart';
 import 'package:flutter_code_agent/workspace/controller/project_files_controller.dart';
+import 'package:flutter_code_agent/workspace/models/workspace_layout.dart';
 import 'package:flutter_code_agent/workspace/widgets/controllers/pending_chat_draft.dart';
 import 'package:flutter_code_agent/workspace/widgets/controllers/workspace_data_controller.dart';
 import 'package:flutter_code_agent/workspace/widgets/controllers/workspace_run_link.dart';
@@ -237,7 +240,6 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
       ..addListener(_followCodeWorkspace)
       ..addListener(_followSelectedProject)
       ..addListener(_followSkills)
-      ..addListener(_carryCodeMode)
       ..addListener(_followRules)
       ..addListener(_draft.onSelectionChanged)
       ..chatHandle.addListener(_draft.onHandleChanged);
@@ -259,7 +261,6 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
       ..removeListener(_followCodeWorkspace)
       ..removeListener(_followSelectedProject)
       ..removeListener(_followSkills)
-      ..removeListener(_carryCodeMode)
       ..removeListener(_followRules)
       ..removeListener(_draft.onSelectionChanged)
       ..chatHandle.removeListener(_draft.onHandleChanged)
@@ -325,10 +326,15 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
   /// The Code view follows the selected project: it is made here, not while building.
   void _followCodeWorkspace() {
     final project = selectedProject;
+    final left = _codeWorkspace;
     _codeWorkspace = project == null
         ? null
         : Dependencies.of(context).codeViews
               .workspaceFor(projectId: project.id, root: project.path);
+    // The mode first: a project left in Code and selected from Chat must not wake its analysis.
+    _carryCodeMode();
+    if (!identical(left, _codeWorkspace)) left?.selected = false;
+    _codeWorkspace?.selected = true;
   }
 
   /// The skills follow the selected project. They wait for the project list, since the folder of
@@ -465,11 +471,11 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     };
   }
 
-  /// The project whose Chat or Code the window showed last.
+  /// The project whose chat or code the window showed last.
   int? _codeProjectId;
 
-  /// Chat or Code follows the user to another project: the new one opens in the mode the last one
-  /// was in, whatever it was left in itself.
+  /// Chat, Both or Code follows the user to another project: the new one opens in the mode the last
+  /// one was in, whatever it was left in itself.
   void _carryCodeMode() {
     final projectId = dataController.projectId;
     if (projectId == _codeProjectId) return;
@@ -481,8 +487,8 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     if (mode != null) codeWorkspace?.tabs.setMode(mode);
   }
 
-  /// The sidebar's project name was pressed: its group opens and it is selected; in Chat its newest
-  /// chat opens.
+  /// The sidebar's project name was pressed: its group opens and it is selected; unless only the
+  /// code is shown, its newest chat opens.
   void selectProjectFromSidebar(int projectId) {
     if (dataController.collapsedProjects.contains(projectId)) {
       dataController.toggleCollapsed(projectId);
@@ -563,12 +569,36 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
 
   /// Shows or hides the right pane and remembers the choice.
   ///
-  /// While the user has not chosen, the pane is open in a wide window ([kWideWindowWidth]), so the
-  /// first toggle closes it there and opens it in a narrow one.
-  void toggleRightPane({required double windowWidth}) => settingsController.update(
-    (current) => current.copyWith(
-      rightPaneVisible: !(current.rightPaneVisible ?? windowWidth >= kWideWindowWidth),
-    ),
+  /// While the user has not chosen, [layoutFor] decides whether the pane is open, so the first
+  /// toggle changes what is seen.
+  void toggleRightPane({required double windowWidth}) {
+    final visible = layoutFor(windowWidth).rightPaneVisible;
+    settingsController.update(
+      (current) => current.copyWith(rightPaneVisible: !(current.rightPaneVisible ?? visible)),
+    );
+  }
+
+  /// The panes a window [windowWidth] wide shows now.
+  WorkspaceLayout layoutFor(double windowWidth) {
+    final settings = settingsController.settings;
+    final tabs = codeWorkspace?.tabs;
+    return WorkspaceLayout.of(
+      available: windowWidth - (settings.sidebarVisible ? kSidebarWidth + 1 : 0),
+      mode: tabs?.mode ?? CodeViewMode.chat,
+      explorerWidth: tabs?.explorerWidth ?? 0,
+      rightPaneVisible: settings.rightPaneVisible,
+      wide: windowWidth >= kWideWindowWidth,
+    );
+  }
+
+  /// Shows the chat, the code or both; does nothing without a project or on another screen.
+  void setCodeMode(CodeViewMode mode) {
+    if (dataController.view == WorkspaceView.chat) codeWorkspace?.tabs.setMode(mode);
+  }
+
+  /// Remembers the chat's width beside the code.
+  void setChatPaneWidth(double width) => settingsController.update(
+    (current) => current.copyWith(chatPaneWidth: math.max(width, AppSettings.minChatPaneWidth)),
   );
 
   /// Remembers the right pane width, kept within the allowed range.
@@ -581,8 +611,7 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
   /// Shows the edit of [path]: opens the right pane if it is hidden, switches it to the Changes
   /// tab and selects the file there.
   void openChange(String path) {
-    final wide = MediaQuery.sizeOf(context).width >= kWideWindowWidth;
-    if (!(settingsController.settings.rightPaneVisible ?? wide)) {
+    if (!layoutFor(MediaQuery.sizeOf(context).width).rightPaneVisible) {
       settingsController.update((current) => current.copyWith(rightPaneVisible: true));
     }
     dataController
@@ -707,8 +736,38 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     if (root != null) return openInCode(p.join(root, file), line: line);
   }
 
+  /// Whether the dialog of [openFileByName] is open.
+  bool _quickOpenShown = false;
+
+  /// Asks for a file of the selected project by name and opens it in the Code view; does nothing
+  /// while the code is not on screen or the dialog is already open.
+  Future<void> openFileByName() async {
+    final workspace = codeWorkspace;
+    if (_quickOpenShown || workspace == null || dataController.view != WorkspaceView.chat) return;
+    if (!layoutFor(MediaQuery.sizeOf(context).width).codeVisible) return;
+    _quickOpenShown = true;
+    final String? relative;
+    try {
+      relative = await showCodeQuickOpen(
+        context,
+        files: () => projectFilesController.list(workspace.root),
+      );
+    } finally {
+      _quickOpenShown = false;
+    }
+    if (relative == null) return;
+    try {
+      await workspace.navigateTo(p.join(workspace.root, relative));
+    } on io.PathNotFoundException {
+      // Gone since it was listed.
+      return;
+    }
+    _showEditor(workspace);
+  }
+
   /// Opens [path] in the Code view of the selected project at [line] (1-based), revealing it in the
-  /// explorer; a path outside the project goes to the default app.
+  /// explorer: beside the chat in Both, in place of it in Chat or when there is no room for both. A
+  /// path outside the project goes to the default app.
   Future<void> openInCode(String path, {int? line}) async {
     final workspace = codeWorkspace;
     if (workspace == null || !p.isWithin(workspace.root, path)) return openPath(path);
@@ -718,8 +777,21 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
       if (mounted) _showMessage(Localization.of(context).fileMissing);
       return;
     }
-    workspace.tabs.setMode(CodeViewMode.code);
     workspace.tree.reveal(path);
+    _showEditor(workspace);
+  }
+
+  /// Moves the keyboard to the file just opened in [workspace], showing the code if it is not.
+  void _showEditor(CodeWorkspace workspace) {
+    // The user may have gone to another project meanwhile.
+    if (!mounted || !identical(codeWorkspace, workspace)) return;
+    if (!layoutFor(MediaQuery.sizeOf(context).width).codeVisible) {
+      workspace.tabs.setMode(CodeViewMode.code);
+    }
+    // Its editor is on screen after the next frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && identical(codeWorkspace, workspace)) workspace.focusEditor();
+    });
   }
 
   /// Asks, then forgets [project] with its chats; the folder on disk stays.

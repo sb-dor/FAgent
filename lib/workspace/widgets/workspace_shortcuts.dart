@@ -1,12 +1,14 @@
 import 'package:flutter/services.dart';
+import 'package:flutter_code_agent/code_view/models/code_view_state.dart';
 import 'package:flutter_code_agent/workspace/widgets/controllers/workspace_data_controller.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_config_widget.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// {@template workspace_shortcuts}
-/// Window shortcuts: ⌘N starts a chat, ⌘K searches the chats, ⌘\ toggles the sidebar, ⌘J the right pane, ⌘, opens
-/// Settings, ⌘R hot reloads and ⇧⌘R hot restarts the running app (they do nothing while it is not
-/// running), and Esc leaves Skills or Settings for the chat.
+/// Window shortcuts: ⌘N starts a chat, ⌘K searches the chats, ⌘1, ⌘2 and ⌘3 show the chat, both or
+/// the code, ⌘P opens a file by name while the code is shown, ⌘\ toggles the sidebar, ⌘J the right
+/// pane, ⌘, opens Settings, ⌘R hot reloads and ⇧⌘R hot restarts the running app (they do nothing
+/// while it is not running), and Esc leaves Skills or Settings for the chat.
 ///
 /// They are bound above the whole window, so they work while a text field has focus. Esc is bound
 /// only on those screens, so the chat keeps it. A menu or dialog handles Esc before it gets here.
@@ -27,6 +29,13 @@ class WorkspaceShortcuts extends StatelessWidget {
         bindings: <ShortcutActivator, VoidCallback>{
           const SingleActivator(LogicalKeyboardKey.keyN, meta: true): scope.createChat,
           const SingleActivator(LogicalKeyboardKey.keyK, meta: true): scope.openChatSearch,
+          const SingleActivator(LogicalKeyboardKey.digit1, meta: true): () =>
+              scope.setCodeMode(CodeViewMode.chat),
+          const SingleActivator(LogicalKeyboardKey.digit2, meta: true): () =>
+              scope.setCodeMode(CodeViewMode.both),
+          const SingleActivator(LogicalKeyboardKey.digit3, meta: true): () =>
+              scope.setCodeMode(CodeViewMode.code),
+          const SingleActivator(LogicalKeyboardKey.keyP, meta: true): scope.openFileByName,
           const SingleActivator(LogicalKeyboardKey.backslash, meta: true): scope.toggleSidebar,
           const SingleActivator(LogicalKeyboardKey.keyJ, meta: true): () =>
               scope.toggleRightPane(windowWidth: MediaQuery.sizeOf(context).width),
@@ -38,8 +47,9 @@ class WorkspaceShortcuts extends StatelessWidget {
           if (scope.dataController.view != WorkspaceView.chat)
             const SingleActivator(LogicalKeyboardKey.escape): scope.dataController.backToChat,
         },
-        // Something in the window must hold focus, or key events never reach the bindings above.
-        child: Focus(autofocus: true, skipTraversal: true, child: child),
+        // Something in the window must hold focus, or key events never reach the bindings above. A
+        // scope, because a field that loses its focus to a click hands it to the nearest one.
+        child: FocusScope(autofocus: true, skipTraversal: true, child: child),
       ),
     );
   }
