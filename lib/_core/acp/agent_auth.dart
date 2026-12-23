@@ -30,7 +30,7 @@ final class AgentLogin {
 
   final Completer<bool> _done = Completer<bool>();
 
-  /// `true` when the login command exited with code 0.
+  /// `true` when the login command exited with code 0. Completes once [output] has its last lines.
   Future<bool> get succeeded => _done.future;
 
   void _line(String line) {
@@ -58,6 +58,9 @@ final class AgentLogin {
 final class AgentAuth {
   /// {@macro agent_auth}
   AgentAuth({required this._environment});
+
+  /// How long the output may stay open after the login command exits.
+  static const Duration _outputTimeout = Duration(seconds: 1);
 
   final ShellEnvironment _environment;
   bool _disposed = false;
@@ -96,9 +99,14 @@ final class AgentAuth {
         // dispose ran while the preflight check was still in progress.
         await process.stop(exitAfterEof: Duration.zero, gracePeriod: const Duration(seconds: 2));
       }
-      process.stderrLines.listen(login._line);
-      unawaited(process.stdout.transform(const BoundedLineSplitter()).forEach(login._line));
+      final output = Future.wait<void>(<Future<void>>[
+        process.stderrLines.forEach(login._line),
+        process.stdout.transform(const BoundedLineSplitter()).forEach(login._line),
+      ]);
       ok = await process.exitCode == 0;
+      // The last lines may still be in the pipes. A background process of the login may hold them
+      // open; do not wait for it for long.
+      await output.timeout(_outputTimeout, onTimeout: () => const <void>[]);
     } on AgentPreflightException catch (error) {
       login._line(error.message);
     } on Object catch (error) {

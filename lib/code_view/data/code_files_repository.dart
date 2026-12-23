@@ -107,7 +107,13 @@ final class CodeFilesRepositoryImpl implements ICodeFilesRepository {
     for (final node in nodes) {
       process.stdin.add(utf8.encode('${p.relative(node.path, from: root)}\u0000'));
     }
-    await process.stdin.close();
+    try {
+      // Reports a failed write too: `close` returns `stdin.done`.
+      await process.stdin.close();
+    } on io.IOException {
+      // A broken pipe: git exited before it read every path, as it does outside a repository. Its
+      // exit code says the rest.
+    }
     final exitCode = await process.exitCode;
     await errors;
     // 0: some are ignored, 1: none, 128: not a repository.
