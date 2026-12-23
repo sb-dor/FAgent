@@ -5,7 +5,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_hover.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_location.dart';
+import 'package:flutter_code_agent/code_view/controller/caret_surroundings.dart';
 import 'package:flutter_code_agent/code_view/controller/code_document.dart';
+import 'package:flutter_code_agent/code_view/controller/completion_merge.dart';
 import 'package:flutter_code_agent/code_view/data/dart_analysis_repository.dart';
 import 'package:re_editor/re_editor.dart';
 
@@ -54,10 +56,10 @@ bool lspRangeContains(LspRange range, LspPosition position) {
 }
 
 /// {@template code_navigation_controller}
-/// Hover of one Dart tab: the pointer resting [hoverDelay] on a position asks the analysis for
-/// its docs; the card closes when the pointer has left the name and the card for [hoverGrace],
-/// on any edit or caret move, and on Esc. An answer that arrives after the text, the caret or the
-/// pointer moved is dropped.
+/// Hover, go to definition and find references of one tab, Dart or `pubspec.yaml`. The pointer
+/// resting [hoverDelay] on a position asks the analysis for its docs; the card closes when the
+/// pointer has left the name and the card for [hoverGrace], on any edit or caret move, and on Esc.
+/// An answer that arrives after the text, the caret or the pointer moved is dropped.
 /// {@endtemplate}
 final class CodeNavigationController extends ChangeNotifier {
   /// {@macro code_navigation_controller}
@@ -168,24 +170,16 @@ final class CodeNavigationController extends ChangeNotifier {
   Future<CodeJump?> referencesAtCaret() =>
       _jump((position) => _analysis.references(_document.path, _editing.text, position));
 
-  static final RegExp _wordChar = RegExp(r'[A-Za-z0-9_$]');
-
   Future<CodeJump?> _jump(Future<List<LspLocation>> Function(LspPosition position) ask) async {
     dismissHover();
     final lines = _editing.codeLines;
     final selection = _editing.selection;
-    final line = lines.index2lineIndex(selection.extentIndex);
-    final position = LspPosition(
-      line: line < 0 ? selection.extentIndex : line,
-      character: selection.extentOffset,
-    );
+    final position = LspPosition(line: _editing.caretLine, character: selection.extentOffset);
     final text = lines[selection.extentIndex].text;
-    var start = selection.extentOffset.clamp(0, text.length);
-    var end = start;
-    while (start > 0 && _wordChar.hasMatch(text[start - 1])) {
-      start--;
-    }
-    while (end < text.length && _wordChar.hasMatch(text[end])) {
+    final before = _editing.beforeCaret;
+    final start = before.length - identifierBefore(before).length;
+    var end = before.length;
+    while (end < text.length && isIdentifierCharacter(text[end])) {
       end++;
     }
     final locations = await ask(position);

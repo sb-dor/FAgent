@@ -60,6 +60,12 @@ void main() {
           process.reply(message, <Object?>[
             <String, Object?>{'label': 'int', 'kind': 7},
           ]);
+        case 'textDocument/signatureHelp':
+          process.reply(message, <String, Object?>{
+            'signatures': <Object?>[
+              <String, Object?>{'label': 'f(int a)'},
+            ],
+          });
         case 'textDocument/hover':
           process.reply(message, <String, Object?>{'contents': 'int'});
         case 'textDocument/definition' || 'textDocument/references':
@@ -103,8 +109,26 @@ void main() {
       if (message['method'] case final String method) method,
   ];
 
-  test('a non-Dart file starts nothing', () async {
-    final repository = create()..open(p.join(root, 'pubspec.yaml'), 'name: app');
+  for (final path in <List<String>>[
+    <String>['pubspec.yaml'],
+    <String>['packages', 'ui', 'pubspec.yaml'],
+  ]) {
+    test('an open ${path.join('/')} starts the server', () async {
+      final pubspec = p.joinAll(<String>[root, ...path]);
+      create().open(pubspec, 'name: app');
+      await settle();
+
+      final opened = processes.single.received.singleWhere(
+        (m) => m['method'] == 'textDocument/didOpen',
+      );
+      final document = (opened['params']! as Map)['textDocument'] as Map;
+      expect(document['uri'], Uri.file(pubspec).toString());
+      expect(document['languageId'], 'yaml');
+    });
+  }
+
+  test('another YAML file starts nothing', () async {
+    final repository = create()..open(p.join(root, 'analysis_options.yaml'), 'linter:');
     await settle();
 
     expect(processes, isEmpty);
@@ -129,6 +153,26 @@ void main() {
     );
   });
 
+  test('a request made the moment it is ready comes after the open files', () async {
+    final repository = create();
+    void ask() {
+      if (repository.status.value is DartAnalysis$ReadyState) {
+        repository
+            .complete(file, 'void main() {}', const LspPosition(line: 0, character: 0))
+            .ignore();
+      }
+    }
+
+    repository.status.addListener(ask);
+    repository.open(file, 'void main() {}');
+    await settle(50);
+
+    expect(
+      methods(processes.single).where((method) => method.startsWith('textDocument/')),
+      <String>['textDocument/didOpen', 'textDocument/completion'],
+    );
+  });
+
   test('changes within 300 ms send one didChange with the latest text and version', () async {
     final repository = create()..open(file, 'a');
     await settle();
@@ -150,9 +194,10 @@ void main() {
     await settle();
     repository.change(file, 'in');
 
-    final items = await repository.complete(file, 'in', const LspPosition(line: 0, character: 2));
+    final answer = await repository.complete(file, 'in', const LspPosition(line: 0, character: 2));
 
-    expect(items.single.label, 'int');
+    expect(answer.items.single.label, 'int');
+    expect(answer.incomplete, isFalse);
     final order = methods(processes.single);
     expect(
       order.lastIndexOf('textDocument/didChange'),
@@ -174,6 +219,25 @@ void main() {
     expect(((change['params']! as Map)['contentChanges'] as List).single, <String, Object?>{
       'text': 'int x',
     });
+  });
+
+  test('signature sends the unsent text first', () async {
+    final repository = create()..open(file, 'f');
+    await settle();
+    repository.change(file, 'f(');
+
+    final signature = await repository.signature(
+      file,
+      'f(',
+      const LspPosition(line: 0, character: 2),
+    );
+
+    expect(signature?.label, 'f(int a)');
+    final order = methods(processes.single);
+    expect(
+      order.lastIndexOf('textDocument/didChange'),
+      allOf(isNonNegative, lessThan(order.lastIndexOf('textDocument/signatureHelp'))),
+    );
   });
 
   test('diagnostics pass through', () async {
@@ -219,7 +283,9 @@ void main() {
 
     expect(repository.status.value, const DartAnalysisStatus.unavailable(reason: 'dart not found'));
     expect(processes, isEmpty);
-    expect(await repository.complete(file, 'x', const LspPosition(line: 0, character: 1)), isEmpty);
+    const position = LspPosition(line: 0, character: 1);
+    expect((await repository.complete(file, 'x', position)).items, isEmpty);
+    expect(await repository.signature(file, 'x', position), isNull);
   });
 
   test(

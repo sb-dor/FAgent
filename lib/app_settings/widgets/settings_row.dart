@@ -50,6 +50,7 @@ class SettingsRow extends StatelessWidget {
     required this.label,
     required this.control,
     this.hint,
+    this.hintIsError = false,
     this.stacked = false,
     super.key,
   });
@@ -59,6 +60,9 @@ class SettingsRow extends StatelessWidget {
 
   /// A muted line under the [label].
   final String? hint;
+
+  /// Whether the [hint] says what went wrong; it has the color of errors then.
+  final bool hintIsError;
 
   /// The widget that changes the setting.
   final Widget control;
@@ -82,7 +86,12 @@ class SettingsRow extends StatelessWidget {
         if (hint != null)
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Text(hint, style: textTheme.bodySmall!.copyWith(color: colors.muted)),
+            child: Text(
+              hint,
+              style: textTheme.bodySmall!.copyWith(
+                color: hintIsError ? colors.danger : colors.muted,
+              ),
+            ),
           ),
       ],
     );

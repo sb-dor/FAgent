@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/analyzed_files.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/dart_analysis_server.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/lsp_process.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_completion.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_hover.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_signature.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_location.dart';
 import 'package:flutter_code_agent/_core/flutter_daemon/flutter_executable.dart';
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
@@ -14,9 +16,10 @@ import 'package:l/l.dart';
 import 'package:path/path.dart' as p;
 
 /// The Dart analysis of one project: the files the Code view has open, completion, and the
-/// server's errors. Only `.dart` files take part.
+/// server's errors. Only `.dart` files and `pubspec.yaml` take part.
 abstract interface class IDartAnalysisRepository {
-  /// [path] is open with [text]; the first Dart file starts the server unless the analysis sleeps.
+  /// [path] is open with [text]; the first file the server knows starts it unless the analysis
+  /// sleeps.
   void open(String path, String text);
 
   /// The open [path] now reads [text]; sent once the edits pause.
@@ -26,7 +29,11 @@ abstract interface class IDartAnalysisRepository {
   void close(String path);
 
   /// The completions at [position] of [path], whose text is [text] now; empty without a server.
-  Future<List<DartCompletion>> complete(String path, String text, LspPosition position);
+  Future<DartCompletionAnswer> complete(String path, String text, LspPosition position);
+
+  /// The signature of the call around [position] of [path] (whose text is [text] now); `null`
+  /// outside a call or without a server.
+  Future<DartSignature?> signature(String path, String text, LspPosition position);
 
   /// [completion] with what the server sends only on demand (an `import`).
   Future<DartCompletion> resolve(DartCompletion completion);
@@ -61,7 +68,7 @@ abstract interface class IDartAnalysisRepository {
   /// stays unavailable.
   Future<void> sleep();
 
-  /// Ends [sleep]: the server starts when a Dart file is open. A new analysis is awake. An
+  /// Ends [sleep]: the server starts when a file it knows is open. A new analysis is awake. An
   /// unavailable one stays unavailable.
   void wake();
 
@@ -106,7 +113,7 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
 
   DartAnalysisServer? _server;
 
-  /// Whether a server should run once a Dart file is open.
+  /// Whether a server should run once a file it knows is open.
   bool _awake = true;
 
   /// Completed when the server that starts or runs now must stop ([sleep], [restart], [dispose]);
@@ -127,15 +134,13 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
   @override
   Stream<Set<String>> get analyzed => _analyzed.stream;
 
-  static bool _isDart(String path) => path.endsWith('.dart');
-
   void _setStatus(DartAnalysisStatus status) {
     if (!_disposed) _status.value = status;
   }
 
   @override
   void open(String path, String text) {
-    if (_disposed || !_isDart(path) || _open.containsKey(path)) return;
+    if (_disposed || !isAnalyzedFile(path) || _open.containsKey(path)) return;
     _open[path] = (text: text, version: 1);
     final server = _server;
     if (server != null) {
@@ -230,8 +235,9 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
     // [_settle] stops it.
     if (stopAsked.isCompleted) return;
     _listen(server);
-    _setStatus(const DartAnalysisStatus.ready());
+    // Before the status says ready: who waits for that asks about an open file at once.
     _openAll(server);
+    _setStatus(const DartAnalysisStatus.ready());
   }
 
   void _listen(DartAnalysisServer server) {
@@ -303,17 +309,12 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
   }
 
   @override
-  Future<List<DartCompletion>> complete(String path, String text, LspPosition position) async {
-    final server = _server;
-    if (server == null || !_open.containsKey(path)) return const <DartCompletion>[];
-    _flush(path, text);
-    try {
-      return await server.complete(path, position);
-    } on Object catch (error) {
-      l.v('Dart analysis | completion failed: $error');
-      return const <DartCompletion>[];
-    }
-  }
+  Future<DartCompletionAnswer> complete(String path, String text, LspPosition position) => _ask(
+    path,
+    text,
+    (items: const <DartCompletion>[], incomplete: false),
+    (server) => server.complete(path, position),
+  );
 
   @override
   Future<DartCompletion> resolve(DartCompletion completion) async {
@@ -345,6 +346,10 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
       return fallback;
     }
   }
+
+  @override
+  Future<DartSignature?> signature(String path, String text, LspPosition position) =>
+      _ask<DartSignature?>(path, text, null, (server) => server.signature(path, position));
 
   @override
   Future<DartHover?> hover(String path, String text, LspPosition position) =>

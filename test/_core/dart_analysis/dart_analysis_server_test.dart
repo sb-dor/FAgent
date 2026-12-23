@@ -127,6 +127,51 @@ void main() {
     });
   });
 
+  test('open sends the language of the file', () async {
+    process = server();
+    final analysis = await start();
+    addTearDown(analysis.dispose);
+
+    analysis
+      ..open('/p/pubspec.yaml', 'name: p', 1)
+      ..open('/p/lib/a.dart', '', 1);
+    await settle();
+
+    expect(
+      <Object?>[
+        for (final message in process.received)
+          if (message['method'] == 'textDocument/didOpen')
+            ((message['params']! as Map)['textDocument'] as Map)['languageId'],
+      ],
+      <String>['yaml', 'dart'],
+    );
+  });
+
+  test('signatureHelp is declared, asked at the position and parsed', () async {
+    process = server(
+      answers: <String, Object? Function(Map<String, Object?>)>{
+        'textDocument/signatureHelp': (params) => <String, Object?>{
+          'activeParameter': 0,
+          'signatures': <Object?>[
+            <String, Object?>{'label': 'f(int a)'},
+          ],
+        },
+      },
+    );
+    final analysis = await start();
+    addTearDown(analysis.dispose);
+
+    final signature = await analysis.signature(file, const LspPosition(line: 1, character: 2));
+
+    final capabilities = (sent('initialize')['params']! as Map)['capabilities'] as Map;
+    expect((capabilities['textDocument'] as Map).keys, contains('signatureHelp'));
+    expect(sent('textDocument/signatureHelp')['params'], <String, Object?>{
+      'textDocument': <String, Object?>{'uri': uri},
+      'position': <String, Object?>{'line': 1, 'character': 2},
+    });
+    expect(signature?.label, 'f(int a)');
+  });
+
   group('complete', () {
     const range = <String, Object?>{
       'start': <String, Object?>{'line': 0, 'character': 0},
@@ -174,7 +219,9 @@ void main() {
         final analysis = await start();
         addTearDown(analysis.dispose);
 
-        final items = await analysis.complete(file, const LspPosition(line: 0, character: 3));
+        final answer = await analysis.complete(file, const LspPosition(line: 0, character: 3));
+        final items = answer.items;
+        expect(answer.incomplete, isFalse);
 
         final params = sent('textDocument/completion')['params']! as Map<String, Object?>;
         expect(params['position'], <String, Object?>{'line': 0, 'character': 3});
@@ -216,10 +263,31 @@ void main() {
       final analysis = await start();
       addTearDown(analysis.dispose);
 
-      final items = await analysis.complete(file, const LspPosition(line: 0, character: 1));
+      final (:items, :incomplete) = await analysis.complete(
+        file,
+        const LspPosition(line: 0, character: 1),
+      );
 
       expect(items.single.label, 'int');
       expect(items.single.filterText, 'int');
+      expect(incomplete, isFalse);
+    });
+
+    test('an incomplete CompletionList is marked so', () async {
+      process = server(
+        answers: <String, Object? Function(Map<String, Object?>)>{
+          'textDocument/completion': (params) => <String, Object?>{
+            'isIncomplete': true,
+            'items': <Object?>[],
+          },
+        },
+      );
+      final analysis = await start();
+      addTearDown(analysis.dispose);
+
+      final answer = await analysis.complete(file, const LspPosition(line: 0, character: 1));
+
+      expect(answer.incomplete, isTrue);
     });
 
     test('resolve fills additionalEdits', () async {

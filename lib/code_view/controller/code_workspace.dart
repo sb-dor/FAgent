@@ -3,10 +3,12 @@ import 'dart:io' as io;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show FocusNode;
+import 'package:flutter_code_agent/_core/dart_analysis/analyzed_files.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_location.dart';
 import 'package:flutter_code_agent/_core/unsaved_files/unsaved_files.dart';
 import 'package:flutter_code_agent/_core/utils/error_util.dart';
+import 'package:flutter_code_agent/code_view/controller/caret_surroundings.dart';
 import 'package:flutter_code_agent/code_view/controller/code_document.dart';
 import 'package:flutter_code_agent/code_view/controller/code_navigation_controller.dart';
 import 'package:flutter_code_agent/code_view/controller/code_navigation_history.dart';
@@ -18,6 +20,7 @@ import 'package:flutter_code_agent/code_view/data/code_package_labels.dart';
 import 'package:flutter_code_agent/code_view/data/code_view_state_repository.dart';
 import 'package:flutter_code_agent/code_view/data/dart_analysis_repository.dart';
 import 'package:flutter_code_agent/code_view/models/code_view_state.dart';
+import 'package:flutter_code_agent/snippets/data/snippets_repository.dart';
 import 'package:path/path.dart' as p;
 import 'package:re_editor/re_editor.dart';
 
@@ -36,10 +39,18 @@ final class CodeWorkspace {
     required ICodeFilesRepository files,
     required ICodeViewStateRepository state,
     IDartAnalysisRepository? analysis,
+    ISnippetsRepository? snippets,
     bool Function()? formatOnSave,
+    bool Function()? builtinSnippets,
   }) : _files = files,
        _analysis = analysis,
-       analysis = analysis == null ? null : DartAnalysisController(repository: analysis),
+       analysis = analysis == null
+           ? null
+           : DartAnalysisController(
+               repository: analysis,
+               snippets: snippets,
+               builtinSnippets: builtinSnippets,
+             ),
        _formatOnSave = formatOnSave ?? _always {
     // One watch for both; it stops once both stopped listening.
     final changes = files
@@ -208,7 +219,7 @@ final class CodeWorkspace {
     }
     if (!_awake) return;
     final timer = _sleepTimer ??= Timer(sleepAfter, _followShown);
-    if (timer.isActive || tabs.tabs.any((tab) => tab.dirty && tab.path.endsWith('.dart'))) return;
+    if (timer.isActive || tabs.tabs.any((tab) => tab.dirty && isDartFile(tab.path))) return;
     _sleepTimer = null;
     _awake = false;
     _analysis?.sleep().ignore();
@@ -234,14 +245,9 @@ final class CodeWorkspace {
     final document = tabs.active;
     if (document == null || document.kind != CodeDocumentKind.text) return null;
     final editing = document.editing;
-    final selection = editing.selection;
-    final line = editing.codeLines.index2lineIndex(selection.extentIndex);
     return (
       path: document.path,
-      position: LspPosition(
-        line: line < 0 ? selection.extentIndex : line,
-        character: selection.extentOffset,
-      ),
+      position: LspPosition(line: editing.caretLine, character: editing.selection.extentOffset),
     );
   }
 
@@ -415,7 +421,7 @@ final class CodeTabView {
 /// {@endtemplate}
 final class CodeViewRegistry extends ChangeNotifier implements IUnsavedFiles {
   /// {@macro code_view_registry}
-  CodeViewRegistry({required this._files, required this._state, this._analysisFor});
+  CodeViewRegistry({required this._files, required this._state, this._analysisFor, this._snippets});
 
   final ICodeFilesRepository _files;
   final ICodeViewStateRepository _state;
@@ -423,9 +429,16 @@ final class CodeViewRegistry extends ChangeNotifier implements IUnsavedFiles {
   /// Makes the Dart analysis of a project's folder; none when `null`.
   final IDartAnalysisRepository Function(String root)? _analysisFor;
 
+  /// The snippets of the completion lists; none when `null`.
+  final ISnippetsRepository? _snippets;
+
   /// Whether saving a Dart file formats it first; the workspace scope points it at the app's
   /// setting.
   bool Function() formatOnSave = () => true;
+
+  /// Whether the built-in snippets are offered while typing; the workspace scope points it at the
+  /// app's setting.
+  bool Function() builtinSnippets = () => true;
   final Map<int, CodeWorkspace> _workspaces = <int, CodeWorkspace>{};
 
   /// The Code view of [projectId] if one was made in this run.
@@ -443,7 +456,9 @@ final class CodeViewRegistry extends ChangeNotifier implements IUnsavedFiles {
       files: _files,
       state: _state,
       analysis: _analysisFor?.call(root),
+      snippets: _snippets,
       formatOnSave: () => formatOnSave(),
+      builtinSnippets: () => builtinSnippets(),
     );
     workspace.tabs.addListener(_onTabs);
     return _workspaces[projectId] = workspace;

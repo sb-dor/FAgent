@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:flutter/services.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
@@ -138,13 +139,18 @@ void main() {
   group('in the Code view', () {
     const root = '/p';
     const main = '$root/lib/main.dart';
+    const pubspec = '$root/pubspec.yaml';
     late MemoryCodeFilesRepository files;
     late MemoryDartAnalysisRepository analysis;
     late CodeWorkspace workspace;
 
     setUp(() {
       files = MemoryCodeFilesRepository(
-        files: <String, String>{main: 'void main() { x; }\n', '$root/lib/other.dart': '\n'},
+        files: <String, String>{
+          main: 'void main() { x; }\n',
+          '$root/lib/other.dart': '\n',
+          pubspec: 'name: x\nversion:   1\n',
+        },
       );
       analysis = MemoryDartAnalysisRepository();
     });
@@ -158,6 +164,7 @@ void main() {
 
     Future<CodeDocument> pump(
       WidgetTester tester, {
+      String path = main,
       Size size = const Size(1280, 800),
       Locale locale = const Locale('en'),
       bool dark = false,
@@ -180,7 +187,7 @@ void main() {
           theme: dark ? AppTheme.dark() : AppTheme.light(),
         ),
       );
-      final document = (await tester.runAsync(() => workspace.tabs.open(main)))!;
+      final document = (await tester.runAsync(() => workspace.tabs.open(path)))!;
       await settle(tester);
       return document;
     }
@@ -333,6 +340,59 @@ void main() {
       await tester.pump();
       expect(find.byType(CodeAnalysisFooter), findsOneWidget);
       expect(find.text('Analyzing…'), findsNothing);
+    });
+
+    testCode('an error in pubspec.yaml is underlined, and the footer is there', (tester) async {
+      final document = await pump(tester, path: pubspec);
+      publish(pubspec, <DartDiagnostic>[
+        _diagnostic(DartSeverity.error, line: 1, start: 11, end: 12),
+      ]);
+      analysis.status.value = const DartAnalysisStatus.analyzing();
+      await settle(tester);
+
+      final context = tester.element(find.byType(CodeEditor));
+      final span = document.decorator!(
+        context: context,
+        index: 1,
+        codeLine: document.editing.codeLines[1],
+        textSpan: const TextSpan(text: 'version:   1'),
+        style: const TextStyle(),
+      );
+      expect(_leaves(span), contains(('1', context.colors.danger)));
+      expect(find.text('Analyzing…'), findsOneWidget);
+    });
+
+    testCode('⇧⌥F and saving leave pubspec.yaml as it is', (tester) async {
+      analysis.onFormat = (path, text) => const <LspTextEdit>[
+        LspTextEdit(
+          range: LspRange(
+            start: LspPosition(line: 0, character: 0),
+            end: LspPosition(line: 1, character: 0),
+          ),
+          newText: '',
+        ),
+      ];
+      final document = await pump(tester, path: pubspec);
+      await tester.tap(find.byType(CodeEditor));
+      await tester.pump();
+      document.editing.selection = const CodeLineSelection.collapsed(index: 1, offset: 12);
+      document.editing.replaceSelection('2');
+      const text = 'name: x\nversion:   12\n';
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await settle(tester);
+      expect(document.editing.text, text);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await settle(tester);
+      expect(document.dirty, isFalse);
+      expect((await tester.runAsync(() => files.read(pubspec)))!.text, text);
     });
 
     testCode('unavailable shows the line and Restart restarts', (tester) async {

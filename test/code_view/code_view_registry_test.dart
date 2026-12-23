@@ -1,10 +1,13 @@
 import 'package:flutter_code_agent/code_view/controller/code_workspace.dart';
 import 'package:flutter_code_agent/code_view/controller/file_tree_controller.dart';
+import 'package:flutter_code_agent/snippets/models/snippet_library.dart';
+import 'package:flutter_code_agent/snippets/models/snippet_template.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/memory_code_files_repository.dart';
 import '../support/memory_code_view_state_repository.dart';
 import '../support/memory_dart_analysis_repository.dart';
+import '../support/memory_snippets_repository.dart';
 
 void main() {
   late MemoryCodeFilesRepository files;
@@ -20,6 +23,13 @@ void main() {
       files: files,
       state: MemoryCodeViewStateRepository(),
       analysisFor: (root) => analyses[root] = MemoryDartAnalysisRepository(),
+      snippets: MemorySnippetsRepository(
+        SnippetLibrary(
+          builtin: const <SnippetTemplate>[
+            SnippetTemplate(prefixes: <String>['row'], description: 'Row', body: 'Row()'),
+          ],
+        ),
+      ),
     );
   });
 
@@ -127,6 +137,25 @@ void main() {
 
       expect(analyses.values.every((analysis) => analysis.disposed), isTrue);
     });
+  });
+
+  test('the built-in snippets are offered only while builtinSnippets says so', () async {
+    final workspace = registry.workspaceFor(projectId: 1, root: '/a');
+    final document = await workspace.tabs.open('/a/main.dart');
+    final completion = workspace.analysis!.completionFor(document);
+    addTearDown(completion.dispose);
+    Future<void> type(String text) async {
+      document.editing.replaceSelection(text);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+
+    // Before the `a` of the file.
+    await type('ro');
+    expect(completion.items.single.label, 'row');
+
+    registry.builtinSnippets = () => false;
+    await type('w');
+    expect(completion.open, isFalse);
   });
 
   test('saving formats only while formatOnSave says so', () async {

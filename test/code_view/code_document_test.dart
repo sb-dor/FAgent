@@ -262,6 +262,56 @@ void main() {
       expect(document.changedOnDisk, isFalse);
     });
 
+    test('a reload that shortens the lines of the selection keeps it inside them', () async {
+      files.put(path, 'one long line\nanother one\n', notify: false);
+      final document = await CodeDocument.open(path, files: files);
+      document.editing.selection = const CodeLineSelection(
+        baseIndex: 0,
+        baseOffset: 10,
+        extentIndex: 1,
+        extentOffset: 8,
+      );
+      files.put(path, 'one\nan\n', notify: false);
+
+      await document.onDiskChange(FileChangeKind.modified);
+
+      expect(
+        document.editing.selection,
+        const CodeLineSelection(baseIndex: 0, baseOffset: 3, extentIndex: 1, extentOffset: 2),
+      );
+    });
+
+    test('a reload that something changed at once is not saved text', () async {
+      final document = await CodeDocument.open(path, files: files);
+      var changed = false;
+      document.editing.addListener(() {
+        if (changed) return;
+        changed = true;
+        type(document, 'x');
+      });
+      files.put(path, 'theirs\n', notify: false);
+
+      await document.onDiskChange(FileChangeKind.modified);
+
+      expect(document.editing.text, 'xtheirs\n');
+      expect(document.dirty, isTrue);
+      await document.save();
+      expect(files.files[path], 'xtheirs\n');
+    });
+
+    test('a reload of the same text is clean', () async {
+      final document = await CodeDocument.open(path, files: files);
+      files.put(path, 'one\ntwo\n', notify: false);
+
+      await document.onDiskChange(FileChangeKind.modified);
+
+      expect(document.dirty, isFalse);
+      type(document, 'x');
+      expect(document.dirty, isTrue);
+      document.editing.undo();
+      expect(document.dirty, isFalse);
+    });
+
     test('a dirty document gets changedOnDisk, reloadFromDisk takes theirs', () async {
       final document = await CodeDocument.open(path, files: files);
       type(document, 'mine ');

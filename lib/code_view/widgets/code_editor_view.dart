@@ -2,28 +2,35 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/analyzed_files.dart';
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_text.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
 import 'package:flutter_code_agent/code_view/controller/code_document.dart';
 import 'package:flutter_code_agent/code_view/controller/code_navigation_controller.dart';
+import 'package:flutter_code_agent/code_view/controller/code_signature_controller.dart';
 import 'package:flutter_code_agent/code_view/controller/dart_analysis_controller.dart';
 import 'package:flutter_code_agent/code_view/controller/dart_completion_controller.dart';
+import 'package:flutter_code_agent/code_view/widgets/code_caret_place.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_completion_list.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_diagnostic_spans.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_find_panel.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_highlight.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_hover_card.dart';
+import 'package:flutter_code_agent/code_view/widgets/code_line_numbers.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_pointer_position.dart';
+import 'package:flutter_code_agent/code_view/widgets/code_signature_card.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:re_editor/re_editor.dart';
 
 /// {@template code_editor_view}
 /// The editor on one text [document]: line numbers, folding, highlighting in the app's colors and
-/// find (⌘F); for a Dart file with an [analysis], completion at the caret, the hover card, and
-/// go to definition (F12, ⌘-click) and find references (⇧F12) through [onJump]. [find], [scroll]
-/// and [focus] belong to the document's tab, so they outlive this widget when another tab is shown.
+/// find (⌘F); for a Dart file with an [analysis], completion and parameter hints at the caret, the
+/// hover card, and go to definition (F12, ⌘-click) and find references (⇧F12) through [onJump]; for
+/// `pubspec.yaml` the same without parameter hints.
+/// [find], [scroll] and [focus] belong to the document's tab, so they outlive this widget when
+/// another tab is shown.
 /// {@endtemplate}
 class CodeEditorView extends StatefulWidget {
   /// {@macro code_editor_view}
@@ -54,7 +61,7 @@ class CodeEditorView extends StatefulWidget {
   /// ⌘S inside the editor.
   final VoidCallback onSave;
 
-  /// The project's Dart analysis; completion needs it and a `.dart` file.
+  /// The project's Dart analysis; completion needs it and a file the server knows.
   final DartAnalysisController? analysis;
 
   /// Opens what go to definition ([references] `false`) or find references found; `false` when
@@ -85,6 +92,11 @@ final class _CompleteIntent extends Intent {
   const _CompleteIntent();
 }
 
+/// ⇧⌘Space: open the parameter hints.
+final class _SignatureIntent extends Intent {
+  const _SignatureIntent();
+}
+
 /// F12: go to definition.
 final class _DefinitionIntent extends Intent {
   const _DefinitionIntent();
@@ -100,7 +112,7 @@ final class _ReferencesIntent extends Intent {
   const _ReferencesIntent();
 }
 
-/// Esc outside the editor's own handling: close the list or end the snippet.
+/// Esc outside the editor's own handling: close the list or a card, or end the snippet.
 final class _DismissIntent extends Intent {
   const _DismissIntent();
 }
@@ -128,8 +140,17 @@ class _CodeEditorViewState extends State<CodeEditorView> {
   final GlobalKey _gutterKey = GlobalKey();
   final OverlayPortalController _overlay = OverlayPortalController();
   final OverlayPortalController _hoverOverlay = OverlayPortalController();
+  final OverlayPortalController _signatureOverlay = OverlayPortalController();
   late final bool _autofocus = widget.autofocus;
+  final CodeMetrics _metrics = CodeMetrics(
+    const TextStyle(
+      fontFamily: AppText.monoFamily,
+      fontSize: CodeEditorView.fontSize,
+      height: CodeEditorView.lineHeight,
+    ),
+  );
   DartCompletionController? _completion;
+  CodeSignatureController? _signature;
   CodeNavigationController? _navigation;
 
   /// "No definition found" at the bottom of the editor, for [CodeEditorView.messageDuration].
@@ -139,6 +160,7 @@ class _CodeEditorViewState extends State<CodeEditorView> {
   @override
   void initState() {
     super.initState();
+    widget.focus.addListener(_onFocus);
     _attach();
     _revealCaret();
   }
@@ -146,6 +168,10 @@ class _CodeEditorViewState extends State<CodeEditorView> {
   @override
   void didUpdateWidget(CodeEditorView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.focus, widget.focus)) {
+      oldWidget.focus.removeListener(_onFocus);
+      widget.focus.addListener(_onFocus);
+    }
     if (!identical(oldWidget.document, widget.document) ||
         !identical(oldWidget.analysis, widget.analysis)) {
       _detach();
@@ -154,12 +180,24 @@ class _CodeEditorViewState extends State<CodeEditorView> {
     if (!identical(oldWidget.document, widget.document)) _revealCaret();
   }
 
+  /// Without the focus the list and the parameter hints close: the overlay would show them over a
+  /// page that hides the editor.
+  void _onFocus() {
+    if (widget.focus.hasFocus) return;
+    _completion?.dismiss();
+    _signature?.dismiss();
+  }
+
   void _attach() {
     final analysis = widget.analysis;
-    if (analysis == null || !widget.document.path.endsWith('.dart')) return;
-    // A read-only file is never edited: no completion, which inserts text past the editor's own
-    // read-only gate.
+    if (analysis == null || !isAnalyzedFile(widget.document.path)) return;
+    // A read-only file is never edited: no parameter hints, and no completion, which inserts text
+    // past the editor's own read-only gate.
     if (!widget.document.readOnly) {
+      // The hints first: they have to see what was typed before a snippet copies it into a mirror.
+      if (isDartFile(widget.document.path)) {
+        _signature = analysis.signatureFor(widget.document)..addListener(_onSignature);
+      }
       _completion = analysis.completionFor(widget.document)..addListener(_onCompletion);
     }
     _navigation = analysis.navigationFor(widget.document)..addListener(_onNavigation);
@@ -231,15 +269,28 @@ class _CodeEditorViewState extends State<CodeEditorView> {
     setState(() {});
   }
 
-  /// The pointer moved over the editor: the document position under it, for the hover card.
+  /// The card itself listens to the controller; here it only comes and goes.
+  void _onSignature() {
+    if (!mounted) return;
+    final showing = _signature?.signature != null;
+    if (showing && !_signatureOverlay.isShowing) {
+      _navigation?.dismissHover();
+      _signatureOverlay.show();
+    } else if (!showing && _signatureOverlay.isShowing) {
+      _signatureOverlay.hide();
+    }
+  }
+
+  /// The pointer moved over the editor: the document position under it, for the hover card. None
+  /// opens over the parameter hints.
   void _onPointerHover(PointerHoverEvent event) {
     final navigation = _navigation;
+    if (_hintsInView) {
+      navigation?.dismissHover();
+      return;
+    }
     final editor = _editorKey.currentContext?.findRenderObject() as RenderBox?;
     if (navigation == null || editor == null || !editor.attached) return;
-    final metrics = TextPainter(
-      text: TextSpan(text: 'M', style: _codeStyle),
-      textDirection: TextDirection.ltr,
-    )..layout();
     final gutter = _gutterKey.currentContext?.findRenderObject() as RenderBox?;
     final vertical = widget.scroll.verticalScroller;
     final horizontal = widget.scroll.horizontalScroller;
@@ -248,12 +299,12 @@ class _CodeEditorViewState extends State<CodeEditorView> {
         widget.document.editing,
         editor.globalToLocal(event.position),
         gutterWidth: gutter?.size.width ?? 0,
-        charWidth: metrics.width,
-        lineHeight: metrics.height,
+        charWidth: _metrics.character.width,
+        lineHeight: _metrics.character.height,
         padding: CodeEditorView.padding,
         scrollX: horizontal.hasClients ? horizontal.offset : 0,
         scrollY: vertical.hasClients ? vertical.offset : 0,
-        topInset: codeFindPanelHeight(widget.find.value, readOnly: widget.document.readOnly),
+        topInset: _findHeight,
       ),
       event.position,
     );
@@ -292,15 +343,22 @@ class _CodeEditorViewState extends State<CodeEditorView> {
       ?..removeListener(_onCompletion)
       ..dispose();
     _completion = null;
+    _signature
+      ?..removeListener(_onSignature)
+      ..dispose();
+    _signature = null;
     _navigation
       ?..removeListener(_onNavigation)
       ..dispose();
     _navigation = null;
     if (_overlay.isShowing) _overlay.hide();
     if (_hoverOverlay.isShowing) _hoverOverlay.hide();
+    if (_signatureOverlay.isShowing) _signatureOverlay.hide();
     widget.document.decorator = null;
   }
 
+  /// The list itself listens to the controller; here it only comes and goes, so that a change of it
+  /// does not build the editor again.
   void _onCompletion() {
     if (!mounted) return;
     final open = _completion?.open ?? false;
@@ -309,7 +367,6 @@ class _CodeEditorViewState extends State<CodeEditorView> {
     } else if (!open && _overlay.isShowing) {
       _overlay.hide();
     }
-    setState(() {});
   }
 
   /// A file opened at a line before the editor was laid out scrolls there once it is.
@@ -320,61 +377,63 @@ class _CodeEditorViewState extends State<CodeEditorView> {
   @override
   void dispose() {
     _messageTimer?.cancel();
+    widget.focus.removeListener(_onFocus);
     _detach();
     super.dispose();
   }
 
-  TextStyle get _codeStyle => const TextStyle(
-    fontFamily: AppText.monoFamily,
-    fontSize: CodeEditorView.fontSize,
-    height: CodeEditorView.lineHeight,
+  double get _findHeight =>
+      codeFindPanelHeight(widget.find.value, readOnly: widget.document.readOnly);
+
+  CodeCaretPlace? _placeIn(RenderBox? overlay) => codeCaretPlace(
+    widget.document,
+    overlay: overlay,
+    editor: _editorKey.currentContext?.findRenderObject() as RenderBox?,
+    gutter: _gutterKey.currentContext?.findRenderObject() as RenderBox?,
+    metrics: _metrics,
+    padding: CodeEditorView.padding,
+    topInset: _findHeight,
+    scroll: widget.scroll,
   );
 
-  /// Where the list goes in the overlay: under the caret, above it when there is no room below.
-  Offset? _listPosition(BuildContext overlayContext, double listHeight) {
-    final editor = _editorKey.currentContext?.findRenderObject() as RenderBox?;
-    final gutter = _gutterKey.currentContext?.findRenderObject() as RenderBox?;
-    final overlay = overlayContext.findRenderObject() as RenderBox?;
-    if (editor == null || overlay == null || !editor.attached) return null;
-    final editing = widget.document.editing;
-    final selection = editing.selection;
-    final line = editing.codeLines[selection.extentIndex].text;
-    final prefix = line.substring(0, selection.extentOffset.clamp(0, line.length));
-    final prefixPainter = TextPainter(
-      text: TextSpan(text: prefix, style: _codeStyle),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    final linePainter = TextPainter(
-      text: TextSpan(text: 'M', style: _codeStyle),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    final lineHeight = linePainter.height;
-    final findHeight = codeFindPanelHeight(widget.find.value, readOnly: widget.document.readOnly);
-    final vertical = widget.scroll.verticalScroller;
-    final horizontal = widget.scroll.horizontalScroller;
-    final x =
-        (gutter?.size.width ?? 0) +
-        CodeEditorView.padding +
-        prefixPainter.width -
-        (horizontal.hasClients ? horizontal.offset : 0);
-    final y =
-        CodeEditorView.padding +
-        findHeight +
-        selection.extentIndex * lineHeight -
-        (vertical.hasClients ? vertical.offset : 0);
-    final caretTop = overlay.globalToLocal(editor.localToGlobal(Offset(x, y)));
-    final below = caretTop.dy + lineHeight;
-    final top = below + listHeight > overlay.size.height ? caretTop.dy - listHeight : below;
-    final left = caretTop.dx.clamp(0.0, overlay.size.width - CodeCompletionList.width);
-    return Offset(left, top.clamp(0.0, overlay.size.height - listHeight));
+  /// Whether the parameter hints are open and their line is in view.
+  bool get _hintsInView =>
+      _signature?.signature != null &&
+      (_placeIn(Overlay.of(context).context.findRenderObject() as RenderBox?)?.isLineInView ??
+          false);
+
+  Widget _buildSignature(BuildContext _) {
+    final signature = _signature;
+    if (signature == null) return const SizedBox.shrink();
+    final completion = _completion;
+    return Positioned.fill(
+      child: CodeSignatureOverlay(
+        controller: signature,
+        moves: Listenable.merge(<Listenable?>[
+          widget.document.editing,
+          widget.scroll.verticalScroller,
+          widget.scroll.horizontalScroller,
+          widget.find,
+          completion,
+        ]),
+        placeIn: _placeIn,
+        listHeight: () => completion != null && completion.open
+            ? CodeCompletionList.heightFor(completion.items.length)
+            : null,
+      ),
+    );
   }
 
   Widget _buildList(BuildContext overlayContext) {
     final completion = _completion;
     if (completion == null || !completion.open) return const SizedBox.shrink();
-    final height = CodeCompletionList.heightFor(completion.items.length);
-    final position = _listPosition(overlayContext, height);
-    if (position == null) return const SizedBox.shrink();
+    final overlay = overlayContext.findRenderObject() as RenderBox?;
+    final place = _placeIn(overlay);
+    if (overlay == null || place == null) return const SizedBox.shrink();
+    final position = place.listPosition(
+      Size(CodeCompletionList.width, CodeCompletionList.heightFor(completion.items.length)),
+      overlay.size,
+    );
     return Positioned(
       left: position.dx,
       top: position.dy,
@@ -384,10 +443,23 @@ class _CodeEditorViewState extends State<CodeEditorView> {
         child: CodeCompletionList(
           items: completion.items,
           highlighted: completion.highlighted,
-          onSelected: (item) => completion.select(item).ignore(),
+          onSelected: (item) => _insert(completion.select(item)).ignore(),
         ),
       ),
     );
+  }
+
+  /// Once a completion is inserted, the call it leaves the caret in shows its parameters.
+  Future<void> _insert(Future<bool> insertion) async {
+    final signature = _signature;
+    final inserted = await insertion;
+    if (!mounted) return;
+    // Looking up its import takes time: the focus can be elsewhere by now, or another file here.
+    if (!widget.focus.hasFocus) {
+      _onFocus();
+    } else if (inserted && identical(signature, _signature)) {
+      signature?.offer();
+    }
   }
 
   Map<Type, Action<Intent>> _completionActions(DartCompletionController completion) =>
@@ -404,14 +476,14 @@ class _CodeEditorViewState extends State<CodeEditorView> {
         CodeShortcutNewLineIntent: _WhenAction<CodeShortcutNewLineIntent>(
           enabled: () => completion.open,
           onInvoke: (_) {
-            completion.accept().ignore();
+            _insert(completion.accept()).ignore();
             return null;
           },
         ),
         CodeShortcutIndentIntent: _WhenAction<CodeShortcutIndentIntent>(
           enabled: () => completion.open || completion.snippet != null,
           onInvoke: (_) {
-            completion.open ? completion.accept().ignore() : completion.nextStop();
+            completion.open ? _insert(completion.accept()).ignore() : completion.nextStop();
             return null;
           },
         ),
@@ -424,14 +496,28 @@ class _CodeEditorViewState extends State<CodeEditorView> {
         ),
       };
 
-  /// Esc has something to close: the list, a snippet or the hover card.
+  /// Esc has something to close: the list, the parameter hints, one of the two that is about to
+  /// open, a snippet or the hover card.
   bool _dismissible(DartCompletionController? completion) =>
-      (completion?.open ?? false) || completion?.snippet != null || _navigation?.hover != null;
+      (completion?.open ?? false) ||
+      (completion?.asking ?? false) ||
+      _hintsInView ||
+      (_signature?.asking ?? false) ||
+      completion?.snippet != null ||
+      _navigation?.hover != null;
 
+  /// Closes one thing: the list, else the parameter hints in view, else the snippet, else the hover
+  /// card. Past the list, hints out of view close too, and nothing that is about to open does.
   void _dismiss(DartCompletionController? completion) {
     if (completion != null && completion.open) {
       completion.dismiss();
-    } else if (completion?.snippet != null) {
+      return;
+    }
+    final hinted = _hintsInView;
+    completion?.dismiss();
+    _signature?.dismiss();
+    if (hinted) return;
+    if (completion?.snippet != null) {
       completion!.endSnippet();
     } else {
       _navigation?.dismissHover();
@@ -469,17 +555,20 @@ class _CodeEditorViewState extends State<CodeEditorView> {
         chunkIndicatorColor: colors.muted,
         codeTheme: codeHighlightTheme(colors, widget.document.path),
       ),
-      indicatorBuilder: (context, editing, chunks, notifier) => Row(
-        key: _gutterKey,
-        children: <Widget>[
-          DefaultCodeLineNumber(
-            controller: editing,
-            notifier: notifier,
-            textStyle: muted,
-            focusedTextStyle: muted.copyWith(color: colors.text),
-          ),
-          DefaultCodeChunkIndicator(width: 18, controller: chunks, notifier: notifier),
-        ],
+      // A layer of its own, as the code has: what changes around the editor does not paint it.
+      indicatorBuilder: (context, editing, chunks, notifier) => RepaintBoundary(
+        child: Row(
+          key: _gutterKey,
+          children: <Widget>[
+            CodeLineNumbers(
+              controller: editing,
+              notifier: notifier,
+              textStyle: muted,
+              focusedTextStyle: muted.copyWith(color: colors.text),
+            ),
+            DefaultCodeChunkIndicator(width: 18, controller: chunks, notifier: notifier),
+          ],
+        ),
       ),
       findBuilder: (context, find, readOnly) => CodeFindPanel(controller: find, readOnly: readOnly),
       shortcutOverrideActions: <Type, Action<Intent>>{
@@ -497,6 +586,7 @@ class _CodeEditorViewState extends State<CodeEditorView> {
     return Shortcuts(
       shortcuts: const <ShortcutActivator, Intent>{
         SingleActivator(LogicalKeyboardKey.space, control: true): _CompleteIntent(),
+        SingleActivator(LogicalKeyboardKey.space, shift: true, meta: true): _SignatureIntent(),
         SingleActivator(LogicalKeyboardKey.escape): _DismissIntent(),
         SingleActivator(LogicalKeyboardKey.f12): _DefinitionIntent(),
         SingleActivator(LogicalKeyboardKey.f12, shift: true): _ReferencesIntent(),
@@ -513,6 +603,13 @@ class _CodeEditorViewState extends State<CodeEditorView> {
               },
             ),
           },
+          if (_signature case final signature?)
+            _SignatureIntent: CallbackAction<_SignatureIntent>(
+              onInvoke: (_) {
+                signature.trigger();
+                return null;
+              },
+            ),
           CodeShortcutEscIntent: _WhenAction<CodeShortcutEscIntent>(
             enabled: () => _dismissible(completion),
             onInvoke: (_) {
@@ -552,8 +649,9 @@ class _CodeEditorViewState extends State<CodeEditorView> {
         child: OverlayPortal(
           controller: _overlay,
           overlayChildBuilder: (overlayContext) => Positioned.fill(
-            child: Builder(
-              builder: (context) =>
+            child: ListenableBuilder(
+              listenable: Listenable.merge(<Listenable?>[completion]),
+              builder: (context, _) =>
                   Stack(children: <Widget>[_buildList(Overlay.of(overlayContext).context)]),
             ),
           ),
@@ -561,26 +659,30 @@ class _CodeEditorViewState extends State<CodeEditorView> {
             controller: _hoverOverlay,
             overlayChildBuilder: (overlayContext) =>
                 Positioned.fill(child: Stack(children: <Widget>[_buildHover(overlayContext)])),
-            child: Stack(
-              children: <Widget>[
-                Positioned.fill(
-                  child: Listener(
-                    onPointerUp: _onPointerUp,
-                    child: MouseRegion(
-                      onHover: _onPointerHover,
-                      onExit: (_) => _navigation?.pointerLeft(),
-                      child: KeyedSubtree(key: _editorKey, child: editor),
+            child: OverlayPortal(
+              controller: _signatureOverlay,
+              overlayChildBuilder: _buildSignature,
+              child: Stack(
+                children: <Widget>[
+                  Positioned.fill(
+                    child: Listener(
+                      onPointerUp: _onPointerUp,
+                      child: MouseRegion(
+                        onHover: _onPointerHover,
+                        onExit: (_) => _navigation?.pointerLeft(),
+                        child: KeyedSubtree(key: _editorKey, child: editor),
+                      ),
                     ),
                   ),
-                ),
-                if (_message case final message?)
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 12,
-                    child: Center(child: _EditorMessage(message: message)),
-                  ),
-              ],
+                  if (_message case final message?)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 12,
+                      child: Center(child: _EditorMessage(message: message)),
+                    ),
+                ],
+              ),
             ),
           ),
         ),

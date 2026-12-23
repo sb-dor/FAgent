@@ -1,4 +1,5 @@
 import 'dart:io' as io;
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
@@ -178,6 +179,22 @@ final class CodeDocument extends ChangeNotifier {
   /// The editor's text, selection and undo history.
   final CodeLineEditingController editing;
 
+  /// The edits the app makes in the text (formatting) while the listeners of [editing] run, in the
+  /// coordinates before them. Empty for a reload, where anything can change; `null` when it is not
+  /// the app that edits.
+  List<LspTextEdit>? get appEdits => _appEdits;
+  List<LspTextEdit>? _appEdits;
+
+  /// Runs [change], which makes [edits] in the text, with [appEdits] set to them.
+  void changeAsApp(List<LspTextEdit> edits, VoidCallback change) {
+    _appEdits = edits;
+    try {
+      change();
+    } finally {
+      _appEdits = null;
+    }
+  }
+
   /// The file on disk when it was last read or written; a save expects it unchanged.
   FileStamp? stamp;
 
@@ -304,14 +321,21 @@ final class CodeDocument extends ChangeNotifier {
       return;
     }
     final selection = editing.selection;
-    editing.text = content.text;
+    final read = CodeLines.fromText(content.text);
+    changeAsApp(const <LspTextEdit>[], () => editing.text = content.text);
     final last = editing.lineCount - 1;
     if (selection.extentIndex <= last && selection.baseIndex <= last) {
-      editing.selection = selection;
+      // The lines can be shorter now.
+      int inLine(int index, int offset) => math.min(offset, editing.codeLines[index].text.length);
+      editing.selection = selection.copyWith(
+        baseOffset: inLine(selection.baseIndex, selection.baseOffset),
+        extentOffset: inLine(selection.extentIndex, selection.extentOffset),
+      );
     }
     stamp = content.stamp;
-    _saved = editing.codeLines;
-    _dirty = false;
+    // What was read, not what the editor has by now: a listener can have changed it.
+    _dirty = editing.codeLines != read;
+    _saved = _dirty ? read : editing.codeLines;
     _changedOnDisk = false;
     _deleted = false;
     _diskStamp = null;

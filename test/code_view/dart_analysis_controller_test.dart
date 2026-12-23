@@ -3,11 +3,14 @@ import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_location.dart'
 import 'package:flutter_code_agent/code_view/controller/code_document.dart';
 import 'package:flutter_code_agent/code_view/controller/dart_analysis_controller.dart';
 import 'package:flutter_code_agent/code_view/models/dart_analysis_status.dart';
+import 'package:flutter_code_agent/snippets/models/snippet_library.dart';
+import 'package:flutter_code_agent/snippets/models/snippet_template.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:re_editor/re_editor.dart';
 
 import '../support/memory_code_files_repository.dart';
 import '../support/memory_dart_analysis_repository.dart';
+import '../support/memory_snippets_repository.dart';
 
 void main() {
   const path = '/p/lib/main.dart';
@@ -66,6 +69,31 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 100));
 
     expect(repository.calls.map((call) => (call.$1, call.$2)), contains(('complete', path)));
+  });
+
+  test('completionFor has the snippets read and offers them', () async {
+    final snippets = MemorySnippetsRepository();
+    final controller = DartAnalysisController(repository: repository, snippets: snippets);
+    final document = await CodeDocument.open(path, files: files);
+    addTearDown(document.dispose);
+    expect(snippets.loads, 0);
+
+    final completion = controller.completionFor(document);
+    addTearDown(completion.dispose);
+    expect(snippets.loads, 1);
+
+    snippets.library.value = SnippetLibrary(
+      user: const <SnippetTemplate>[
+        SnippetTemplate(prefixes: <String>['zed'], description: 'Mine', body: 'zed()'),
+      ],
+    );
+    document.editing.selection = const CodeLineSelection.collapsed(index: 0, offset: 0);
+    document.editing.replaceSelection('\n');
+    document.editing.selection = const CodeLineSelection.collapsed(index: 0, offset: 0);
+    document.editing.replaceSelection('ze');
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+
+    expect(completion.items.single.label, 'zed');
   });
 
   test('navigationFor asks the repository about the document', () async {

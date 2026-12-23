@@ -247,7 +247,9 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     _followSelectedProject();
     _followSkills();
     _followRules();
-    dependencies.codeViews.formatOnSave = () => settingsController.settings.formatOnSave;
+    dependencies.codeViews
+      ..formatOnSave = (() => settingsController.settings.formatOnSave)
+      ..builtinSnippets = () => settingsController.settings.flutterSnippets;
   }
 
   @override

@@ -108,17 +108,50 @@ void main() {
 
     testWidgets('format on save switch', (tester) async {
       await openSettings(tester, 'general');
-      expect(find.text('Format Dart files on save'), findsOneWidget);
+      final formatOnSave = find.descendant(
+        of: find.widgetWithText(SettingsRow, 'Format Dart files on save'),
+        matching: find.byType(Switch),
+      );
       expect(_settings(tester).settings.formatOnSave, isTrue);
 
-      await tester.tap(find.byType(Switch).last);
+      await tester.tap(formatOnSave);
       await tester.pump();
       await _settle(tester);
 
       expect(_settings(tester).settings.formatOnSave, isFalse);
-      expect(tester.widget<Switch>(find.byType(Switch).last).value, isFalse);
+      expect(tester.widget<Switch>(formatOnSave).value, isFalse);
       await disposeTestApp(tester, dependencies);
     });
+
+    testWidgets('snippets and licences come below format on save', (tester) async {
+      await openSettings(tester, 'general');
+      final rows = tester.widgetList<SettingsRow>(find.byType(SettingsRow));
+      expect(
+        rows.map((row) => row.label).skipWhile((label) => !label.startsWith('Format')),
+        <String>[
+          'Format Dart files on save',
+          'Flutter snippets',
+          'My snippets',
+          'Open-source licences',
+        ],
+      );
+      await disposeTestApp(tester, dependencies);
+    });
+  });
+
+  testWidgets('the Code view follows the settings for formatting and snippets', (tester) async {
+    await openSettings(tester, 'general');
+    final codeViews = dependencies.codeViews;
+    expect((codeViews.formatOnSave(), codeViews.builtinSnippets()), (true, true));
+
+    _settings(tester).update((s) => s.copyWith(flutterSnippets: false));
+    await _settle(tester);
+    expect((codeViews.formatOnSave(), codeViews.builtinSnippets()), (true, false));
+
+    _settings(tester).update((s) => s.copyWith(formatOnSave: false, flutterSnippets: true));
+    await _settle(tester);
+    expect((codeViews.formatOnSave(), codeViews.builtinSnippets()), (false, true));
+    await disposeTestApp(tester, dependencies);
   });
 
   testWidgets('appearance: theme and density', (tester) async {
@@ -151,6 +184,7 @@ void main() {
       '⌘,',
       '⌘R',
       '⇧⌘R',
+      '⇧⌘Space',
       '⇧Tab',
       '↵ / Esc',
       'Esc',
@@ -158,6 +192,7 @@ void main() {
       expect(find.text(keys), findsOneWidget, reason: keys);
     }
     expect(find.text('Answer the permission card'), findsOneWidget);
+    expect(find.text('Parameter hints'), findsOneWidget);
     expect(find.text('Both'), findsOneWidget);
     await disposeTestApp(tester, dependencies);
   });

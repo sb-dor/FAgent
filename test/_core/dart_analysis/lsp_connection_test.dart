@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_code_agent/_core/dart_analysis/lsp_connection.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/lsp_process.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/scripted_lsp_process.dart';
@@ -123,6 +125,132 @@ void main() {
     expect(received, <String>['a', 'b', 'c']);
   });
 
+  group('however the bytes are split', () {
+    List<int> note(String method, [Object? params]) => ScriptedLspProcess.frame(<String, Object?>{
+      'jsonrpc': '2.0',
+      'method': method,
+      'params': ?params,
+    });
+    late List<LspNotification> received;
+
+    setUp(() {
+      received = <LspNotification>[];
+      connection.notifications.listen(received.add);
+    });
+
+    List<String> methods() => <String>[for (final note in received) note.method];
+
+    test('one byte at a time', () async {
+      for (final byte in <int>[...note('a', 'Привет 👋'), ...note('b')]) {
+        process.sendRaw(<int>[byte]);
+      }
+      await settle();
+
+      expect(methods(), <String>['a', 'b']);
+      expect(received.first.params, 'Привет 👋');
+    });
+
+    test('at every place of two messages', () async {
+      final bytes = <int>[...note('a'), ...note('b')];
+      for (var at = 0; at <= bytes.length; at++) {
+        process
+          ..sendRaw(bytes.sublist(0, at))
+          ..sendRaw(bytes.sublist(at));
+      }
+      await settle();
+
+      expect(methods(), <String>[
+        for (var at = 0; at <= bytes.length; at++) ...<String>['a', 'b'],
+      ]);
+    });
+
+    test('a chunk with the end of one, a whole one and the start of the next', () async {
+      final first = note('a', 'x' * 5000);
+      final last = note('c');
+      process
+        ..sendRaw(first.sublist(0, 3000))
+        ..sendRaw(<int>[...first.sublist(3000), ...note('b'), ...last.sublist(0, 12)])
+        ..sendRaw(last.sublist(12));
+      await settle();
+
+      expect(methods(), <String>['a', 'b', 'c']);
+    });
+
+    test('text before a header is skipped, also when it comes in pieces', () async {
+      process
+        ..sendRaw(ascii.encode('Warning: some'))
+        ..sendRaw(ascii.encode('thing\r\n\r'))
+        ..sendRaw(<int>[...ascii.encode('\n'), ...note('a')])
+        ..sendRaw(<int>[...ascii.encode('More\r\n\r\n'), ...note('b')]);
+      await settle();
+
+      expect(methods(), <String>['a', 'b']);
+    });
+
+    test('an empty body is skipped and the next message arrives', () async {
+      process
+        ..sendRaw(ascii.encode('Content-Length: 0\r\n\r\n'))
+        ..sendRaw(note('a'));
+      await settle();
+
+      expect(methods(), <String>['a']);
+    });
+
+    test('a chunk the process uses again afterwards does not change a message', () async {
+      final bytes = Uint8List.fromList(note('a', 'x' * 100));
+      final reused = Uint8List(bytes.length ~/ 2 + 1);
+      final process = _SyncProcess();
+      final connection = LspConnection(process);
+      final first = connection.notifications.first;
+
+      for (var at = 0; at < bytes.length; at += reused.length) {
+        final end = at + reused.length < bytes.length ? at + reused.length : bytes.length;
+        reused.setRange(0, end - at, bytes, at);
+        process.out.add(Uint8List.sublistView(reused, 0, end - at));
+      }
+
+      expect((await first).params, 'x' * 100);
+      await connection.close();
+      await process.stop();
+    });
+
+    test('half a message at the end of stdout is dropped', () async {
+      final bytes = note('b');
+      process
+        ..sendRaw(note('a'))
+        ..sendRaw(bytes.sublist(0, bytes.length - 3));
+
+      await process.exit();
+      await connection.done;
+
+      expect(methods(), <String>['a']);
+    });
+
+    test('a large message in many small pieces costs a pass over it, not one per piece', () async {
+      final text = 'x' * (6 * 1024 * 1024);
+      final bytes = Uint8List.fromList(note('large', text));
+      final clock = Stopwatch()..start();
+      const piece = 1024;
+      for (var at = 0; at < bytes.length; at += piece) {
+        final end = at + piece < bytes.length ? at + piece : bytes.length;
+        process.sendRaw(Uint8List.sublistView(bytes, at, end));
+      }
+      while (received.isEmpty) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+
+      expect((received.single.params! as String).length, text.length);
+      // Well under 100 ms; copying what has arrived at every piece moves 36 GB.
+      expect(clock.elapsed, lessThan(const Duration(seconds: 1)));
+    });
+  });
+
+  test('what is written is one list of bytes, not of integers', () {
+    connection.notify('initialized', <String, Object?>{'text': 'Привет'});
+
+    expect(process.writes.single, isA<Uint8List>());
+  });
+
   test('Content-Length counts UTF-8 bytes: a Cyrillic and emoji message round-trips', () async {
     const text = 'Привет 👋 мир';
     process.onMessage = (process, message) =>
@@ -155,4 +283,123 @@ void main() {
     await expectLater(connection.request('late', null), throwsA(isA<LspClosedException>()));
     await connection.done;
   });
+
+  group('a message over 256 KB', () {
+    final large = 'x' * (300 * 1024);
+
+    List<int> note(String method) =>
+        ScriptedLspProcess.frame(<String, Object?>{'jsonrpc': '2.0', 'method': method});
+
+    List<int> answer(int id, Object? result) =>
+        ScriptedLspProcess.frame(<String, Object?>{'jsonrpc': '2.0', 'id': id, 'result': result});
+
+    test('between two small ones arrives whole and in order', () async {
+      final events = <Object?>[];
+      final last = Completer<void>();
+      connection.notifications.listen((n) {
+        events.add(n.method);
+        if (n.method == 'after') last.complete();
+      });
+      final response = connection.request('big', null).then(events.add);
+
+      process.sendRaw(<int>[...note('before'), ...answer(1, large), ...note('after')]);
+      await (response, last.future).wait;
+
+      expect(events, <Object?>['before', large, 'after']);
+    });
+
+    test(
+      'small messages are still handled in the same turn when nothing large is waiting',
+      () async {
+        final handled = <String>[];
+        connection.onServerRequest = (method, params) {
+          handled.add(method);
+          return null;
+        };
+        List<int> ask(int id, String method) => ScriptedLspProcess.frame(<String, Object?>{
+          'jsonrpc': '2.0',
+          'id': id,
+          'method': method,
+        });
+
+        process.sendRaw(ask(1, 'first'));
+        await Future<void>.microtask(() {});
+        expect(handled, <String>['first']);
+
+        final response = connection.request('big', null);
+        process.sendRaw(answer(1, large));
+        await response;
+        process.sendRaw(ask(2, 'second'));
+        await Future<void>.microtask(() {});
+        expect(handled, <String>['first', 'second']);
+      },
+    );
+
+    test('closing while it is decoded fails its request and nothing is thrown later', () async {
+      final handled = <String>[];
+      connection.onServerRequest = (method, params) {
+        handled.add(method);
+        return null;
+      };
+      final response = expectLater(
+        connection.request('big', null),
+        throwsA(isA<LspClosedException>()),
+      );
+      process
+        ..send(<String, Object?>{'jsonrpc': '2.0', 'id': 9, 'method': 'big', 'params': large})
+        ..sendRaw(answer(1, large));
+      await settle();
+
+      await connection.close();
+      await response;
+      // Long enough for the decoding to finish.
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+
+      expect(handled, isEmpty);
+    });
+
+    test('that arrived before the process exited is still delivered', () async {
+      final waits = expectLater(
+        connection.request('waits', null),
+        throwsA(isA<LspClosedException>()),
+      );
+      final response = connection.request('big', null);
+      process.sendRaw(answer(2, large));
+
+      await process.exit();
+
+      expect(await response, large);
+      await waits;
+      await connection.done;
+    });
+
+    test('that is not JSON is skipped and the next one arrives', () async {
+      final next = connection.notifications.first;
+
+      process.sendRaw(<int>[
+        ...ascii.encode('Content-Length: ${large.length}\r\n\r\n'),
+        ...ascii.encode(large),
+        ...note('next'),
+      ]);
+
+      expect((await next).method, 'next');
+    });
+  });
+}
+
+/// A process whose stdout is handled as it is added, like a pipe that reuses its buffer.
+final class _SyncProcess implements LspProcess {
+  final StreamController<List<int>> out = StreamController<List<int>>(sync: true);
+
+  @override
+  Stream<List<int>> get stdout => out.stream;
+
+  @override
+  void write(List<int> bytes) {}
+
+  @override
+  Future<int> get exitCode => Completer<int>().future;
+
+  @override
+  Future<void> stop() => out.close();
 }

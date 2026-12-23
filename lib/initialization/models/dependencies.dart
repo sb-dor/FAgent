@@ -31,6 +31,7 @@ import 'package:flutter_code_agent/project_trust/data/project_trust_repository.d
 import 'package:flutter_code_agent/session_context/data/session_context_repository.dart';
 import 'package:flutter_code_agent/skills/data/chat_skills_repository.dart';
 import 'package:flutter_code_agent/skills/data/skills_repository.dart';
+import 'package:flutter_code_agent/snippets/data/snippets_repository.dart';
 
 /// {@template dependencies}
 /// Application dependencies.
@@ -123,6 +124,9 @@ class Dependencies {
 
   /// The Code view of every project opened in this run, and the unsaved files app-wide.
   late final CodeViewRegistry codeViews;
+
+  /// The snippets the editor offers: the built-in set and the user's file.
+  late final ISnippetsRepository snippetsRepository;
 
   /// Picks a widget in a running app.
   late final IWidgetPickerRepository widgetPickerRepository;

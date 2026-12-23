@@ -19,6 +19,7 @@ import '../support/scripted_lsp_process.dart';
 const String _a = '/p/a.dart';
 const String _b = '/p/b.dart';
 const String _notes = '/p/notes.md';
+const String _pubspec = '/p/pubspec.yaml';
 
 const List<DartDiagnostic> _error = <DartDiagnostic>[
   DartDiagnostic(
@@ -35,8 +36,9 @@ void main() {
   late MemoryDartAnalysisRepository analysis;
   late CodeWorkspace workspace;
 
-  /// Runs [body] on a fake clock with the workspace of a project whose tabs `a.dart`, `b.dart` and
-  /// `notes.md` are restored in [mode]; a [body] that disposes it says so with [disposed].
+  /// Runs [body] on a fake clock with the workspace of a project whose tabs `a.dart`, `b.dart`,
+  /// `notes.md` and `pubspec.yaml` are restored in [mode]; a [body] that disposes it says so with
+  /// [disposed].
   void testWorkspace(
     String description,
     void Function(FakeAsync async) body, {
@@ -50,15 +52,18 @@ void main() {
         projectId: 1,
         root: '/p',
         files: MemoryCodeFilesRepository(
-          files: <String, String>{_a: 'a\n', _b: 'b\n', _notes: '# p\n'},
+          files: <String, String>{_a: 'a\n', _b: 'b\n', _notes: '# p\n', _pubspec: 'name: p\n'},
         ),
         state: MemoryCodeViewStateRepository(<int, CodeViewState>{
-          1: CodeViewState(mode: mode, tabs: const <String>['a.dart', 'b.dart', 'notes.md']),
+          1: CodeViewState(
+            mode: mode,
+            tabs: const <String>['a.dart', 'b.dart', 'notes.md', 'pubspec.yaml'],
+          ),
         }),
         analysis: analysis,
       )..selected = selected;
       async.flushMicrotasks();
-      expect(workspace.tabs.tabs, hasLength(3));
+      expect(workspace.tabs.tabs, hasLength(4));
       body(async);
       if (!disposed) workspace.dispose();
       async.elapse(const Duration(seconds: 1));
@@ -189,13 +194,15 @@ void main() {
     expect(analysis.rests, <String>['sleep', 'wake', 'sleep']);
   }, mode: CodeViewMode.code);
 
-  testWorkspace('an unsaved Markdown file does not put the sleep off', (async) {
-    tab(_notes).editing.replaceSelection('x');
-    workspace.tabs.setMode(CodeViewMode.chat);
-    async.elapse(const Duration(minutes: 5));
+  for (final path in const <String>[_notes, _pubspec]) {
+    testWorkspace('an unsaved $path does not put the sleep off', (async) {
+      tab(path).editing.replaceSelection('x');
+      workspace.tabs.setMode(CodeViewMode.chat);
+      async.elapse(const Duration(minutes: 5));
 
-    expect(analysis.rests, <String>['sleep', 'wake', 'sleep']);
-  }, mode: CodeViewMode.code);
+      expect(analysis.rests, <String>['sleep', 'wake', 'sleep']);
+    }, mode: CodeViewMode.code);
+  }
 
   testWorkspace('errors the new server does not report are dropped', (async) {
     analysis
@@ -226,8 +233,19 @@ void main() {
     expect(analysis.rests, <String>['sleep', 'wake']);
   });
 
-  test('Chat, Code, Chat, Code pressed quickly while the server starts: one server, and the file '
-      'is analyzed', () {
+  /// Runs [body] on a fake clock with a project whose only tab, [path], is restored in Chat, and
+  /// the real analysis on scripted servers, which land in `processes`; they answer `initialize`
+  /// once `initialized` completes.
+  void withServers(
+    String path,
+    void Function(
+      FakeAsync async,
+      CodeWorkspace workspace,
+      List<ScriptedLspProcess> processes,
+      Completer<void> initialized,
+    )
+    body,
+  ) {
     final sdk = io.Directory.systemTemp.createTempSync('fake_sdk');
     addTearDown(() => sdk.deleteSync(recursive: true));
     io.File('${sdk.path}/bin/flutter').createSync(recursive: true);
@@ -237,9 +255,9 @@ void main() {
       final workspace = CodeWorkspace(
         projectId: 1,
         root: '/p',
-        files: MemoryCodeFilesRepository(files: <String, String>{_a: 'a\n'}),
+        files: MemoryCodeFilesRepository(files: <String, String>{path: 'a\n'}),
         state: MemoryCodeViewStateRepository(<int, CodeViewState>{
-          1: const CodeViewState(tabs: <String>['a.dart']),
+          1: CodeViewState(tabs: <String>[path.substring('/p/'.length)]),
         }),
         analysis: DartAnalysisRepositoryImpl(
           root: '/p',
@@ -259,7 +277,14 @@ void main() {
       )..selected = true;
       async.flushMicrotasks();
       expect(processes, isEmpty);
+      body(async, workspace, processes, initialized);
+      workspace.dispose();
+    });
+  }
 
+  test('Chat, Code, Chat, Code pressed quickly while the server starts: one server, and the file '
+      'is analyzed', () {
+    withServers(_a, (async, workspace, processes, initialized) {
       for (final mode in <CodeViewMode>[CodeViewMode.code, CodeViewMode.chat, CodeViewMode.code]) {
         workspace.tabs.setMode(mode);
         async.elapse(const Duration(milliseconds: 100));
@@ -273,7 +298,19 @@ void main() {
         hasLength(1),
       );
       expect(workspace.analysis!.status.value, const DartAnalysisStatus.ready());
-      workspace.dispose();
+    });
+  });
+
+  test('with only pubspec.yaml open the server starts in Code, not in Chat', () {
+    withServers(_pubspec, (async, workspace, processes, initialized) {
+      initialized.complete();
+      async.elapse(const Duration(minutes: 10));
+      expect(processes, isEmpty);
+
+      workspace.tabs.setMode(CodeViewMode.code);
+      async.elapse(const Duration(seconds: 1));
+      expect(processes.single.running, isTrue);
+      expect(workspace.analysis!.status.value, const DartAnalysisStatus.ready());
     });
   });
 }

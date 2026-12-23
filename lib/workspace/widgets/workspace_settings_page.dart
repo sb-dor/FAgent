@@ -10,6 +10,7 @@ import 'package:flutter_code_agent/mcp_servers/widgets/mcp_servers_config_widget
 import 'package:flutter_code_agent/mcp_servers/widgets/mcp_settings_section.dart';
 import 'package:flutter_code_agent/permission_rules/widgets/permission_rules_config_widget.dart';
 import 'package:flutter_code_agent/permission_rules/widgets/permissions_settings_section.dart';
+import 'package:flutter_code_agent/snippets/widgets/snippets_config_widget.dart';
 import 'package:flutter_code_agent/workspace/widgets/controllers/workspace_data_controller.dart';
 import 'package:flutter_code_agent/workspace/widgets/shortcuts_settings_section.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_config_widget.dart';
@@ -63,7 +64,9 @@ class WorkspaceSettingsPage extends StatelessWidget {
             'shortcuts' => const ShortcutsSettingsSection(),
             'crashReports' => const CrashReportsSettingsSection(),
             'flutter' => const FlutterSdkConfigWidget(child: FlutterSettingsSection()),
-            _ => const AgentsConfigWidget(child: GeneralSettingsSection()),
+            _ => const AgentsConfigWidget(
+              child: SnippetsConfigWidget(child: GeneralSettingsSection()),
+            ),
           },
         );
       },

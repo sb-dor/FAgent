@@ -39,6 +39,7 @@ import 'package:flutter_code_agent/project_trust/data/project_trust_repository.d
 import 'package:flutter_code_agent/prompt_sending/data/prompt_sending_repository.dart';
 import 'package:flutter_code_agent/skills/data/chat_skills_repository.dart';
 import 'package:flutter_code_agent/skills/data/skills_repository.dart';
+import 'package:flutter_code_agent/snippets/data/snippets_repository.dart';
 import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWidgetsLocalizations;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -55,6 +56,7 @@ import 'memory_project_opening_repository.dart';
 import 'memory_project_trust_repository.dart';
 import 'memory_run_config_repository.dart';
 import 'memory_skills_repository.dart';
+import 'memory_snippets_repository.dart';
 import 'scripted_app_run_repository.dart';
 import 'scripted_mcp_probe.dart';
 import 'scripted_widget_picker_repository.dart';
@@ -95,6 +97,7 @@ Dependencies testDependencies({
   ICodeFilesRepository? codeFilesRepository,
   ICodeViewStateRepository? codeViewStateRepository,
   IDartAnalysisRepository Function(String root)? analysisFor,
+  ISnippetsRepository? snippetsRepository,
   ISkillsRepository? skillsRepository,
   IChatSkillsRepository? chatSkillsRepository,
   IAgentsRepository? agentsRepository,
@@ -131,6 +134,7 @@ Dependencies testDependencies({
   final hub = AgentHub(database: database, environment: environment);
   final codeFiles = codeFilesRepository ?? CodeFilesRepositoryImpl(environment: environment);
   final codeState = codeViewStateRepository ?? MemoryCodeViewStateRepository();
+  final snippets = snippetsRepository ?? MemorySnippetsRepository();
   final dependencies = Dependencies()
     ..database = database
     // No DSN and no log database: Settings shows "no crash reporting" and nothing is sent.
@@ -157,10 +161,12 @@ Dependencies testDependencies({
     ..runConfigRepository = runConfigRepository ?? MemoryRunConfigRepository()
     ..codeFilesRepository = codeFiles
     ..codeViewStateRepository = codeState
+    ..snippetsRepository = snippets
     ..codeViews = CodeViewRegistry(
       files: codeFiles,
       state: codeState,
       analysisFor: analysisFor ?? (root) => MemoryDartAnalysisRepository(),
+      snippets: snippets,
     )
     ..chatSkillsRepository = chatSkillsRepository ?? ChatSkillsRepositoryImpl(database: database)
     ..permissionRulesRepository = permissionRulesRepository ?? MemoryPermissionRulesRepository()

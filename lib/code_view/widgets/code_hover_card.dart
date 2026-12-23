@@ -55,53 +55,80 @@ class CodeHoverCard extends StatelessWidget {
     return MouseRegion(
       onEnter: (_) => onEnter(),
       onExit: (_) => onExit(),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: maxWidth, maxHeight: maxHeight),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.surface,
-            border: Border.all(color: border),
-            borderRadius: BorderRadius.circular(AppRadius.small),
-            boxShadow: <BoxShadow>[BoxShadow(color: colors.shadow, blurRadius: 6)],
-          ),
-          child: SelectionArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  for (final diagnostic in info.diagnostics)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: Text(
-                        diagnostic.code == null
-                            ? diagnostic.message
-                            : '${diagnostic.message} (${diagnostic.code})',
-                        style: small?.copyWith(color: diagnosticColor(colors, diagnostic.severity)),
-                      ),
+      child: CodeCardSurface(
+        borderColor: border,
+        child: SelectionArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                for (final diagnostic in info.diagnostics)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(
+                      diagnostic.code == null
+                          ? diagnostic.message
+                          : '${diagnostic.message} (${diagnostic.code})',
+                      style: small?.copyWith(color: diagnosticColor(colors, diagnostic.severity)),
                     ),
-                  if (doc?.declaration case final declaration?)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: Text(
-                        declaration,
-                        style: AppText.mono(context, size: 12).copyWith(color: colors.text),
-                      ),
+                  ),
+                if (doc?.declaration case final declaration?)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(
+                      declaration,
+                      style: AppText.mono(context, size: 12).copyWith(color: colors.text),
                     ),
-                  if (doc != null && doc.docs.isNotEmpty)
-                    MarkdownBody(
-                      data: doc.docs,
-                      styleSheet: appMarkdownStyle(context).copyWith(
-                        p: small,
-                        code: AppText.mono(context, size: 12).copyWith(color: colors.text),
-                      ),
+                  ),
+                if (doc != null && doc.docs.isNotEmpty)
+                  MarkdownBody(
+                    data: doc.docs,
+                    styleSheet: appMarkdownStyle(context).copyWith(
+                      p: small,
+                      code: AppText.mono(context, size: 12).copyWith(color: colors.text),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// {@template code_card_surface}
+/// The box of a card over the code (hover, parameter hints): at most [CodeHoverCard.maxWidth] ×
+/// [CodeHoverCard.maxHeight], with a border and a shadow.
+/// {@endtemplate}
+class CodeCardSurface extends StatelessWidget {
+  /// {@macro code_card_surface}
+  const CodeCardSurface({required this.child, this.borderColor, super.key});
+
+  /// What the card shows; it scrolls by itself.
+  final Widget child;
+
+  /// The color of the border, the usual one by default.
+  final Color? borderColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(
+        maxWidth: CodeHoverCard.maxWidth,
+        maxHeight: CodeHoverCard.maxHeight,
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.surface,
+          border: Border.all(color: borderColor ?? colors.border),
+          borderRadius: BorderRadius.circular(AppRadius.small),
+          boxShadow: <BoxShadow>[BoxShadow(color: colors.shadow, blurRadius: 6)],
+        ),
+        child: child,
       ),
     );
   }

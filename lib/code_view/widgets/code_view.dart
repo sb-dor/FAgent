@@ -2,6 +2,7 @@ import 'dart:io' as io;
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/analyzed_files.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_range.dart';
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
@@ -300,7 +301,7 @@ class _CodeViewState extends State<CodeView> {
             ),
           },
         ),
-        if (_workspace.analysis case final analysis? when active.path.endsWith('.dart'))
+        if (_workspace.analysis case final analysis? when isAnalyzedFile(active.path))
           CodeAnalysisFooter(status: analysis.status, onRestart: () => analysis.restart().ignore()),
       ],
     );

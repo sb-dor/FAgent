@@ -49,8 +49,11 @@ import 'package:flutter_code_agent/session_context/data/session_context_reposito
 import 'package:flutter_code_agent/skills/data/builtin_knowledge.dart';
 import 'package:flutter_code_agent/skills/data/chat_skills_repository.dart';
 import 'package:flutter_code_agent/skills/data/skills_repository.dart';
+import 'package:flutter_code_agent/snippets/data/snippet_licenses.dart';
+import 'package:flutter_code_agent/snippets/data/snippets_repository.dart';
 import 'package:flutter_code_agent/turn_files/data/git_turn_files_observer.dart';
 import 'package:l/l.dart';
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 /// Opens one thing at startup.
@@ -259,11 +262,20 @@ final Map<String, InitializationStep> _initializationSteps = <String, Initializa
   'Create code view repositories': (dependencies) => dependencies
     ..codeFilesRepository = CodeFilesRepositoryImpl(environment: dependencies.shellEnvironment)
     ..codeViewStateRepository = CodeViewStateRepositoryImpl(database: dependencies.database),
+  // Reads nothing yet: the snippets are read by the first `load`.
+  'Create snippets repository': (dependencies) async =>
+      dependencies.snippetsRepository = SnippetsRepositoryImpl(
+        bundle: rootBundle,
+        folder: p.join((await getApplicationSupportDirectory()).path, 'snippets'),
+      ),
+  // Reads nothing: the notices are read when the licences are shown.
+  'Register snippet licences': (_) => registerSnippetLicenses(),
   'Create code views': (dependencies) => dependencies.codeViews = CodeViewRegistry(
     files: dependencies.codeFilesRepository,
     state: dependencies.codeViewStateRepository,
     analysisFor: (root) =>
         DartAnalysisRepositoryImpl(root: root, environment: dependencies.shellEnvironment),
+    snippets: dependencies.snippetsRepository,
   ),
   // The SDK path, the Flutter version, the fvm version and the doctor report are read from the machine.
   'Create Flutter SDK repository': (dependencies) =>
@@ -359,6 +371,7 @@ final Map<String, InitializationCloser> _initializationClosers = <String, Initia
   'Create agent hub': (dependencies) => dependencies.agentHub.dispose(),
   'Follow custom agents': (dependencies) => dependencies.stopFollowingCustomAgents(),
   'Create agents repository': (dependencies) => dependencies.agentProbe.dispose(),
+  'Create snippets repository': (dependencies) => dependencies.snippetsRepository.dispose(),
   'Create code views': (dependencies) => dependencies.codeViews.close(),
   'App MCP server': (dependencies) => dependencies.appMcpServer.close(),
   'Create MCP servers repository': (dependencies) async {

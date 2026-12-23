@@ -7,12 +7,17 @@ import 'dart:io' as io;
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_completion.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
+import 'package:flutter_code_agent/code_view/controller/code_document.dart';
 import 'package:flutter_code_agent/code_view/controller/code_format.dart';
+import 'package:flutter_code_agent/code_view/controller/dart_completion_controller.dart';
+import 'package:flutter_code_agent/code_view/controller/pubspec_word.dart';
 import 'package:flutter_code_agent/code_view/data/dart_analysis_repository.dart';
 import 'package:flutter_code_agent/code_view/models/dart_analysis_status.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:re_editor/re_editor.dart';
+
+import '../support/memory_code_files_repository.dart';
 
 /// Opt-in: `DART_LSP_TEST=1 flutter test --tags dart_analysis test/integration/dart_analysis_test.dart`.
 ///
@@ -54,7 +59,11 @@ void main() {
     // The server labels it "Flutter Stateful Widget"; `stful` is what typing matches.
     bool isStful(DartCompletion item) => item.filterText == 'stful';
     while (!items.any(isStful) && DateTime.now().isBefore(deadline)) {
-      items = await analysis.complete(file, 'stful', const LspPosition(line: 0, character: 5));
+      items = (await analysis.complete(
+        file,
+        'stful',
+        const LspPosition(line: 0, character: 5),
+      )).items;
       if (!items.any(isStful)) await Future<void>.delayed(const Duration(milliseconds: 500));
     }
 
@@ -64,6 +73,63 @@ void main() {
     expect(stful.insertText, contains('StatefulWidget'));
     expect(stful.insertText, contains(r'${1:'));
   }, skip: enabled ? false : 'Runs the real dart language-server; set DART_LSP_TEST=1');
+
+  /// The text after typing [word] at the end of [before] and taking the server's snippet with that
+  /// name, with the editor's line breaks.
+  Future<(String, DartCompletionController, CodeDocument)> take(String before, String word) async {
+    final document = await CodeDocument.open(
+      file,
+      files: MemoryCodeFilesRepository(files: <String, String>{file: before}),
+    );
+    addTearDown(document.dispose);
+    analysis.open(file, before);
+    await ready();
+    final completion = DartCompletionController(document: document, analysis: analysis);
+    addTearDown(completion.dispose);
+    final lines = document.editing.codeLines;
+    document.editing
+      ..selection = CodeLineSelection.collapsed(index: lines.length - 1, offset: lines.last.length)
+      ..replaceSelection(word);
+    bool isSnippet(DartCompletion item) =>
+        item.filterText == word && item.kind == DartCompletionKind.snippet;
+    final deadline = DateTime.now().add(const Duration(minutes: 1));
+    while (!completion.items.any(isSnippet) && DateTime.now().isBefore(deadline)) {
+      completion.trigger();
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+    await completion.select(completion.items.firstWhere(isSnippet));
+    return (document.editing.codeLines.asString(TextLineBreak.lf), completion, document);
+  }
+
+  for (final (name, lineBreak) in const <(String, String)>[('LF', '\n'), ('CRLF', '\r\n')]) {
+    group("the server's snippets in a file with $name", () {
+      // It indents these itself, but not a declaration of the top level.
+      for (final (word, inserted) in const <(String, String)>[
+        ('for', '  for (var i = 0; i < count; i++) {\n    \n  }'),
+        ('if', '  if (condition) {\n    \n  }'),
+        ('main', '  void main(List<String> args) {\n    \n  }'),
+      ]) {
+        test('$word is indented once', () async {
+          final before = word == 'main' ? 'int a = 1;\n  ' : 'void f() {\n  ';
+          final (text, _, _) = await take(before.replaceAll('\n', lineBreak), word);
+
+          expect(text, '${before.trimRight()}\n$inserted');
+        });
+      }
+
+      test('stful takes the name of the widget everywhere', () async {
+        final (_, completion, document) = await take('int a = 1;$lineBreak', 'stful');
+        document.editing.replaceSelection('Card');
+
+        final text = document.editing.codeLines.asString(TextLineBreak.lf);
+        expect(text, contains('\nclass Card extends StatefulWidget {\n'));
+        expect(text, contains('\n  State<Card> createState() => _CardState();\n}\n'));
+        expect(text, contains('\nclass _CardState extends State<Card> {\n'));
+        expect(completion.nextStop(), isTrue);
+        expect(document.editing.selectedText, 'const Placeholder()');
+      });
+    }, skip: enabled ? false : 'Runs the real dart language-server; set DART_LSP_TEST=1');
+  }
 
   test('void main() { x; } gets an error on x', () async {
     final published = Completer<DartFileDiagnostics>();
@@ -159,6 +225,86 @@ void main() {
     applyTextEdits(editing, edits!);
 
     expect(editing.text, 'void main() {}\n');
+  }, skip: enabled ? false : 'Runs the real dart language-server; set DART_LSP_TEST=1');
+
+  group('pubspec.yaml', () {
+    final pubspec = p.join(root, 'pubspec.yaml');
+    const start = 'name: probe\ndependencies:\n  ';
+
+    Future<List<DartCompletion>> complete(String line) async => (await analysis.complete(
+      pubspec,
+      '$start$line\n',
+      LspPosition(line: 2, character: 2 + line.length),
+    )).items;
+
+    test('names for flu, the most popular first', () async {
+      analysis.open(pubspec, '${start}flu\n');
+      await ready();
+
+      final items = await eventually(() => complete('flu'), (items) => items.isNotEmpty);
+
+      expect(items.length, greaterThan(1000));
+      final lints = items.firstWhere((item) => item.insertText == 'flutter_lints: ');
+      expect(items.indexOf(lints), lessThan(50));
+      expect(lints.kind, DartCompletionKind.module);
+      expect(lints.edit?.range.start, const LspPosition(line: 2, character: 2));
+    });
+
+    test('flutter_map typed in full comes first', () async {
+      analysis.open(pubspec, '${start}flutter_map\n');
+      await ready();
+
+      final items = await eventually(() => complete('flutter_map'), (items) => items.isNotEmpty);
+      final word = PubspecWord(
+        line: 2,
+        before: '  flutter_map',
+        above: const <String>['dependencies:', 'name: probe'],
+      );
+
+      expect(word.narrow(items, after: '').first.insertText, 'flutter_map: ');
+    });
+
+    // `path` is in this project; the versions of another package are known once it was looked up.
+    // The controller asks for a version at most twice without more typing.
+    for (final package in const <String>['path', 'get_it']) {
+      test('the version of $package opens the list', () async {
+        final document = await CodeDocument.open(
+          pubspec,
+          files: MemoryCodeFilesRepository(files: <String, String>{pubspec: '$start$package:'}),
+        );
+        addTearDown(document.dispose);
+        analysis.open(pubspec, document.editing.text);
+        await ready();
+        final completion = DartCompletionController(document: document, analysis: analysis);
+        addTearDown(completion.dispose);
+        document.editing.selection = CodeLineSelection.collapsed(
+          index: 2,
+          offset: 2 + package.length + 1,
+        );
+
+        document.editing.replaceSelection(' ');
+        final open = await eventually(() async => completion.open, (open) => open);
+
+        expect(open, isTrue);
+        expect(completion.items.single.insertText, matches(RegExp(r'^\^\d+\.\d+\.\d+')));
+        expect(completion.items.single.kind, DartCompletionKind.variable);
+      });
+    }
+  }, skip: enabled ? false : 'Runs the real dart language-server; set DART_LSP_TEST=1');
+
+  test('the parameters of a call', () async {
+    const text = 'void foo(int first, {String? second}) {}\n\nvoid main() {\n  foo(1, );\n}\n';
+    analysis.open(file, text);
+    await ready();
+
+    final signature = await eventually(
+      () => analysis.signature(file, text, const LspPosition(line: 3, character: 6)),
+      (signature) => signature != null,
+    );
+
+    expect(signature?.label, 'foo(int first, {String? second})');
+    expect(signature?.parameters, hasLength(2));
+    expect(signature?.active, 0);
   }, skip: enabled ? false : 'Runs the real dart language-server; set DART_LSP_TEST=1');
 
   /// The language servers started by this test process.

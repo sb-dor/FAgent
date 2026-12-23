@@ -55,6 +55,7 @@ final class AppSettings {
     this.projectTemplate = NewProjectTemplate.architecture,
     this.devToolsTarget = DevToolsTarget.browser,
     this.formatOnSave = true,
+    this.flutterSnippets = true,
     this.crashReports = false,
     this.crashReportsSince,
   });
@@ -73,6 +74,7 @@ final class AppSettings {
     final askBeforeQuit = json['askBeforeQuit'];
     final projectOrg = json['projectOrg'];
     final formatOnSave = json['formatOnSave'];
+    final flutterSnippets = json['flutterSnippets'];
     final crashReports = json['crashReports'];
     final crashReportsSince = json['crashReportsSince'];
     return AppSettings(
@@ -113,6 +115,7 @@ final class AppSettings {
         orElse: () => DevToolsTarget.browser,
       ),
       formatOnSave: formatOnSave is! bool || formatOnSave,
+      flutterSnippets: flutterSnippets is! bool || flutterSnippets,
       crashReports: crashReports is bool && crashReports,
       crashReportsSince: crashReportsSince is String
           ? DateTime.tryParse(crashReportsSince)?.toUtc()
@@ -212,6 +215,10 @@ final class AppSettings {
   /// Whether saving a Dart file in the Code view formats it first.
   final bool formatOnSave;
 
+  /// Whether the Code view offers the built-in Flutter snippets while typing; the user's own are
+  /// always offered.
+  final bool flutterSnippets;
+
   /// Whether unexpected errors may be sent to the crash reporter. Off until the user turns it on.
   final bool crashReports;
 
@@ -236,6 +243,7 @@ final class AppSettings {
     'projectTemplate': projectTemplate.name,
     'devToolsTarget': devToolsTarget.name,
     'formatOnSave': formatOnSave,
+    'flutterSnippets': flutterSnippets,
     'crashReports': crashReports,
     'crashReportsSince': crashReportsSince?.toUtc().toIso8601String(),
   };
@@ -261,6 +269,7 @@ final class AppSettings {
     NewProjectTemplate? projectTemplate,
     DevToolsTarget? devToolsTarget,
     bool? formatOnSave,
+    bool? flutterSnippets,
     bool? crashReports,
     DateTime? crashReportsSince,
   }) => AppSettings(
@@ -283,6 +292,7 @@ final class AppSettings {
     projectTemplate: projectTemplate ?? this.projectTemplate,
     devToolsTarget: devToolsTarget ?? this.devToolsTarget,
     formatOnSave: formatOnSave ?? this.formatOnSave,
+    flutterSnippets: flutterSnippets ?? this.flutterSnippets,
     crashReports: crashReports ?? this.crashReports,
     crashReportsSince: crashReportsSince ?? this.crashReportsSince,
   );
@@ -305,6 +315,7 @@ final class AppSettings {
           other.projectTemplate == projectTemplate &&
           other.devToolsTarget == devToolsTarget &&
           other.formatOnSave == formatOnSave &&
+          other.flutterSnippets == flutterSnippets &&
           other.crashReports == crashReports &&
           other.crashReportsSince == crashReportsSince &&
           const DeepCollectionEquality().equals(other.sessionDefaults, sessionDefaults);
@@ -326,6 +337,7 @@ final class AppSettings {
     projectTemplate,
     devToolsTarget,
     formatOnSave,
+    flutterSnippets,
     crashReports,
     crashReportsSince,
   );

@@ -45,9 +45,29 @@ class CodeCompletionList extends StatefulWidget {
 class _CodeCompletionListState extends State<CodeCompletionList> {
   final ScrollController _scroll = ScrollController();
 
+  /// The rows built last, by index: the same widget again is not built again.
+  final Map<int, CodeCompletionRow> _rows = <int, CodeCompletionRow>{};
+
+  /// Built past the rows in view, so that accessibility finds the next one.
+  static const ScrollCacheExtent _oneRow = ScrollCacheExtent.pixels(CodeCompletionList.rowHeight);
+
+  CodeCompletionRow _row(int index) {
+    final item = widget.items[index];
+    final highlighted = index == widget.highlighted;
+    final last = _rows[index];
+    if (last != null && identical(last.item, item) && last.highlighted == highlighted) return last;
+    return _rows[index] = CodeCompletionRow(
+      item: item,
+      highlighted: highlighted,
+      onTap: () => widget.onSelected(item),
+    );
+  }
+
   @override
   void didUpdateWidget(CodeCompletionList oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // A list that was scrolled far has built many.
+    if (_rows.length > 4 * CodeCompletionList.visibleRows) _rows.clear();
     // Keeps the highlighted row in view as ↑↓ move it.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_scroll.hasClients) return;
@@ -87,11 +107,9 @@ class _CodeCompletionListState extends State<CodeCompletionList> {
           padding: const EdgeInsets.symmetric(vertical: 4),
           itemExtent: CodeCompletionList.rowHeight,
           itemCount: widget.items.length,
-          itemBuilder: (context, index) => CodeCompletionRow(
-            item: widget.items[index],
-            highlighted: index == widget.highlighted,
-            onTap: () => widget.onSelected(widget.items[index]),
-          ),
+          scrollCacheExtent: _oneRow,
+          addAutomaticKeepAlives: false,
+          itemBuilder: (context, index) => _row(index),
         ),
       ),
     );

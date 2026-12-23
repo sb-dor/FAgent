@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
+import 'dart:isolate';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_code_agent/_core/dart_analysis/lsp_process.dart';
@@ -54,6 +57,8 @@ final class LspClosedException implements Exception {
 /// {@template lsp_connection}
 /// JSON-RPC over the `Content-Length` framing of the Language Server Protocol, on an [LspProcess]:
 /// requests with their answers, notifications both ways, and answers to the server's own requests.
+/// Messages are handled in the order they arrived; one over [isolateOver] is decoded in another
+/// isolate.
 /// {@endtemplate}
 final class LspConnection {
   /// {@macro lsp_connection}
@@ -62,9 +67,16 @@ final class LspConnection {
       _onBytes,
       onError: (Object error, StackTrace stackTrace) =>
           l.w('LSP | stdout failed: $error', stackTrace),
-      onDone: _onClosed,
+      onDone: _onStdoutDone,
     );
   }
+
+  static final RegExp _contentLength = RegExp(r'Content-Length:\s*(\d+)', caseSensitive: false);
+
+  static final Converter<Object?, List<int>> _messageEncoder = JsonUtf8Encoder();
+
+  /// A message body over this many bytes is decoded in another isolate.
+  static const int isolateOver = 256 * 1024;
 
   final LspProcess _process;
   late final StreamSubscription<List<int>> _subscription;
@@ -73,10 +85,26 @@ final class LspConnection {
   final Map<int, (String, Completer<Object?>)> _pending = <int, (String, Completer<Object?>)>{};
   final Completer<void> _done = Completer<void>();
 
-  /// Bytes of a frame that has not fully arrived.
-  Uint8List _buffer = Uint8List(0);
+  /// Bytes that end before a header does; empty while a body arrives.
+  Uint8List _head = Uint8List(0);
+
+  /// The parts of the body that arrives, joined once it is complete.
+  final BytesBuilder _body = BytesBuilder(copy: false);
+
+  /// Bytes of that body still to come; `0` before its header has.
+  int _missing = 0;
+
+  /// Bodies that wait for the one being decoded in another isolate.
+  final Queue<Uint8List> _frames = Queue<Uint8List>();
+  bool _decodingApart = false;
+  bool _stdoutDone = false;
   int _nextId = 1;
+
+  /// Nothing more can be written: [close] was called or stdout ended.
   bool _closed = false;
+
+  /// [close] was called: what is still being decoded is dropped.
+  bool _disposed = false;
 
   /// Answers a request of the server; by default `null`.
   FutureOr<Object?> Function(String method, Object? params) onServerRequest = _answerNull;
@@ -119,33 +147,97 @@ final class LspConnection {
   }
 
   void _write(Map<String, Object?> message) {
-    final body = utf8.encode(jsonEncode(message));
-    _process.write(<int>[...ascii.encode('Content-Length: ${body.length}\r\n\r\n'), ...body]);
+    final body = _messageEncoder.convert(message);
+    final header = ascii.encode('Content-Length: ${body.length}\r\n\r\n');
+    _process.write(
+      Uint8List(header.length + body.length)
+        ..setAll(0, header)
+        ..setAll(header.length, body),
+    );
   }
 
   void _onBytes(List<int> chunk) {
-    final bytes = Uint8List(_buffer.length + chunk.length)
-      ..setAll(0, _buffer)
-      ..setAll(_buffer.length, chunk);
+    var bytes = Uint8List.fromList(chunk);
+    if (_missing > 0) {
+      final taken = math.min(_missing, bytes.length);
+      _body.add(Uint8List.sublistView(bytes, 0, taken));
+      _missing -= taken;
+      if (_missing > 0) return;
+      _frames.add(_body.takeBytes());
+      bytes = Uint8List.sublistView(bytes, taken);
+    }
+    _onHeads(bytes);
+    _drain();
+  }
+
+  /// Handles what follows a frame, or [_head]: the whole frames in [rest] and the start of the next.
+  void _onHeads(Uint8List rest) {
+    final bytes = _head.isEmpty
+        ? rest
+        : (Uint8List(_head.length + rest.length)
+            ..setAll(0, _head)
+            ..setAll(_head.length, rest));
+    // The blank line may have begun in what was there already.
+    var from = math.max(0, _head.length - 3);
     var offset = 0;
     while (true) {
-      final headerEnd = _headerEnd(bytes, offset);
+      final headerEnd = _headerEnd(bytes, from);
       if (headerEnd < 0) break;
-      final header = ascii.decode(bytes.sublist(offset, headerEnd), allowInvalid: true);
-      final start = headerEnd + 4;
-      final match = RegExp(r'Content-Length:\s*(\d+)', caseSensitive: false).firstMatch(header);
-      if (match == null) {
-        // Not a frame: skip what came before the blank line and look for the next header.
-        offset = start;
-        continue;
-      }
+      final header = ascii.decode(
+        Uint8List.sublistView(bytes, offset, headerEnd),
+        allowInvalid: true,
+      );
+      offset = from = headerEnd + 4;
+      final match = _contentLength.firstMatch(header);
+      // Not a frame: skip what came before the blank line and look for the next header.
+      if (match == null) continue;
       final length = int.parse(match.group(1)!);
-      if (bytes.length < start + length) break;
-      _onMessage(utf8.decode(bytes.sublist(start, start + length), allowMalformed: true));
-      offset = start + length;
+      if (bytes.length < offset + length) {
+        _missing = offset + length - bytes.length;
+        _body.add(Uint8List.sublistView(bytes, offset));
+        _head = Uint8List(0);
+        return;
+      }
+      _frames.add(Uint8List.sublistView(bytes, offset, offset + length));
+      offset = from = offset + length;
     }
-    _buffer = Uint8List.fromList(bytes.sublist(offset));
+    _head = bytes.sublist(offset);
   }
+
+  /// Handles the waiting bodies up to the next large one; ends the connection once stdout has
+  /// ended and none is left.
+  void _drain() {
+    while (!_decodingApart && _frames.isNotEmpty) {
+      final body = _frames.removeFirst();
+      if (body.length > isolateOver) {
+        _decodingApart = true;
+        _handleApart(body).ignore();
+      } else {
+        try {
+          _onMessage(_decode(body));
+        } on FormatException catch (error) {
+          l.w('LSP | not JSON: $error');
+        }
+      }
+    }
+    if (_stdoutDone && !_decodingApart) _finish();
+  }
+
+  Future<void> _handleApart(Uint8List body) async {
+    try {
+      final message = await _decodeInIsolate(body);
+      if (!_disposed) _onMessage(message);
+    } on Object catch (error, stackTrace) {
+      l.w('LSP | a large message was not decoded: $error', stackTrace);
+    }
+    _decodingApart = false;
+    if (!_disposed) _drain();
+  }
+
+  static Object? _decode(Uint8List body) => jsonDecode(utf8.decode(body, allowMalformed: true));
+
+  // Static: the closure sent to the isolate must not take the connection with it.
+  static Future<Object?> _decodeInIsolate(Uint8List body) => Isolate.run(() => _decode(body));
 
   /// Index of the `\r\n\r\n` that ends the header starting at [from]; `-1` when it has not arrived.
   static int _headerEnd(Uint8List bytes, int from) {
@@ -157,14 +249,7 @@ final class LspConnection {
     return -1;
   }
 
-  void _onMessage(String text) {
-    final Object? decoded;
-    try {
-      decoded = jsonDecode(text);
-    } on FormatException catch (error) {
-      l.w('LSP | not JSON: $error');
-      return;
-    }
+  void _onMessage(Object? decoded) {
     if (decoded is! Map<String, Object?>) return;
     final id = decoded['id'];
     final method = decoded['method'];
@@ -200,7 +285,14 @@ final class LspConnection {
     _write(<String, Object?>{'jsonrpc': '2.0', 'id': id, 'result': result});
   }
 
-  void _onClosed() {
+  void _onStdoutDone() {
+    _closed = true;
+    _stdoutDone = true;
+    // What already arrived is delivered before the pending requests fail.
+    _drain();
+  }
+
+  void _finish() {
     _fail();
     if (!_done.isCompleted) _done.complete();
   }
@@ -215,6 +307,8 @@ final class LspConnection {
 
   /// Stops reading; pending requests fail with [LspClosedException]. The process is not stopped.
   Future<void> close() async {
+    _disposed = true;
+    _frames.clear();
     _fail();
     await _subscription.cancel();
     if (!_notifications.isClosed) await _notifications.close();

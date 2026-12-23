@@ -66,6 +66,24 @@ void main() {
       expect(controller.options.lineBreak, TextLineBreak.crlf);
     });
 
+    test('a lone CR in an edit is a line break too', () {
+      final editing = CodeLineEditingController.fromText('ab')
+        ..selection = const CodeLineSelection.collapsed(index: 0, offset: 1);
+
+      applyTextEdits(editing, const <LspTextEdit>[
+        LspTextEdit(
+          range: LspRange(
+            start: LspPosition(line: 0, character: 0),
+            end: LspPosition(line: 0, character: 0),
+          ),
+          newText: 'x\r',
+        ),
+      ]);
+
+      expect(editing.text, 'x\nab');
+      expect(editing.selection, const CodeLineSelection.collapsed(index: 1, offset: 1));
+    });
+
     test('a folded block is opened first, so lines are document lines', () {
       final controller = editing('void a() {\n  1;\n  2;\n}\nvoid  b() {}\n')..collapseChunk(0, 3);
 

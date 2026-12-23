@@ -26,6 +26,7 @@ class ShortcutsSettingsSection extends StatelessWidget {
       (localization.shortcutSettings, '⌘,'),
       (localization.shortcutHotReload, '⌘R'),
       (localization.shortcutHotRestart, '⇧⌘R'),
+      (localization.shortcutParameterHints, '⇧⌘Space'),
       (localization.shortcutPermissionMode, '⇧Tab'),
       (localization.shortcutPermissionCard, '↵ / Esc'),
       (localization.shortcutClose, 'Esc'),

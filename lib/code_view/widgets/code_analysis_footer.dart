@@ -5,8 +5,8 @@ import 'package:flutter_code_agent/code_view/models/dart_analysis_status.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// {@template code_analysis_footer}
-/// Under a Dart file: «Analyzing…» while the analysis starts or works, a line with **Restart**
-/// when it is unavailable, nothing when it is ready.
+/// Under a Dart file or `pubspec.yaml`: «Analyzing…» while the analysis starts or works, a line
+/// with **Restart** when it is unavailable, nothing when it is ready.
 /// {@endtemplate}
 class CodeAnalysisFooter extends StatelessWidget {
   /// {@macro code_analysis_footer}

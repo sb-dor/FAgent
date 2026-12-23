@@ -1,63 +1,127 @@
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_completion.dart';
+import 'package:flutter_code_agent/code_view/controller/code_format.dart';
+import 'package:flutter_code_agent/code_view/controller/completion_merge.dart';
 import 'package:flutter_code_agent/code_view/controller/snippet_session.dart';
 import 'package:flutter_code_agent/code_view/models/snippet.dart';
 import 'package:re_editor/re_editor.dart';
 
 /// Inserts [completion] at [caret]: it replaces its range (or the word before the caret) with its
-/// text or snippet, indented like the line, then applies its additional edits (an `import`).
-/// Returns the session of a snippet with tab stops, `null` otherwise (the caret goes after the
-/// text).
+/// text or snippet, indented like the line, and applies its additional edits (an `import`), all as
+/// one undo step. The caret goes after the text, to the first stop of a snippet, or to its `$0`,
+/// whose text is selected. [variables] are what a snippet can name (`TM_FILENAME`).
+///
+/// Returns the snippet to fill in now: the inserted one when it has tab stops, else [within], the
+/// one the caret was in, when it can go on; `null` without any.
+///
+/// The text of an entry [fromServer] mostly has the indentation of the line already (`for`, `if`, an
+/// override), and gets it only when it does not (`stful`, `main`).
 ///
 /// Columns are UTF-16 code units, as LSP and Dart strings count them.
 SnippetSession? applyCompletion(
   CodeLineEditingController editing,
   DartCompletion completion, {
   required LspPosition caret,
+  Map<String, String> variables = const <String, String>{},
+  SnippetSession? within,
+  bool fromServer = false,
 }) {
   final range = completion.edit?.range ?? _wordBefore(editing.codeLines[caret.line].text, caret);
-  final indent = RegExp(r'^[ \t]*').stringMatch(editing.codeLines[range.start.line].text) ?? '';
+  final body = withLineFeeds(completion.insertText);
+  var indent = RegExp(r'^[ \t]*').stringMatch(editing.codeLines[range.start.line].text) ?? '';
+  if (fromServer && _isIndented(body, indent)) indent = '';
   final snippet = completion.isSnippet
-      ? Snippet.parse(completion.insertText).indented(indent)
+      ? Snippet.parse(body, variables: variables).indented(indent)
       : null;
-  final text = snippet?.text ?? completion.insertText.replaceAll('\n', '\n$indent');
+  final text = snippet?.text ?? body.replaceAll('\n', '\n$indent');
 
-  // Every edit in the document's first coordinates, from the bottom up, so none moves another.
-  final edits = <LspTextEdit>[
-    LspTextEdit(range: range, newText: text),
-    ...completion.additionalEdits,
-  ]..sort((a, b) => _compare(b.range.start, a.range.start));
-  for (final edit in edits) {
-    editing
-      ..selection = CodeLineSelection(
-        baseIndex: edit.range.start.line,
-        baseOffset: edit.range.start.character,
-        extentIndex: edit.range.end.line,
-        extentOffset: edit.range.end.character,
-      )
-      ..replaceSelection(edit.newText);
+  // First the edits elsewhere: a snippet around the caret only moves with them.
+  final additional = completion.additionalEdits;
+  var start = _after(range.start, additional);
+  if (additional.isEmpty) {
+    editing.replaceSelection(
+      text,
+      CodeLineSelection(
+        baseIndex: range.start.line,
+        baseOffset: range.start.character,
+        extentIndex: range.end.line,
+        extentOffset: range.end.character,
+      ),
+    );
+  } else {
+    applyTextEdits(editing, additional);
+    within?.onEditsOutside(additional);
+    final end = LspPosition(
+      line: start.line + range.end.line - range.start.line,
+      character: range.end.line == range.start.line
+          ? start.character + range.end.character - range.start.character
+          : range.end.character,
+    );
+    applyTextEdits(editing, <LspTextEdit>[
+      LspTextEdit(
+        range: LspRange(start: start, end: end),
+        newText: text,
+      ),
+    ], undoStep: false);
+    editing.makeCursorCenterIfInvisible();
   }
 
-  final start = _after(range.start, completion.additionalEdits);
+  if (within != null) {
+    // Now, while the caret is after the text: the mirrors get all of it, also when the inserted
+    // snippet is the one to go on with. One before the text moves it.
+    within.onEdit();
+    start = _startOfTextAtCaret(editing, text);
+  }
+
   if (snippet != null && snippet.stops.length > 1) {
     return SnippetSession(editing, line: start.line, column: start.character, snippet: snippet);
   }
-  final end = snippet?.stops.single.offsets.first.$1 ?? text.length;
-  final lines = text.substring(0, end).split('\n');
-  editing.selection = CodeLineSelection.collapsed(
-    index: start.line + lines.length - 1,
-    offset: lines.length == 1 ? start.character + lines.single.length : lines.last.length,
+  final (from, to) = snippet?.stops.single.offsets.first ?? (text.length, text.length);
+  final base = _positionIn(text, from, start);
+  final extent = _positionIn(text, to, start);
+  editing.selection = CodeLineSelection(
+    baseIndex: base.line,
+    baseOffset: base.character,
+    extentIndex: extent.line,
+    extentOffset: extent.character,
   );
-  return null;
+  // The caret moved on.
+  within?.onEdit();
+  return (within?.active ?? false) ? within : null;
 }
 
-/// The identifier before [caret] on [line] (letters, digits, `_` and `$`).
+/// Whether every line of [text] after the first one begins with [indent]; empty ones do not count.
+bool _isIndented(String text, String indent) =>
+    text.split('\n').skip(1).every((line) => line.trim().isEmpty || line.startsWith(indent));
+
+/// Where [text], which ends at the caret of [editing], starts.
+LspPosition _startOfTextAtCaret(CodeLineEditingController editing, String text) {
+  final CodeLineSelection(extentIndex: line, extentOffset: character) = editing.selection;
+  final lines = text.split('\n');
+  if (lines.length == 1) return LspPosition(line: line, character: character - text.length);
+  final first = line - lines.length + 1;
+  return LspPosition(
+    line: first,
+    character: editing.codeLines[first].text.length - lines.first.length,
+  );
+}
+
+/// Where the [offset] in [text] is in the document that has [text] at [start].
+LspPosition _positionIn(String text, int offset, LspPosition start) {
+  final lines = text.substring(0, offset).split('\n');
+  return LspPosition(
+    line: start.line + lines.length - 1,
+    character: lines.length == 1 ? start.character + lines.single.length : lines.last.length,
+  );
+}
+
+/// The identifier before [caret] on [line].
 LspRange _wordBefore(String line, LspPosition caret) {
-  var start = caret.character.clamp(0, line.length);
-  while (start > 0 && RegExp(r'[A-Za-z0-9_$]').hasMatch(line[start - 1])) {
-    start--;
-  }
+  final before = line.substring(0, caret.character.clamp(0, line.length));
   return LspRange(
-    start: LspPosition(line: caret.line, character: start),
+    start: LspPosition(
+      line: caret.line,
+      character: before.length - identifierBefore(before).length,
+    ),
     end: caret,
   );
 }
@@ -71,12 +135,13 @@ LspPosition _after(LspPosition position, List<LspTextEdit> edits) {
   var column = position.character;
   for (final edit in edits) {
     if (_compare(edit.range.end, position) > 0) continue;
-    final added = '\n'.allMatches(edit.newText).length;
+    final lines = withLineFeeds(edit.newText).split('\n');
+    final added = lines.length - 1;
     line += added - (edit.range.end.line - edit.range.start.line);
     if (edit.range.end.line == position.line) {
-      final last = edit.newText.split('\n').last;
       column =
-          (added == 0 ? edit.range.start.character + last.length : last.length) +
+          (added == 0 ? edit.range.start.character : 0) +
+          lines.last.length +
           (position.character - edit.range.end.character);
     }
   }

@@ -1,0 +1,1067 @@
+{
+  // The snippets of the editor, in the format of VS Code's dart.json. Merged and brought up to date
+  // from two extensions, both under the MIT licence:
+  //   Flutter Snippets 3.0.0 by alexisvt: LICENSE-flutter-snippets.txt
+  //   Flutter Plus 0.7.2 by Plague Fox: LICENSE-flutter-plus.txt
+
+  // Apps
+  "Material app": {
+    "prefix": "mateapp",
+    "description": "App with MaterialApp and main()",
+    "body": [
+      "import 'dart:async';",
+      "",
+      "import '${1|package:flutter/material.dart,package:material_ui/material_ui.dart|}';",
+      "",
+      "void main() => runZonedGuarded<void>(",
+      "  () => runApp(const App()),",
+      "  (error, stackTrace) => debugPrint('Top level exception: \\$error\\n\\$stackTrace'),",
+      ");",
+      "",
+      "/// {@template app}",
+      "/// App widget.",
+      "/// {@endtemplate}",
+      "class App extends StatelessWidget {",
+      "  /// {@macro app}",
+      "  const App({super.key});",
+      "",
+      "  @override",
+      "  Widget build(BuildContext context) => MaterialApp(",
+      "    title: '${2:Material App}',",
+      "    home: Scaffold(",
+      "      appBar: AppBar(title: const Text('$2')),",
+      "      body: const SafeArea(child: Center(child: Text('${0:Hello World}'))),",
+      "    ),",
+      "  );",
+      "}"
+    ]
+  },
+  "Cupertino app": {
+    "prefix": "cupeapp",
+    "description": "App with CupertinoApp and main()",
+    "body": [
+      "import 'dart:async';",
+      "",
+      "import '${1|package:flutter/cupertino.dart,package:cupertino_ui/cupertino_ui.dart|}';",
+      "",
+      "void main() => runZonedGuarded<void>(",
+      "  () => runApp(const App()),",
+      "  (error, stackTrace) => debugPrint('Top level exception: \\$error\\n\\$stackTrace'),",
+      ");",
+      "",
+      "/// {@template app}",
+      "/// App widget.",
+      "/// {@endtemplate}",
+      "class App extends StatelessWidget {",
+      "  /// {@macro app}",
+      "  const App({super.key});",
+      "",
+      "  @override",
+      "  Widget build(BuildContext context) => const CupertinoApp(",
+      "    title: '${2:Cupertino App}',",
+      "    home: CupertinoPageScaffold(",
+      "      navigationBar: CupertinoNavigationBar(middle: Text('$2')),",
+      "      child: SafeArea(child: Center(child: Text('${0:Hello World}'))),",
+      "    ),",
+      "  );",
+      "}"
+    ]
+  },
+
+  // Classes
+  "Stateless widget": {
+    "prefix": ["stl", "statelessWidget", "fstless"],
+    "description": "StatelessWidget with a documentation template",
+    "body": [
+      "/// {@template ${2:$TM_FILENAME_BASE}}",
+      "/// ${1:${TM_FILENAME_BASE/(.*)/${1:/pascalcase}/}} widget.",
+      "/// {@endtemplate}",
+      "class $1 extends StatelessWidget {",
+      "  /// {@macro $2}",
+      "  const $1({super.key});",
+      "",
+      "  @override",
+      "  Widget build(BuildContext context) => ${0:const Placeholder()};",
+      "}"
+    ]
+  },
+  "Stateless widget with a child": {
+    "prefix": ["stlChild", "statelessWidgetWithChild"],
+    "description": "StatelessWidget with a child",
+    "body": [
+      "/// {@template ${2:$TM_FILENAME_BASE}}",
+      "/// ${1:${TM_FILENAME_BASE/(.*)/${1:/pascalcase}/}} widget.",
+      "/// {@endtemplate}",
+      "class $1 extends StatelessWidget {",
+      "  /// {@macro $2}",
+      "  const $1({required this.child, super.key});",
+      "",
+      "  /// The widget below this widget in the tree.",
+      "  final Widget child;",
+      "",
+      "  @override",
+      "  Widget build(BuildContext context) => ${0:child};",
+      "}"
+    ]
+  },
+  "Stateful widget": {
+    "prefix": ["stf", "statefulWidget", "fstful"],
+    "description": "StatefulWidget with the lifecycle methods of its State",
+    "body": [
+      "/// {@template ${2:$TM_FILENAME_BASE}}",
+      "/// ${1:${TM_FILENAME_BASE/(.*)/${1:/pascalcase}/}} widget.",
+      "/// {@endtemplate}",
+      "class $1 extends StatefulWidget {",
+      "  /// {@macro $2}",
+      "  const $1({super.key});",
+      "",
+      "  @override",
+      "  State<$1> createState() => _$1State();",
+      "}",
+      "",
+      "/// State for widget $1.",
+      "class _$1State extends State<$1> {",
+      "  @override",
+      "  void initState() {",
+      "    super.initState();",
+      "    // Called once, before the first build.",
+      "  }",
+      "",
+      "  @override",
+      "  void didUpdateWidget(covariant $1 oldWidget) {",
+      "    super.didUpdateWidget(oldWidget);",
+      "    // The widget has a new configuration.",
+      "  }",
+      "",
+      "  @override",
+      "  void didChangeDependencies() {",
+      "    super.didChangeDependencies();",
+      "    // An InheritedWidget has changed; also called after initState.",
+      "  }",
+      "",
+      "  @override",
+      "  void dispose() {",
+      "    // Removed from the tree for good.",
+      "    super.dispose();",
+      "  }",
+      "",
+      "  @override",
+      "  Widget build(BuildContext context) => ${0:const Placeholder()};",
+      "}"
+    ]
+  },
+  "Stateful widget with a child": {
+    "prefix": ["stfChild", "statefulfWithChild"],
+    "description": "StatefulWidget with a child and a controller mixin",
+    "body": [
+      "/// {@template ${2:$TM_FILENAME_BASE}}",
+      "/// ${1:${TM_FILENAME_BASE/(.*)/${1:/pascalcase}/}} widget.",
+      "/// {@endtemplate}",
+      "class $1 extends StatefulWidget {",
+      "  /// {@macro $2}",
+      "  const $1({required this.child, super.key});",
+      "",
+      "  /// The widget below this widget in the tree.",
+      "  final Widget child;",
+      "",
+      "  /// The state from the closest instance of this class",
+      "  /// that encloses the given context, if any.",
+      "  static $1Controller? maybeOf(BuildContext context) =>",
+      "      context.findAncestorStateOfType<_$1State>();",
+      "",
+      "  @override",
+      "  State<$1> createState() => _$1State();",
+      "}",
+      "",
+      "/// State for widget $1.",
+      "class _$1State extends State<$1> with $1Controller {",
+      "  @override",
+      "  void initState() {",
+      "    super.initState();",
+      "    // Called once, before the first build.",
+      "  }",
+      "",
+      "  @override",
+      "  void didUpdateWidget(covariant $1 oldWidget) {",
+      "    super.didUpdateWidget(oldWidget);",
+      "    // The widget has a new configuration.",
+      "  }",
+      "",
+      "  @override",
+      "  void didChangeDependencies() {",
+      "    super.didChangeDependencies();",
+      "    // An InheritedWidget has changed; also called after initState.",
+      "  }",
+      "",
+      "  @override",
+      "  void dispose() {",
+      "    // Removed from the tree for good.",
+      "    super.dispose();",
+      "  }",
+      "",
+      "  @override",
+      "  Widget build(BuildContext context) => widget.child;",
+      "}",
+      "",
+      "/// Controller for widget $1.",
+      "mixin $1Controller {",
+      "  $0",
+      "}"
+    ]
+  },
+  "Inherited widget": {
+    "prefix": ["inh", "inheritedWidget"],
+    "description": "InheritedWidget with updateShouldNotify",
+    "body": [
+      "/// {@template ${2:$TM_FILENAME_BASE}}",
+      "/// ${1:${TM_FILENAME_BASE/(.*)/${1:/pascalcase}/}} widget.",
+      "/// {@endtemplate}",
+      "class $1 extends InheritedWidget {",
+      "  /// {@macro $2}",
+      "  const $1({required super.child, super.key});",
+      "",
+      "  @override",
+      "  bool updateShouldNotify(covariant $1 oldWidget) => ${0:false};",
+      "}"
+    ]
+  },
+  "Custom painter": {
+    "prefix": ["painter", "customPainter"],
+    "description": "CustomPainter class",
+    "body": [
+      "/// {@template ${2:$TM_FILENAME_BASE}}",
+      "/// ${1:${TM_FILENAME_BASE/^(.*?)_?(painter)?$/${1:/pascalcase}/}}Painter.",
+      "/// {@endtemplate}",
+      "class $1Painter extends CustomPainter {",
+      "  /// {@macro $2}",
+      "  const $1Painter({super.repaint});",
+      "",
+      "  @override",
+      "  void paint(Canvas canvas, Size size) {",
+      "    $0",
+      "  }",
+      "",
+      "  @override",
+      "  bool shouldRepaint($1Painter oldDelegate) => false;",
+      "",
+      "  @override",
+      "  bool shouldRebuildSemantics($1Painter oldDelegate) => false;",
+      "}"
+    ]
+  },
+  "Custom clipper": {
+    "prefix": ["clipper", "customClipper"],
+    "description": "CustomClipper class for a Path",
+    "body": [
+      "/// {@template ${2:$TM_FILENAME_BASE}}",
+      "/// ${1:${TM_FILENAME_BASE/^(.*?)_?(clipper)?$/${1:/pascalcase}/}}Clipper.",
+      "/// {@endtemplate}",
+      "class $1Clipper extends CustomClipper<Path> {",
+      "  /// {@macro $2}",
+      "  const $1Clipper({super.reclip});",
+      "",
+      "  @override",
+      "  Path getClip(Size size) {",
+      "    final path = Path();",
+      "    $0",
+      "    return path;",
+      "  }",
+      "",
+      "  @override",
+      "  bool shouldReclip($1Clipper oldClipper) => false;",
+      "}"
+    ]
+  },
+  "Class": {
+    "prefix": "dcla",
+    "description": "Class named after the file",
+    "body": [
+      "class ${1:${TM_FILENAME_BASE/(.*)/${1:/pascalcase}/}} {",
+      "  $0",
+      "}"
+    ]
+  },
+  "Class with extends": {
+    "prefix": "dclae",
+    "description": "Class that extends another one",
+    "body": [
+      "class ${1:${TM_FILENAME_BASE/(.*)/${1:/pascalcase}/}} extends ${2:Object} {",
+      "  $1($0);",
+      "}"
+    ]
+  },
+
+  // Members of a widget and its State
+  "build": {
+    "prefix": "build",
+    "description": "build method",
+    "body": [
+      "@override",
+      "Widget build(BuildContext context) => ${0:const Placeholder()};"
+    ]
+  },
+  "initState": {
+    "prefix": ["initS", "finitlf"],
+    "description": "initState method",
+    "body": [
+      "@override",
+      "void initState() {",
+      "  super.initState();",
+      "  $0",
+      "}"
+    ]
+  },
+  "didChangeDependencies": {
+    "prefix": "didChangeD",
+    "description": "didChangeDependencies method",
+    "body": [
+      "@override",
+      "void didChangeDependencies() {",
+      "  super.didChangeDependencies();",
+      "  $0",
+      "}"
+    ]
+  },
+  "didUpdateWidget": {
+    "prefix": "didUpdateW",
+    "description": "didUpdateWidget method",
+    "body": [
+      "@override",
+      "void didUpdateWidget(covariant ${1:${TM_FILENAME_BASE/(.*)/${1:/pascalcase}/}} oldWidget) {",
+      "  super.didUpdateWidget(oldWidget);",
+      "  $0",
+      "}"
+    ]
+  },
+  "reassemble": {
+    "prefix": "reassemble",
+    "description": "reassemble method, called on hot reload",
+    "body": [
+      "@override",
+      "void reassemble() {",
+      "  super.reassemble();",
+      "  $0",
+      "}"
+    ]
+  },
+  "dispose": {
+    "prefix": "dispose",
+    "description": "dispose method",
+    "body": [
+      "@override",
+      "void dispose() {",
+      "  $0",
+      "  super.dispose();",
+      "}"
+    ]
+  },
+  "debugFillProperties": {
+    "prefix": "debugFillProperties",
+    "description": "debugFillProperties method with one property",
+    "body": [
+      "@override",
+      "void debugFillProperties(DiagnosticPropertiesBuilder properties) {",
+      "  super.debugFillProperties(properties);",
+      "  properties.add(StringProperty('${1:title}', $1));",
+      "}"
+    ]
+  },
+  "of and maybeOf": {
+    "prefix": ["of", "maybeOf"],
+    "description": "of and maybeOf methods of an InheritedWidget",
+    "body": [
+      "/// The closest [${1:${TM_FILENAME_BASE/(.*)/${1:/pascalcase}/}}] that encloses the given context, if any.",
+      "/// e.g. `$1.maybeOf(context)`.",
+      "static $1? maybeOf(BuildContext context, {bool listen = true}) => listen",
+      "    ? context.dependOnInheritedWidgetOfExactType<$1>()",
+      "    : context.getInheritedWidgetOfExactType<$1>();",
+      "",
+      "static Never _notFoundInheritedWidgetOfExactType() => throw ArgumentError(",
+      "  'Out of scope, not found inherited widget '",
+      "      'a $1 of the exact type',",
+      "  'out_of_scope',",
+      ");",
+      "",
+      "/// The closest [$1] that encloses the given context.",
+      "/// e.g. `$1.of(context)`.",
+      "static $1 of(BuildContext context, {bool listen = true}) =>",
+      "    maybeOf(context, listen: listen) ?? _notFoundInheritedWidgetOfExactType();"
+    ]
+  },
+  "of and maybeOf for a State": {
+    "prefix": "stateOf",
+    "description": "of and maybeOf methods that find a State",
+    "body": [
+      "/// The closest [${1:${TM_FILENAME_BASE/(.*)/${1:/pascalcase}/}State}] that encloses the given context, if any.",
+      "static $1? maybeOf(BuildContext context) =>",
+      "    context.findAncestorStateOfType<$1>();",
+      "",
+      "static Never _notFoundStateOfType() => throw ArgumentError(",
+      "  'Out of scope, not found state of type $1',",
+      "  'out_of_scope',",
+      ");",
+      "",
+      "/// The closest [$1] that encloses the given context.",
+      "static $1 of(BuildContext context) =>",
+      "    maybeOf(context) ?? _notFoundStateOfType();"
+    ]
+  },
+  "of and maybeOf for a widget": {
+    "prefix": "widgetOf",
+    "description": "of and maybeOf methods that find a widget",
+    "body": [
+      "/// The closest [${1:${TM_FILENAME_BASE/(.*)/${1:/pascalcase}/}}] that encloses the given context, if any.",
+      "/// e.g. `$1.maybeOf(context)`.",
+      "static $1? maybeOf(BuildContext context) =>",
+      "    context.findAncestorWidgetOfExactType<$1>();",
+      "",
+      "static Never _notFoundWidgetOfType() => throw ArgumentError(",
+      "  'Out of scope, not found widget of type $1',",
+      "  'out_of_scope',",
+      ");",
+      "",
+      "/// The closest [$1] that encloses the given context.",
+      "/// e.g. `$1.of(context)`.",
+      "static $1 of(BuildContext context) =>",
+      "    maybeOf(context) ?? _notFoundWidgetOfType();"
+    ]
+  },
+
+  // Widgets
+  "Scaffold": {
+    "prefix": ["scaffold", "fscaff"],
+    "description": "Scaffold with an app bar",
+    "body": [
+      "Scaffold(",
+      "  appBar: AppBar(title: Text('${1:Title}')),",
+      "  body: ${0:const Placeholder()},",
+      ")"
+    ]
+  },
+  "Text": {
+    "prefix": "ftxt",
+    "description": "Text",
+    "body": "Text('${1:text}')"
+  },
+  "Icon": {
+    "prefix": "fic",
+    "description": "Icon from Icons",
+    "body": "Icon(Icons.${1:clear})"
+  },
+  "ElevatedButton": {
+    "prefix": "felbtn",
+    "description": "ElevatedButton with a text",
+    "body": [
+      "ElevatedButton(",
+      "  onPressed: () {",
+      "    $0",
+      "  },",
+      "  child: Text('${1:Button label}'),",
+      ")"
+    ]
+  },
+  "AnimatedSwitcher": {
+    "prefix": ["switcher", "animatedSwitcher"],
+    "description": "AnimatedSwitcher that shows or hides a child",
+    "body": [
+      "AnimatedSwitcher(",
+      "  duration: const Duration(milliseconds: 350),",
+      "  child: ${1:isVisible} ? ${0:const Placeholder()} : const SizedBox.shrink(),",
+      ")"
+    ]
+  },
+  "RepaintBoundary": {
+    "prefix": ["repBound", "repaintBoundary"],
+    "description": "RepaintBoundary with a key",
+    "body": [
+      "RepaintBoundary(",
+      "  key: ValueKey<String>('${1:name}'),",
+      "  child: ${0:const Placeholder()},",
+      ")"
+    ]
+  },
+
+  // Builders
+  "Builder": {
+    "prefix": "builder",
+    "description": "Builder",
+    "body": "Builder(builder: (context) => ${0:const Placeholder()})"
+  },
+  "StatefulBuilder": {
+    "prefix": ["stfBuilder", "statefulBuilder"],
+    "description": "StatefulBuilder",
+    "body": "StatefulBuilder(builder: (context, setState) => ${0:const Placeholder()})"
+  },
+  "StreamBuilder": {
+    "prefix": ["strBuilder", "streamBuilder", "fstream"],
+    "description": "StreamBuilder with the error and loading states",
+    "body": [
+      "StreamBuilder<${1:Object}>(",
+      "  stream: ${2:stream},",
+      "  builder: (context, snapshot) {",
+      "    if (snapshot.hasError) {",
+      "      return Text('\\${snapshot.error}');",
+      "    }",
+      "    if (!snapshot.hasData) {",
+      "      return const Center(child: CircularProgressIndicator());",
+      "    }",
+      "    return ${0:const Placeholder()};",
+      "  },",
+      ")"
+    ]
+  },
+  "FutureBuilder": {
+    "prefix": ["futBuilder", "futureBuilder"],
+    "description": "FutureBuilder",
+    "body": [
+      "FutureBuilder<${1:Object}>(",
+      "  future: ${2:future},",
+      "  builder: (context, snapshot) {",
+      "    return ${0:const Placeholder()};",
+      "  },",
+      ")"
+    ]
+  },
+  "AnimatedBuilder": {
+    "prefix": ["animBuilder", "animatedBuilder"],
+    "description": "AnimatedBuilder with a child",
+    "body": [
+      "AnimatedBuilder(",
+      "  animation: ${1:animation},",
+      "  builder: (context, child) => ${0:const Placeholder()},",
+      "  child: ${2:const Placeholder()},",
+      ")"
+    ]
+  },
+  "ListenableBuilder": {
+    "prefix": ["lisBuilder", "listenableBuilder"],
+    "description": "ListenableBuilder with a child",
+    "body": [
+      "ListenableBuilder(",
+      "  listenable: ${1:listenable},",
+      "  builder: (context, child) => ${0:const Placeholder()},",
+      "  child: ${2:const Placeholder()},",
+      ")"
+    ]
+  },
+  "ValueListenableBuilder": {
+    "prefix": ["valLisBuilder", "valueListenableBuilder"],
+    "description": "ValueListenableBuilder with a child",
+    "body": [
+      "ValueListenableBuilder<${1:int}>(",
+      "  valueListenable: ${2:valueListenable},",
+      "  builder: (context, value, child) => ${0:const Placeholder()},",
+      "  child: ${3:const Placeholder()},",
+      ")"
+    ]
+  },
+  "TweenAnimationBuilder": {
+    "prefix": ["tweenAnimBuilder", "tweenAnimationBuilder"],
+    "description": "TweenAnimationBuilder with a Tween",
+    "body": [
+      "TweenAnimationBuilder<${1:double}>(",
+      "  tween: Tween<$1>(begin: ${2:0}, end: ${3:1}),",
+      "  duration: const Duration(milliseconds: ${4:350}),",
+      "  builder: (context, value, child) => ${0:const Placeholder()},",
+      ")"
+    ]
+  },
+  "OrientationBuilder": {
+    "prefix": ["orientBuilder", "orientationBuilder"],
+    "description": "OrientationBuilder",
+    "body": [
+      "OrientationBuilder(",
+      "  builder: (context, orientation) {",
+      "    return ${0:const Placeholder()};",
+      "  },",
+      ")"
+    ]
+  },
+  "LayoutBuilder": {
+    "prefix": ["layBuilder", "layoutBuilder"],
+    "description": "LayoutBuilder",
+    "body": [
+      "LayoutBuilder(",
+      "  builder: (context, constraints) {",
+      "    return ${0:const Placeholder()};",
+      "  },",
+      ")"
+    ]
+  },
+
+  // Scrolling
+  "ListView.builder": {
+    "prefix": "listViewBuilder",
+    "description": "ListView.builder",
+    "body": [
+      "ListView.builder(",
+      "  itemCount: ${1:1},",
+      "  itemBuilder: (context, index) => ${0:const Placeholder()},",
+      ")"
+    ]
+  },
+  "ListView.separated": {
+    "prefix": "listViewSeparated",
+    "description": "ListView.separated with dividers",
+    "body": [
+      "ListView.separated(",
+      "  itemCount: ${1:1},",
+      "  separatorBuilder: (context, index) => ${2:const Divider()},",
+      "  itemBuilder: (context, index) => ${0:const Placeholder()},",
+      ")"
+    ]
+  },
+  "GridView.builder": {
+    "prefix": "gridViewBuilder",
+    "description": "GridView.builder with a number of columns",
+    "body": [
+      "GridView.builder(",
+      "  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(",
+      "    crossAxisCount: ${1:2},",
+      "  ),",
+      "  itemCount: ${2:2},",
+      "  itemBuilder: (context, index) => ${0:const Placeholder()},",
+      ")"
+    ]
+  },
+  "GridView.count": {
+    "prefix": "gridViewCount",
+    "description": "GridView.count with a number of columns",
+    "body": [
+      "GridView.count(",
+      "  crossAxisCount: ${1:2},",
+      "  crossAxisSpacing: ${2:1},",
+      "  mainAxisSpacing: ${3:2},",
+      "  children: <Widget>[${0:const Placeholder()}],",
+      ")"
+    ]
+  },
+  "GridView.extent": {
+    "prefix": "gridViewE",
+    "description": "GridView.extent with the largest width of a tile",
+    "body": [
+      "GridView.extent(",
+      "  maxCrossAxisExtent: ${1:200},",
+      "  children: <Widget>[${0:const Placeholder()}],",
+      ")"
+    ]
+  },
+  "CustomScrollView": {
+    "prefix": "customScrollV",
+    "description": "CustomScrollView with slivers",
+    "body": "CustomScrollView(slivers: <Widget>[$0])"
+  },
+  "SingleChildScrollView": {
+    "prefix": "singleChildSV",
+    "description": "SingleChildScrollView with a column",
+    "body": [
+      "SingleChildScrollView(",
+      "  controller: ${1:controller},",
+      "  child: Column(children: <Widget>[${0:const Placeholder()}]),",
+      ")"
+    ]
+  },
+
+  // Layout
+  "Row": {
+    "prefix": ["row", "frow"],
+    "description": "Row with children",
+    "body": [
+      "Row(",
+      "  mainAxisSize: MainAxisSize.${1|min,max|},",
+      "  mainAxisAlignment: MainAxisAlignment.${2|start,end,center,spaceBetween,spaceAround,spaceEvenly|},",
+      "  crossAxisAlignment: CrossAxisAlignment.${3|start,end,center,stretch,baseline|},",
+      "  children: <Widget>[${0:const Placeholder()}],",
+      ")"
+    ]
+  },
+  "Column": {
+    "prefix": ["col", "column", "fcol"],
+    "description": "Column with children",
+    "body": [
+      "Column(",
+      "  mainAxisSize: MainAxisSize.${1|min,max|},",
+      "  mainAxisAlignment: MainAxisAlignment.${2|start,end,center,spaceBetween,spaceAround,spaceEvenly|},",
+      "  crossAxisAlignment: CrossAxisAlignment.${3|start,end,center,stretch,baseline|},",
+      "  children: <Widget>[${0:const Placeholder()}],",
+      ")"
+    ]
+  },
+  "Wrap": {
+    "prefix": "wrap",
+    "description": "Wrap with children",
+    "body": [
+      "Wrap(",
+      "  direction: Axis.${1|horizontal,vertical|},",
+      "  spacing: ${2:8},",
+      "  runSpacing: ${3:4},",
+      "  alignment: WrapAlignment.${4|start,end,center,spaceBetween,spaceAround,spaceEvenly|},",
+      "  crossAxisAlignment: WrapCrossAlignment.${5|start,end,center|},",
+      "  verticalDirection: VerticalDirection.${6|down,up|},",
+      "  children: <Widget>[${0:const Placeholder()}],",
+      ")"
+    ]
+  },
+  "Stack": {
+    "prefix": "stack",
+    "description": "Stack with children",
+    "body": [
+      "Stack(",
+      "  alignment: Alignment.${1|topLeft,topCenter,center|},",
+      "  children: <Widget>[${0:const Placeholder()}],",
+      ")"
+    ]
+  },
+  "FittedBox": {
+    "prefix": "fittedbox",
+    "description": "FittedBox with a child",
+    "body": [
+      "FittedBox(",
+      "  fit: BoxFit.${1|scaleDown,fill,contain,cover,fitWidth,fitHeight,none|},",
+      "  alignment: Alignment.${2:center},",
+      "  child: ${0:const Placeholder()},",
+      ")"
+    ]
+  },
+  "Container": {
+    "prefix": "fcont",
+    "description": "Container with a child",
+    "body": "Container(child: ${0:const Placeholder()})"
+  },
+  "Center": {
+    "prefix": "fcent",
+    "description": "Center with a child",
+    "body": "Center(child: ${0:const Placeholder()})"
+  },
+  "Expanded": {
+    "prefix": "fex",
+    "description": "Expanded with a child",
+    "body": "Expanded(child: ${0:const Placeholder()})"
+  },
+  "SizedBox": {
+    "prefix": "fszb",
+    "description": "SizedBox with a width and a height",
+    "body": "SizedBox(width: ${1:0}, height: ${2:0})"
+  },
+  "SizedBox with a width": {
+    "prefix": "fszbw",
+    "description": "SizedBox with a width",
+    "body": "SizedBox(width: ${1:0})"
+  },
+  "SizedBox with a height": {
+    "prefix": "fszbh",
+    "description": "SizedBox with a height",
+    "body": "SizedBox(height: ${1:0})"
+  },
+  "EdgeInsets.all": {
+    "prefix": "fedgall",
+    "description": "EdgeInsets.all",
+    "body": "EdgeInsets.all(${1:32})"
+  },
+  "EdgeInsets.only": {
+    "prefix": "fedgonly",
+    "description": "EdgeInsets.only",
+    "body": "EdgeInsets.only($1)"
+  },
+  "EdgeInsets.symmetric": {
+    "prefix": "fedgsym",
+    "description": "EdgeInsets.symmetric, vertical and horizontal",
+    "body": "EdgeInsets.symmetric(vertical: ${1:8}, horizontal: ${2:8})"
+  },
+  "EdgeInsets.symmetric, vertical": {
+    "prefix": "fedgsymv",
+    "description": "EdgeInsets.symmetric, vertical",
+    "body": "EdgeInsets.symmetric(vertical: ${1:8})"
+  },
+  "EdgeInsets.symmetric, horizontal": {
+    "prefix": "fedgsymh",
+    "description": "EdgeInsets.symmetric, horizontal",
+    "body": "EdgeInsets.symmetric(horizontal: ${1:8})"
+  },
+
+  // Language
+  "Field": {
+    "prefix": "dinvar",
+    "description": "Public variable with a type",
+    "body": "${1:dynamic} ${2:variableName};"
+  },
+  "Private field": {
+    "prefix": "dprinvar",
+    "description": "Private variable with a type",
+    "body": "${1:dynamic} _${2:variableName};"
+  },
+  "var": {
+    "prefix": "dvar",
+    "description": "var with a value",
+    "body": "var ${1:variableName} = ${0:''};"
+  },
+  "final": {
+    "prefix": "dfinal",
+    "description": "final variable with a type and a value",
+    "body": "final ${1:String} ${2:variableName} = ${0:''};"
+  },
+  "const": {
+    "prefix": "dconst",
+    "description": "const with a type and a value",
+    "body": "const ${1:String} ${2:variableName} = ${0:''};"
+  },
+  "List": {
+    "prefix": "dlist",
+    "description": "List variable",
+    "body": "List<${1:dynamic}> ${2:listName} = <$1>[$0];"
+  },
+  "Map": {
+    "prefix": "dmap",
+    "description": "Map variable",
+    "body": "Map<${1:dynamic}, ${2:dynamic}> ${3:mapName} = <$1, $2>{$0};"
+  },
+  "Set": {
+    "prefix": "dset",
+    "description": "Set variable",
+    "body": "Set<${1:dynamic}> ${2:setName} = <$1>{$0};"
+  },
+  "Getter": {
+    "prefix": "dgetarr",
+    "description": "Getter with an arrow, for a private field",
+    "body": "${1:dynamic} get ${2:name} => ${0:_$2};"
+  },
+  "Method": {
+    "prefix": "dmt",
+    "description": "Public method",
+    "body": [
+      "${1:void} ${2:methodName}($3) {",
+      "  $0",
+      "}"
+    ]
+  },
+  "Private method": {
+    "prefix": "dprmt",
+    "description": "Private method",
+    "body": [
+      "${1:void} _${2:methodName}($3) {",
+      "  $0",
+      "}"
+    ]
+  },
+  "Arrow function": {
+    "prefix": "darr",
+    "description": "Public method with an arrow",
+    "body": "${1:Object?} ${2:methodName}($3) => ${0:null};"
+  },
+  "Private arrow function": {
+    "prefix": "dprarr",
+    "description": "Private method with an arrow",
+    "body": "${1:Object?} _${2:methodName}($3) => ${0:null};"
+  },
+  "Anonymous function": {
+    "prefix": "dan",
+    "description": "Anonymous function",
+    "body": [
+      "($1) {",
+      "  $0",
+      "}"
+    ]
+  },
+  "Constructor with named parameters": {
+    "prefix": "dopnctor",
+    "description": "Constructor with a named parameter",
+    "body": "${1:${TM_FILENAME_BASE/(.*)/${1:/pascalcase}/}}({required this.${2:name}});"
+  },
+  "toString": {
+    "prefix": "toStr",
+    "description": "toString method",
+    "body": [
+      "@override",
+      "String toString() => '$0';"
+    ]
+  },
+  "hashCode and ==": {
+    "prefix": ["hashCode", "equals", "=="],
+    "description": "hashCode and operator ==",
+    "body": [
+      "@override",
+      "int get hashCode => ${1:id}.hashCode;",
+      "",
+      "@override",
+      "bool operator ==(Object other) =>",
+      "    identical(this, other) || other is ${2:${TM_FILENAME_BASE/(.*)/${1:/pascalcase}/}} && $1 == other.$1;"
+    ]
+  },
+  "noSuchMethod": {
+    "prefix": ["nosm", "noSuchMethod"],
+    "description": "noSuchMethod method",
+    "body": [
+      "@override",
+      "dynamic noSuchMethod(Invocation invocation) => ${0:super.noSuchMethod(invocation)};"
+    ]
+  },
+  "Loop in reverse": {
+    "prefix": "reverseList",
+    "description": "for loop from the last item to the first",
+    "body": [
+      "for (var i = ${1:list}.length - 1; i >= 0; i--) {",
+      "  $0",
+      "}"
+    ]
+  },
+  "Stopwatch": {
+    "prefix": "stopwatch",
+    "description": "Stopwatch that logs the time of a block",
+    "body": [
+      "final stopwatch = Stopwatch()..start();",
+      "try {",
+      "  $0",
+      "} finally {",
+      "  log(",
+      "    '\\${(stopwatch..stop()).elapsedMicroseconds} μs',",
+      "    name: '${1:stopwatch}',",
+      "    level: 100,",
+      "  );",
+      "}"
+    ]
+  },
+  "Widget test": {
+    "prefix": ["testWidget", "widgetTest"],
+    "description": "testWidgets with a description",
+    "body": [
+      "testWidgets('${1:test description}', (tester) async {",
+      "  $0",
+      "});"
+    ]
+  },
+  "Pragma": {
+    "prefix": ["pragma", "@pragma"],
+    "description": "@pragma for the compiler",
+    "body": "@pragma('${1|vm:entry-point,vm:never-inline,vm:prefer-inline,dart2js:tryInline,vm:notify-debugger-on-exception,vm:invisible,vm:always-consider-inlining,flutter:keep-to-string,flutter:keep-to-string-in-subtypes|}')"
+  },
+  "Deprecated": {
+    "prefix": ["deprecated", "@deprecated"],
+    "description": "@Deprecated with a reason",
+    "body": "@Deprecated('${1:Reason}')"
+  },
+  "Annotation of meta": {
+    "prefix": ["meta", "@meta", "@annotation", "annotation"],
+    "description": "Annotation of package:meta",
+    "body": "@${1|immutable,useResult,internal,protected,literal,mustCallSuper,sealed,factory,visibleForOverriding,visibleForTesting,experimental,nonVirtual,doNotStore,optionalTypeArgs|}"
+  },
+  "Coverage": {
+    "prefix": "coverage",
+    "description": "Comment that leaves code out of the test coverage",
+    "body": "// coverage:${1|ignore-line,ignore-start,ignore-end,ignore-file|}"
+  },
+  "Divider": {
+    "prefix": ["dvd", "divider_comment"],
+    "description": "Comment line between sections",
+    "body": [
+      "// --- $1 --- //",
+      "",
+      "$0"
+    ]
+  },
+
+  // Imports, exports and parts
+  "Import of Material": {
+    "prefix": "fimpmat",
+    "description": "Import of the Material library",
+    "body": "import '${1|package:flutter/material.dart,package:material_ui/material_ui.dart|}';"
+  },
+  "Import of meta": {
+    "prefix": "dimpmeta",
+    "description": "Import of package:meta",
+    "body": "import 'package:meta/meta.dart';"
+  },
+  "Import of dart:convert": {
+    "prefix": "dconvert",
+    "description": "Import of dart:convert",
+    "body": "import 'dart:convert';"
+  },
+  "Import with a prefix": {
+    "prefix": "dimpas",
+    "description": "Import with as",
+    "body": "import '${1:dart:math}' as ${2:math};"
+  },
+  "Import with show": {
+    "prefix": "dimpshow",
+    "description": "Import with show",
+    "body": "import '${1:dart:math}' show ${2:Random};"
+  },
+  "Import with hide": {
+    "prefix": "dimphide",
+    "description": "Import with hide",
+    "body": "import '${1:dart:math}' hide ${2:Random};"
+  },
+  "Deferred import": {
+    "prefix": "dimplazy",
+    "description": "Import with deferred as",
+    "body": "import '${1:dart:math}' deferred as ${2:math};"
+  },
+  "Export with show": {
+    "prefix": "dexshow",
+    "description": "Export with show",
+    "body": "export '${1:dart:math}' show ${2:Random};"
+  },
+  "Export with hide": {
+    "prefix": "dexhide",
+    "description": "Export with hide",
+    "body": "export '${1:dart:math}' hide ${2:Random};"
+  },
+  "Conditional import": {
+    "prefix": ["conditional", "conditional_imports", "import_conditional"],
+    "description": "Import by platform: a stub, the web and native",
+    "body": [
+      "import '${1:stub.dart}'",
+      "    if (dart.library.js_interop) '${2:js.dart}'",
+      "    if (dart.library.io) '${3:io.dart}';"
+    ]
+  },
+  "Part": {
+    "prefix": "part",
+    "description": "Part with the generated code of the file",
+    "body": "part '${TM_FILENAME_BASE}.g.dart';"
+  },
+  "Mocks": {
+    "prefix": "mocks",
+    "description": "Import of the generated mocks of the file",
+    "body": "import '${TM_FILENAME_BASE}.mocks.dart';"
+  },
+
+  // Documentation comments
+  "Template": {
+    "prefix": ["newtmpl", "@template", "template", "doc-new-template", "doc-new-macro", "@doc-template"],
+    "description": "Template for documentation comments",
+    "body": [
+      "/// {@template ${1:$TM_FILENAME_BASE}}",
+      "/// ${0:Body of the template}",
+      "/// {@endtemplate}"
+    ]
+  },
+  "Macro": {
+    "prefix": ["usetmpl", "@macro", "macro", "doc-use-template", "doc-use-macro", "@doc-macro"],
+    "description": "Macro that shows a documentation template",
+    "body": "/// {@macro ${1:$TM_FILENAME_BASE}}"
+  },
+  "Category": {
+    "prefix": ["doc-category", "@doc-category"],
+    "description": "Category of a documentation comment",
+    "body": "/// {@${1|category,subCategory|} $0}"
+  },
+  "Image": {
+    "prefix": ["doc-image", "@doc-image"],
+    "description": "Image in a documentation comment",
+    "body": "/// ![${1:Description}](${0:https://host.tld/path/to/image.png})"
+  },
+  "Animation": {
+    "prefix": ["doc-animation", "@doc-animation"],
+    "description": "Animation in a documentation comment",
+    "body": "/// {@animation ${1:100} ${2:200} ${0:https://host.tld/path/to/video.mp4}}"
+  },
+  "HTML": {
+    "prefix": ["doc-html", "@inject-html", "inject-html", "@doc-html"],
+    "description": "HTML in a documentation comment",
+    "body": [
+      "/// {@inject-html}",
+      "/// ${0:<p>The HTML to inject.</p>}",
+      "/// {@end-inject-html}"
+    ]
+  }
+}

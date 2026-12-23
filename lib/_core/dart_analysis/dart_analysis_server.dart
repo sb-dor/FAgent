@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter_code_agent/_core/dart_analysis/analyzed_files.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/lsp_connection.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/lsp_process.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_completion.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_hover.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_signature.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_location.dart';
 import 'package:l/l.dart';
 import 'package:path/path.dart' as p;
@@ -78,6 +80,12 @@ final class DartAnalysisServer {
             },
             'definition': <String, Object?>{'linkSupport': true},
             'references': <String, Object?>{},
+            'signatureHelp': <String, Object?>{
+              'signatureInformation': <String, Object?>{
+                'documentationFormat': <String>['markdown', 'plaintext'],
+                'parameterInformation': <String, Object?>{'labelOffsetSupport': true},
+              },
+            },
             'formatting': <String, Object?>{},
           },
         },
@@ -132,7 +140,7 @@ final class DartAnalysisServer {
       _connection.notify('textDocument/didOpen', <String, Object?>{
         'textDocument': <String, Object?>{
           'uri': _uri(path),
-          'languageId': 'dart',
+          'languageId': lspLanguageOf(path),
           'version': version,
           'text': text,
         },
@@ -153,7 +161,7 @@ final class DartAnalysisServer {
   });
 
   /// The completions at [position] of the open [path].
-  Future<List<DartCompletion>> complete(String path, LspPosition position) async {
+  Future<DartCompletionAnswer> complete(String path, LspPosition position) async {
     final result = await _connection.request('textDocument/completion', <String, Object?>{
       'textDocument': <String, Object?>{'uri': _uri(path)},
       'position': position.toJson(),
@@ -163,7 +171,10 @@ final class DartAnalysisServer {
       final List<Object?> list => list,
       _ => const <Object?>[],
     };
-    return <DartCompletion>[for (final item in items) ?DartCompletion.fromJson(item)];
+    return (
+      items: <DartCompletion>[for (final item in items) ?DartCompletion.fromJson(item)],
+      incomplete: result is Map && result['isIncomplete'] == true,
+    );
   }
 
   /// [completion] with the parts the server sends only on demand (an `import` to add).
@@ -183,6 +194,12 @@ final class DartAnalysisServer {
   /// The declaration and dartdoc of the name at [position] of [path]; `null` where there is none.
   Future<DartHover?> hover(String path, LspPosition position) async =>
       DartHover.fromJson(await _connection.request('textDocument/hover', _at(path, position)));
+
+  /// The signature of the call around [position] of [path]; `null` outside a call.
+  Future<DartSignature?> signature(String path, LspPosition position) async =>
+      DartSignature.fromJson(
+        await _connection.request('textDocument/signatureHelp', _at(path, position)),
+      );
 
   /// Where the name at [position] of [path] is declared.
   Future<List<LspLocation>> definition(String path, LspPosition position) async =>

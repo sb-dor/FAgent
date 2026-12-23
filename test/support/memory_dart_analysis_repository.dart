@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_completion.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_hover.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_signature.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_location.dart';
 import 'package:flutter_code_agent/code_view/data/dart_analysis_repository.dart';
 import 'package:flutter_code_agent/code_view/models/dart_analysis_status.dart';
@@ -17,6 +18,12 @@ final class MemoryDartAnalysisRepository implements IDartAnalysisRepository {
   /// Answers [complete]; empty when `null`.
   FutureOr<List<DartCompletion>> Function(String path, String text, LspPosition position)?
   onComplete;
+
+  /// Whether [complete] marks its answer as incomplete.
+  bool incomplete = false;
+
+  /// Answers [signature]; `null` when not set.
+  FutureOr<DartSignature?> Function(String path, String text, LspPosition position)? onSignature;
 
   /// Answers [resolve]; the item itself when `null`.
   FutureOr<DartCompletion> Function(DartCompletion completion)? onResolve;
@@ -35,7 +42,8 @@ final class MemoryDartAnalysisRepository implements IDartAnalysisRepository {
   /// Answers [format]; `null` when not set.
   FutureOr<List<LspTextEdit>?> Function(String path, String text)? onFormat;
 
-  /// `open`, `change`, `close` and `complete` calls in order, with their path and text.
+  /// `open`, `change`, `close`, `complete` and `signature` calls in order, with their path and
+  /// text.
   final List<(String, String, String?)> calls = <(String, String, String?)>[];
 
   /// The caret of every [complete], in order.
@@ -76,10 +84,17 @@ final class MemoryDartAnalysisRepository implements IDartAnalysisRepository {
   void close(String path) => calls.add(('close', path, null));
 
   @override
-  Future<List<DartCompletion>> complete(String path, String text, LspPosition position) async {
+  Future<DartCompletionAnswer> complete(String path, String text, LspPosition position) async {
     calls.add(('complete', path, text));
     positions.add(position);
-    return await onComplete?.call(path, text, position) ?? const <DartCompletion>[];
+    final items = await onComplete?.call(path, text, position) ?? const <DartCompletion>[];
+    return (items: items, incomplete: incomplete);
+  }
+
+  @override
+  Future<DartSignature?> signature(String path, String text, LspPosition position) async {
+    calls.add(('signature', path, text));
+    return await onSignature?.call(path, text, position);
   }
 
   @override

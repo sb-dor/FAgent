@@ -99,10 +99,11 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # Built-in skills and rules. Flutter does not take subfolders on its own, so every folder is
+  # Built-in skills, rules and snippets. Flutter does not take subfolders on its own, so every folder is
   # listed.
   assets:
     - assets/knowledge/rules/
+    - assets/snippets/
     - assets/project_template/architecture/
     - assets/project_template/architecture/lib/
     - assets/project_template/architecture/lib/_core/utils/

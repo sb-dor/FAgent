@@ -58,6 +58,9 @@ enum DartCompletionKind {
   };
 }
 
+/// The server's completions; [incomplete] when it left some out, so a longer word must ask again.
+typedef DartCompletionAnswer = ({List<DartCompletion> items, bool incomplete});
+
 /// {@template dart_completion}
 /// One entry of the analysis server's completion list.
 /// {@endtemplate}

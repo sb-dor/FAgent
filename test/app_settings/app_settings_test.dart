@@ -324,6 +324,19 @@ void main() {
     expect(off, isNot(const AppSettings()));
   });
 
+  test('flutterSnippets defaults to true, round-trips, and a non-bool is true', () {
+    expect(const AppSettings().flutterSnippets, isTrue);
+    final off = const AppSettings().copyWith(flutterSnippets: false);
+    expect(off.copyWith().flutterSnippets, isFalse);
+    expect(AppSettings.fromJson(off.toJson()).flutterSnippets, isFalse);
+    expect(
+      AppSettings.fromJson(const <String, Object?>{'flutterSnippets': 'no'}).flutterSnippets,
+      isTrue,
+    );
+    expect(off, isNot(const AppSettings()));
+    expect(off.hashCode, isNot(const AppSettings().hashCode));
+  });
+
   test('crashReports defaults to false and crashReportsSince round-trips in UTC', () {
     expect(const AppSettings().crashReports, isFalse);
     expect(const AppSettings().crashReportsSince, isNull);

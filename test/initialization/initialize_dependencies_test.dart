@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_code_agent/initialization/data/initialization.dart';
 import 'package:flutter_code_agent/initialization/data/initialize_dependencies.dart';
+import 'package:flutter_code_agent/initialization/models/dependencies.dart';
 import 'package:flutter_code_agent/initialization/models/initialization_exception.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -45,6 +47,19 @@ void main() {
 
   test('every closer belongs to a step', () {
     expect(initializationStepsForTest.keys, containsAll(initializationClosersForTest.keys));
+  });
+
+  test('the snippets repository has a closer, so its watcher stops', () {
+    expect(initializationClosersForTest.keys, contains('Create snippets repository'));
+  });
+
+  test('the notices of the snippets are registered at startup, once over two runs', () async {
+    final register = initializationStepsForTest['Register snippet licences']!;
+    for (var i = 0; i < 2; i++) {
+      await register(Dependencies());
+    }
+    final entries = await LicenseRegistry.licenses.toList();
+    expect(entries.expand((entry) => entry.packages), <String>['Flutter Snippets', 'Flutter Plus']);
   });
 
   test('the custom agents are followed through the agents repository, once it exists', () {

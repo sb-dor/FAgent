@@ -58,6 +58,12 @@ To the [Flutter 🎯 Dart](https://t.me/ru_dart) community, whose discussions be
 to [Michael Lazebny](https://lazebny.io) and [PlugFox](https://plugfox.dev) for their articles and
 templates.
 
+The built-in snippets are based on two extensions for Visual Studio Code, both under the MIT licence:
+[Flutter Snippets](https://marketplace.visualstudio.com/items?itemName=alexisvt.flutter-snippets) by
+alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
+[Flutter Plus](https://marketplace.visualstudio.com/items?itemName=plugfox.flutter-plus) by PlugFox
+([notice](assets/snippets/LICENSE-flutter-plus.txt)).
+
 ## Features
 
 ### Chat with your agent
@@ -90,9 +96,19 @@ templates.
 - **Chat | Both | Code** switch (⌘1, ⌘2, ⌘3): only the chat, only the code, or both side by side. The
   explorer, tabs and editor stay in sync with what the agent writes on disk.
 - One `dart language-server` per project, running only while its code is in use: completion with
-  Flutter snippets (`stful`, `stless`) and auto-imports, errors and warnings in the editor, hover
-  documentation, go to definition (F12, ⌘-click), find references (⇧F12), back and forward, format
-  on save (⇧⌥F).
+  auto-imports, errors and warnings in the editor, hover documentation, go to definition (F12,
+  ⌘-click), find references (⇧F12), back and forward, format on save (⇧⌥F).
+- **Snippets**: 104 for Flutter (`stl`, `stf`, `initS`, `row`, …) besides the server's own (`stful`,
+  `stless`), offered from the second letter. Tab goes from stop to stop, and a stop with a choice
+  opens a list. They come from [Flutter Snippets](#thanks) and [Flutter Plus](#thanks), brought up to
+  date; a switch in Settings turns them off.
+- **Your own snippets** in the format of VS Code's `dart.json`: **Settings → General → My snippets**
+  opens the file, and a saved change works at once. It is
+  `~/Library/Application Support/com.bdaynabday.flutterCodeAgent/snippets/dart.json`.
+- **Parameter hints**: after `(` or `,` in a call, or on ⇧⌘Space, a card shows the signature with the
+  current parameter in bold.
+- **`pubspec.yaml`**: package names from pub.dev, the latest version after `name: `, and the errors in
+  the file.
 
 ### Flutter rules, built in
 
@@ -152,8 +168,8 @@ the same every time:
 ![Settings: the agents](docs/images/settings.png)
 
 Agents with their sign-in status and the default one, MCP servers (passed to every session, turned
-on per project), permission rules, the Flutter SDK, appearance (theme, density), the language
-(English, Russian) and keyboard shortcuts.
+on per project), permission rules, the Flutter SDK, snippets, appearance (theme, density), the
+language (English, Russian), keyboard shortcuts and the open-source licences.
 
 Environment variables, HTTP headers and `--dart-define` values you type for custom agents, MCP
 servers and runs can be hidden with a toggle, and are kept unencrypted in the app's database on this
