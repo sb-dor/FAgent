@@ -5,19 +5,19 @@ Act 1 (grill) complete — plan locked with the user. MAX_ROUNDS=5.
 
 План пока не готов к реализации: есть несколько блокеров, нарушающих собственные критерии M1.
 
-1. **[Блокер] Заявленный auth-flow несовместим с typed API SDK.** `ClientCapabilities` не содержит `auth`, поэтому `auth.terminal: true` нельзя отправить обычным `AcpClientApp.v1`; кроме того, stable `AuthMethod` моделирует только `type: agent` и теряет terminal-specific `args` ([SDK models.dart](/Users/avaz/.pub-cache/hosted/pub.dev/dart_acp_sdk-0.1.1/lib/src/protocol/v1/generated/stable/models.dart:1567), [auth union](/Users/avaz/.pub-cache/hosted/pub.dev/dart_acp_sdk-0.1.1/lib/src/protocol/v1/generated/stable/models.dart:720)).  
+1. **[Блокер] Заявленный auth-flow несовместим с typed API SDK.** `ClientCapabilities` не содержит `auth`, поэтому `auth.terminal: true` нельзя отправить обычным `AcpClientApp.v1`; кроме того, stable `AuthMethod` моделирует только `type: agent` и теряет terminal-specific `args` ([SDK models.dart](~/.pub-cache/hosted/pub.dev/dart_acp_sdk-0.1.1/lib/src/protocol/v1/generated/stable/models.dart:1567), [auth union](~/.pub-cache/hosted/pub.dev/dart_acp_sdk-0.1.1/lib/src/protocol/v1/generated/stable/models.dart:720)).  
    Исправление: объявлять поддерживаемый адаптером `_meta["terminal-auth"]`, читать команду из raw `_meta` либо реализовать custom initialize codec и покрыть initialize реальным контрактным тестом 0.96.0.
 
-2. **[Блокер] «Сырой журнал ACP» фактически не обеспечен.** Stable `SessionUpdateCodec` бросает `FormatException` на неизвестных discriminator, а повторная сериализация typed-модели уже не является исходным JSON ([SDK models.dart](/Users/avaz/.pub-cache/hosted/pub.dev/dart_acp_sdk-0.1.1/lib/src/protocol/v1/generated/stable/models.dart:11155)).  
+2. **[Блокер] «Сырой журнал ACP» фактически не обеспечен.** Stable `SessionUpdateCodec` бросает `FormatException` на неизвестных discriminator, а повторная сериализация typed-модели уже не является исходным JSON ([SDK models.dart](~/.pub-cache/hosted/pub.dev/dart_acp_sdk-0.1.1/lib/src/protocol/v1/generated/stable/models.dart:11155)).  
    Исправление: перехватывать и сохранять raw JSON-RPC params middleware-слоем до typed decode, а неизвестные варианты отображать как диагностические события.
 
-3. **[Блокер] Безопасный permission mode не гарантирован.** Подтверждение `bypassPermissions` предусмотрено только при переключении UI, но новая/загруженная сессия может унаследовать `acceptEdits`, `auto` или `bypassPermissions` из `.claude/settings.json` либо transcript ([план](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:93)).  
+3. **[Блокер] Безопасный permission mode не гарантирован.** Подтверждение `bypassPermissions` предусмотрено только при переключении UI, но новая/загруженная сессия может унаследовать `acceptEdits`, `auto` или `bypassPermissions` из `.claude/settings.json` либо transcript ([план](M1_PLAN.md:93)).  
    Исправление: до разблокировки composer принудительно установить `default/manual` или запросить и сохранить явное согласие на найденный небезопасный режим.
 
-4. **[Блокер] Проектные hooks обходят `request_permission`.** Сам план признаёт исполнение `.claude/` hooks, но ограничивается предупреждением; SessionStart/другие hooks способны выполнить код до карточки разрешения ([план](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:143)).  
+4. **[Блокер] Проектные hooks обходят `request_permission`.** Сам план признаёт исполнение `.claude/` hooks, но ограничивается предупреждением; SessionStart/другие hooks способны выполнить код до карточки разрешения ([план](M1_PLAN.md:143)).  
    Исправление: добавить trust-gate на канонический путь до создания ACP-сессии и по умолчанию отключать project/local settings и hooks для недоверенных папок.
 
-5. **[Блокер] Обещание «каждая правка показана как diff» невыполнимо через `tool_call`.** Bash, hooks, formatter, subagent, бинарные и слишком большие файлы могут измениться без diff-события; это также противоречит roadmap с git-страховкой ([M1 plan](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:129), [roadmap](/Users/avaz/StudioProjects/flutter_agent/docs/PLAN.md:163)).  
+5. **[Блокер] Обещание «каждая правка показана как diff» невыполнимо через `tool_call`.** Bash, hooks, formatter, subagent, бинарные и слишком большие файлы могут измениться без diff-события; это также противоречит roadmap с git-страховкой ([M1 plan](M1_PLAN.md:129), [roadmap](PLAN.md:163)).  
    Исправление: делать неповреждающий baseline рабочего дерева перед ходом и вычислять фактический post-turn diff/список бинарных изменений либо ослабить критерий готовности.
 
 6. **[Высокий] `npx -y` исполняет скачанный код без закреплённой целостности.** Точная версия фиксирует имя релиза, но не доверенный SHA-512 и не устраняет runtime-install/lifecycle scripts.  
@@ -32,22 +32,22 @@ Act 1 (grill) complete — plan locked with the user. MAX_ROUNDS=5.
 9. **[Высокий] Ключ PermissionBroker не уникален для запроса.** Один tool call может запросить разрешение повторно, а несколько ожидающих запросов делают `sessionId + toolCallId` коллизионным; cancel и поздний клик также гоняются за одним Completer.  
    Исправление: ключевать по JSON-RPC requestId, хранить множество запросов на toolCall и завершать/удалять каждый idempotently ровно один раз.
 
-10. **[Высокий] Permission request не имеет места в журнале.** Схема перечисляет только `permission_response`, поэтому `PermissionItem` нельзя восстановить после перезапуска ([план](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:63)).  
+10. **[Высокий] Permission request не имеет места в журнале.** Схема перечисляет только `permission_response`, поэтому `PermissionItem` нельзя восстановить после перезапуска ([план](M1_PLAN.md:63)).  
     Исправление: сохранять отдельные `permission_request` и `permission_resolution` с requestId/toolCallId, а незавершённые запросы после restart помечать `stale/cancelled`.
 
-11. **[Высокий] Автоповтор последнего prompt после login может повторить побочные эффекты.** `authRequired` не доказывает, что до ошибки не было tool calls или файловых правок ([план](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:95)).  
+11. **[Высокий] Автоповтор последнего prompt после login может повторить побочные эффекты.** `authRequired` не доказывает, что до ошибки не было tool calls или файловых правок ([план](M1_PLAN.md:95)).  
     Исправление: после проверки auth восстановить сессию и показывать явную кнопку «Повторить», никогда не отправляя prompt автоматически.
 
 12. **[Высокий] `seq` не защищён от гонок.** Обычный индекс `(sessionId, seq)` допускает дубликаты, а события prompt, permission и stream будут записываться конкурентно.  
     Исправление: сделать composite `UNIQUE(sessionId, seq)` и выдавать seq одним сериализованным writer/transaction на сессию.
 
-13. **[Высокий] Live stream и drift watch будут дублировать события.** Живое событие сначала добавляется в UI, затем та же запись приходит из watch, но план не задаёт identity или reconciliation ([план](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:77)).  
+13. **[Высокий] Live stream и drift watch будут дублировать события.** Живое событие сначала добавляется в UI, затем та же запись приходит из watch, но план не задаёт identity или reconciliation ([план](M1_PLAN.md:77)).  
     Исправление: присваивать стабильный eventId до публикации и дедуплицировать overlay либо публиковать в UI только через единый durable event store.
 
-14. **[Высокий] Склейка чанков по одному `kind` неверна.** ACP прямо определяет `messageId` как границу сообщений ([SDK models.dart](/Users/avaz/.pub-cache/hosted/pub.dev/dart_acp_sdk-0.1.1/lib/src/protocol/v1/generated/stable/models.dart:2378)); соседние ответы одного kind могут быть ошибочно объединены.  
+14. **[Высокий] Склейка чанков по одному `kind` неверна.** ACP прямо определяет `messageId` как границу сообщений ([SDK models.dart](~/.pub-cache/hosted/pub.dev/dart_acp_sdk-0.1.1/lib/src/protocol/v1/generated/stable/models.dart:2378)); соседние ответы одного kind могут быть ошибочно объединены.  
     Исправление: группировать по `(sessionId, messageId, kind, parent/subagent)` и принудительно flush на completion, cancel, error, process exit и dispose.
 
-15. **[Высокий] Миграция 1→2 недоопределена.** Добавление non-null `isFlutter` в существующую таблицу требует default/backfill, а SQLite cascade не работает без `PRAGMA foreign_keys=ON` ([текущая БД](/Users/avaz/StudioProjects/flutter_agent/lib/src/common/database/database.dart:11)).  
+15. **[Высокий] Миграция 1→2 недоопределена.** Добавление non-null `isFlutter` в существующую таблицу требует default/backfill, а SQLite cascade не работает без `PRAGMA foreign_keys=ON` ([текущая БД](../lib/src/common/database/database.dart:11)).  
     Исправление: добавить `isFlutter` с безопасным default, выполнить app-level backfill, включить foreign keys в `beforeOpen` и сохранить schema snapshots для migration test.
 
 16. **[Высокий] Recovery через строку «не найдена» опасен.** Transient/auth/protocol error может быть ошибочно принят за потерю контекста; также не указано атомарное сохранение нового `acpSessionId`.  
@@ -65,7 +65,7 @@ Act 1 (grill) complete — plan locked with the user. MAX_ROUNDS=5.
 20. **[Средний] `configOptions` ошибочно сведены к dropdown.** ACP v1 SDK поддерживает как `select`, так и `boolean`, а неизвестные будущие варианты сейчас не имеют fallback.  
     Исправление: рендерить tagged union `select|boolean|unknown`, объявить соответствующие client capabilities и обновлять состояние только полным ответом агента.
 
-21. **[Средний] Архитектурная граница и закрытие stream не зафиксированы.** Фичи напрямую упоминают AgentHub, хотя правила требуют repository-обёртки процессов/drift, а у LiveSession event stream нет явного close path ([CLAUDE.md](/Users/avaz/StudioProjects/flutter_agent/CLAUDE.md:17), [stream rule](/Users/avaz/StudioProjects/flutter_agent/docs/AI_INSTRUCTIONS.md:530)).  
+21. **[Средний] Архитектурная граница и закрытие stream не зафиксированы.** Фичи напрямую упоминают AgentHub, хотя правила требуют repository-обёртки процессов/drift, а у LiveSession event stream нет явного close path ([CLAUDE.md](../CLAUDE.md:17), [stream rule](AI_INSTRUCTIONS.md:530)).  
     Исправление: определить repository interfaces между controllers и AgentHub/DB и закрывать все session controllers/subscriptions в `LiveSession.dispose` и `AgentHub.dispose`.
 
 22. **[Средний] `@file` не задаёт безопасную семантику пути.** `git ls-files` без NUL ломается на переводах строк, fallback может пройти по symlink наружу, а ручной `file://` некорректно кодирует пробелы и Unicode.  
@@ -108,37 +108,37 @@ VERDICT: REVISE
 
 Ревизия 2 существенно лучше. Достаточно закрыты пункты 1, 4, 7, 9–12, 15, 18, 20–23. Риски из пункта 6 и редактирование локальных логов явно приняты как trade-off. Однако остаются материальные проблемы.
 
-1. **[Блокер, прежний #5] `turn_files` всё ещё не находит все изменённые файлы.** Разница двух `git status` пропустит файл, который был ` M` или `??` до хода и остался в том же состоянии после изменения содержимого ([план](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:137)).  
+1. **[Блокер, прежний #5] `turn_files` всё ещё не находит все изменённые файлы.** Разница двух `git status` пропустит файл, который был ` M` или `??` до хода и остался в том же состоянии после изменения содержимого ([план](M1_PLAN.md:137)).  
    Исправление: сохранять baseline-хэши путей, уже присутствующих в исходном status, и сравнивать их содержимое после хода; добавить тесты для pre-dirty, untracked и rename.
 
-2. **[Блокер, новое] Очередь операций несовместима с немедленным cancel.** Если `prompt` занимает последовательную очередь до ответа конца хода, поставленный «в начало» `cancel` всё равно не сможет начаться ([план](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:65)).  
+2. **[Блокер, новое] Очередь операций несовместима с немедленным cancel.** Если `prompt` занимает последовательную очередь до ответа конца хода, поставленный «в начало» `cancel` всё равно не сможет начаться ([план](M1_PLAN.md:65)).  
    Исправление: вынести cancel в отдельный control lane и не удерживать session mutex во время ожидания ответа на уже отправленный prompt.
 
-3. **[Блокер, прежний #8] State machine содержит неверные переходы.** После `authRequired` во время `loading`/`creating` переход `needsAuth → idle` объявляет живой сессию, которая ещё не была загружена или создана; одновременно обещан restart по следующему prompt, но перехода `error → starting` нет ([план](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:72)).  
+3. **[Блокер, прежний #8] State machine содержит неверные переходы.** После `authRequired` во время `loading`/`creating` переход `needsAuth → idle` объявляет живой сессию, которая ещё не была загружена или создана; одновременно обещан restart по следующему prompt, но перехода `error → starting` нет ([план](M1_PLAN.md:72)).  
    Исправление: хранить прерванную setup-операцию, после входа повторять `load/new`, добавить `error → starting`, а `idle` устанавливать только после успешного setup.
 
-4. **[Высокий, новое] Аутентификация ошибочно моделируется как операция сессии.** Credentials и auth-процесс принадлежат общему процессу агента, поэтому две сессии могут параллельно запустить login и получить несогласованные состояния ([план](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:64)).  
+4. **[Высокий, новое] Аутентификация ошибочно моделируется как операция сессии.** Credentials и auth-процесс принадлежат общему процессу агента, поэтому две сессии могут параллельно запустить login и получить несогласованные состояния ([план](M1_PLAN.md:64)).  
    Исправление: сделать auth agent-scoped single-flight и после него переоценивать все `needsAuth`-сессии.
 
-5. **[Высокий, прежний #17] Process supervision остаётся открытым исследованием, а не реализуемым решением.** У `detachedWithStdio` отсутствует `exitCode`, и план не определяет гарантированный вызов `killpg`; это противоречит надёжному обнаружению завершения и уборке дерева ([план](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:43), [Dart API](/Users/avaz/development/flutter/bin/cache/dart-sdk/lib/io/process.dart:264)).  
+5. **[Высокий, прежний #17] Process supervision остаётся открытым исследованием, а не реализуемым решением.** У `detachedWithStdio` отсутствует `exitCode`, и план не определяет гарантированный вызов `killpg`; это противоречит надёжному обнаружению завершения и уборке дерева ([план](M1_PLAN.md:43), [Dart API](~/development/flutter/bin/cache/dart-sdk/lib/io/process.dart:264)).  
    Исправление: до реализации выбрать и описать конкретный supervisor, сохраняющий stdio и exit status и предоставляющий проверенный `setpgid/killpg`, включая orphan-тест на macOS.
 
-6. **[Высокий, прежние #2/#14] «Сырой журнал» конфликтует со склейкой чанков.** Нельзя одновременно хранить каждый исходный JSON-RPC frame без изменений и объединять несколько frames в одну строку `payload` ([raw transport](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:38), [schema](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:103)).  
+6. **[Высокий, прежние #2/#14] «Сырой журнал» конфликтует со склейкой чанков.** Нельзя одновременно хранить каждый исходный JSON-RPC frame без изменений и объединять несколько frames в одну строку `payload` ([raw transport](M1_PLAN.md:38), [schema](M1_PLAN.md:103)).  
    Исправление: сохранять каждый raw frame отдельным immutable event, а склейку выполнять только в `ChatTranscript.fold`, либо завести отдельную materialized-таблицу.
 
-7. **[Высокий, прежний #3] Критерий безопасности всё ещё противоречит выбранной модели.** Цель обещает карточку для каждого опасного действия, но `acceptEdits`/`auto` разрешают действия без карточки, а hooks запускаются после общего trust-диалога ([цель](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:9), [режимы](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:113)).  
+7. **[Высокий, прежний #3] Критерий безопасности всё ещё противоречит выбранной модели.** Цель обещает карточку для каждого опасного действия, но `acceptEdits`/`auto` разрешают действия без карточки, а hooks запускаются после общего trust-диалога ([цель](M1_PLAN.md:9), [режимы](M1_PLAN.md:113)).  
    Исправление: либо требовать явного согласия на все немануальные режимы, либо честно заменить критерий на «после доверия папке и согласно выбранному permission mode».
 
-8. **[Высокий, новое] Не определены lifetime и уникальность `SessionEventStore`.** «Одна на открытую сессию» не гарантирует singleton при двух подписчиках и допускает dispose после переключения UI, хотя агент продолжает работать в фоне ([план](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:92)).  
+8. **[Высокий, новое] Не определены lifetime и уникальность `SessionEventStore`.** «Одна на открытую сессию» не гарантирует singleton при двух подписчиках и допускает dispose после переключения UI, хотя агент продолжает работать в фоне ([план](M1_PLAN.md:92)).  
    Исправление: владеть store в app-scoped repository/AgentHub map по `sessionId`; UI только подписывается, а store живёт до завершения live-сессии или shutdown.
 
 9. **[Высокий, новое] Нет crash-consistency между журналом и ACP.** Не указано, что пользовательский prompt успешно сохранён до отправки; падение между send и async insert оставит агенту контекст, которого нет в локальной истории.  
    Исправление: коммитить prompt до `session/prompt`, публиковать события после успешной записи и явно обрабатывать отказ drift без отправки запроса.
 
-10. **[Средний, прежний #16] Recovery после `session/load` фактически предлагает только потерю контекста.** Для transient/auth ошибки есть кнопка новой сессии, но нет безопасного Retry, а состояние `error` не имеет выхода ([план](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:83)).  
+10. **[Средний, прежний #16] Recovery после `session/load` фактически предлагает только потерю контекста.** Для transient/auth ошибки есть кнопка новой сессии, но нет безопасного Retry, а состояние `error` не имеет выхода ([план](M1_PLAN.md:83)).  
     Исправление: добавить «Повторить load» с сохранением старого `acpSessionId`, а destructive reset оставить отдельным подтверждённым действием.
 
-11. **[Средний, прежний #19] Ограничение stderr может быть фиктивным, а auth output остаётся неограниченным.** Обычный `LineSplitter` накопит сколь угодно длинную строку до перевода строки; stdout/stderr login-процесса также не имеют кольца или byte limit ([план](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:45), [auth](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:145)).  
+11. **[Средний, прежний #19] Ограничение stderr может быть фиктивным, а auth output остаётся неограниченным.** Обычный `LineSplitter` накопит сколь угодно длинную строку до перевода строки; stdout/stderr login-процесса также не имеют кольца или byte limit ([план](M1_PLAN.md:45), [auth](M1_PLAN.md:145)).  
     Исправление: использовать byte-bounded incremental splitter и ограниченные кольцевые буферы для всех subprocess streams.
 
 VERDICT: REVISE
@@ -163,25 +163,25 @@ VERDICT: REVISE
 
 Revision 3 закрыла замечания 2–4, 6–8 и 10 второго раунда. Замечание 9 получило приемлемый явно описанный trade-off. Пункты 1, 5 и 11 закрыты не полностью, плюс появились новые гонки.
 
-1. **[Блокер, регрессия из #11] Ограничение stdout ломает ACP transport.** По плану stdout агента проходит через `BoundedLineSplitter` с лимитом 2000 символов, но именно stdout содержит исходные NDJSON frames, которые должны без изменений попасть в `RawMessageTap`; нормальный tool result легко длиннее 2000 символов ([transport](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:40), [лимит](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:51)).  
+1. **[Блокер, регрессия из #11] Ограничение stdout ломает ACP transport.** По плану stdout агента проходит через `BoundedLineSplitter` с лимитом 2000 символов, но именно stdout содержит исходные NDJSON frames, которые должны без изменений попасть в `RawMessageTap`; нормальный tool result легко длиннее 2000 символов ([transport](M1_PLAN.md:40), [лимит](M1_PLAN.md:51)).  
    Исправление: передавать stdout агента без изменений в `RawMessageTap`/`ndJsonStream`, ограничивая только agent stderr и stdout/stderr auth-процесса.
 
-2. **[Блокер, прежний #1] Baseline `turn_files` всё ещё гоняется с агентом.** В risks сказано, что хэширование выполняется в фоне и «не блокирует ход»; агент может изменить файл раньше вычисления исходного хэша, и изменение исчезнет из результата ([алгоритм](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:163), [risk](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:225)). Кроме того, `git hash-object --stdin-paths` принимает LF-разделённые имена и не имеет `-z`, поэтому ломается на допустимом имени с переводом строки.  
+2. **[Блокер, прежний #1] Baseline `turn_files` всё ещё гоняется с агентом.** В risks сказано, что хэширование выполняется в фоне и «не блокирует ход»; агент может изменить файл раньше вычисления исходного хэша, и изменение исчезнет из результата ([алгоритм](M1_PLAN.md:163), [risk](M1_PLAN.md:225)). Кроме того, `git hash-object --stdin-paths` принимает LF-разделённые имена и не имеет `-z`, поэтому ломается на допустимом имени с переводом строки.  
    Исправление: вычислять хэши точных путей из NUL-status средствами Dart или безопасными argv и обязательно завершать baseline до отправки `session/prompt`, блокируя только ход, но не UI.
 
-3. **[Высокий, развитие #9] Пакетная запись нарушает причинный порядок событий.** Raw `permission_request` получает `seq` в памяти и ждёт batch до 200 мс, затем `permission_resolution` с большим `seq` коммитится немедленно; при падении сохранится ответ без запроса ([порядок](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:114)). Это также противоречит утверждению, что `seq` выдаётся внутри транзакции ([schema](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:128)).  
+3. **[Высокий, развитие #9] Пакетная запись нарушает причинный порядок событий.** Raw `permission_request` получает `seq` в памяти и ждёт batch до 200 мс, затем `permission_resolution` с большим `seq` коммитится немедленно; при падении сохранится ответ без запроса ([порядок](M1_PLAN.md:114)). Это также противоречит утверждению, что `seq` выдаётся внутри транзакции ([schema](M1_PLAN.md:128)).  
    Исправление: использовать одну ordered write queue и перед durable-событием сначала коммитить все предыдущие `seq`; `permission_request` должен быть durable до разблокировки ответа пользователя.
 
-4. **[Высокий, прежний #5] `pgrep -P` не является надёжным process supervisor.** После закрытия stdin корневой процесс может завершиться, потомки переподчинятся `launchd`, и повторный обход уже их не найдёт; между snapshot и signal возможен также PID reuse с убийством чужого процесса ([остановка](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:45), [признанный риск](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:220)). Один orphan-тест эту структурную гонку не устраняет.  
+4. **[Высокий, прежний #5] `pgrep -P` не является надёжным process supervisor.** После закрытия stdin корневой процесс может завершиться, потомки переподчинятся `launchd`, и повторный обход уже их не найдёт; между snapshot и signal возможен также PID reuse с убийством чужого процесса ([остановка](M1_PLAN.md:45), [признанный риск](M1_PLAN.md:220)). Один orphan-тест эту структурную гонку не устраняет.  
    Исправление: запускать адаптер через небольшой macOS supervisor/process-group helper с проверенным `setpgid`/`killpg`, stdio и exit status.
 
-5. **[Высокий, новое] Пользовательский Stop может зависнуть навсегда.** Переход `cancelling → idle` зависит только от ответа `prompt`; для игнорирующего cancel или зависшего агента нет deadline либо следующего действия ([state machine](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:91)).  
+5. **[Высокий, новое] Пользовательский Stop может зависнуть навсегда.** Переход `cancelling → idle` зависит только от ответа `prompt`; для игнорирующего cancel или зависшего агента нет deadline либо следующего действия ([state machine](M1_PLAN.md:91)).  
    Исправление: после cancel-timeout показывать «Принудительно остановить агента», предупреждать о затронутых фоновых чатах и завершать общий процесс с переводом его сессий в `error`.
 
-6. **[Средний, новое] Инварианты state machine защищены только `assert`.** Assertions отключены в release-сборке, поэтому переходы вне таблицы не будут надёжно отклоняться ([план](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:81)).  
+6. **[Средний, новое] Инварианты state machine защищены только `assert`.** Assertions отключены в release-сборке, поэтому переходы вне таблицы не будут надёжно отклоняться ([план](M1_PLAN.md:81)).  
    Исправление: проверять переходы runtime guard с `StateError`/controlled session error, оставив `assert` лишь дополнительной диагностикой.
 
-7. **[Средний, новое] Close guard не видит часть работающих процессов.** Диалог учитывает только `running/awaitingPermission/cancelling`, но молча оборвёт `starting`, `loading`, `creating` и активный `AgentAuth` ([app_close](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:178)).  
+7. **[Средний, новое] Close guard не видит часть работающих процессов.** Диалог учитывает только `running/awaitingPermission/cancelling`, но молча оборвёт `starting`, `loading`, `creating` и активный `AgentAuth` ([app_close](M1_PLAN.md:178)).  
    Исправление: считать все non-terminal состояния и `AgentAuth.isRunning`, а `dispose` выполнять только после подтверждённого закрытия.
 
 VERDICT: REVISE
@@ -202,19 +202,19 @@ VERDICT: REVISE
 
 Revision 4 корректно закрыла замечания 1–3 и 5–7 третьего раунда. Обоснование частичного отклонения пункта 4 устраняет PID reuse для уже найденных процессов, но не основную дыру snapshot-подхода.
 
-1. **[Высокий, прежний #4] Snapshot не видит потомков, daemonized до его снятия.** Запущенный агентом `dev-server &` может переподчиниться `launchd` ещё во время хода; `pgrep -P` при закрытии его уже не найдёт. Кроме того, заявлен штатный выход по EOF, но последовательность отправляет SIGTERM сразу после закрытия stdin, без отдельного EOF grace period ([cleanup](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:47), [shutdown](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:67)).  
+1. **[Высокий, прежний #4] Snapshot не видит потомков, daemonized до его снятия.** Запущенный агентом `dev-server &` может переподчиниться `launchd` ещё во время хода; `pgrep -P` при закрытии его уже не найдёт. Кроме того, заявлен штатный выход по EOF, но последовательность отправляет SIGTERM сразу после закрытия stdin, без отдельного EOF grace period ([cleanup](M1_PLAN.md:47), [shutdown](M1_PLAN.md:67)).  
    Исправление: использовать process-group helper либо сделать тест с заранее reparented-потомком обязательным implementation gate; после EOF сначала ждать `exitCode`, и только затем запускать fallback.
 
-2. **[Высокий, новое] Ошибка записи `permission_request` оставит агента ждать бесконечно.** Это входящий JSON-RPC request, поэтому формулировка «запрос не отправляется» неприменима: агент его уже отправил и ожидает response ([durable queue](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:127)).  
+2. **[Высокий, новое] Ошибка записи `permission_request` оставит агента ждать бесконечно.** Это входящий JSON-RPC request, поэтому формулировка «запрос не отправляется» неприменима: агент его уже отправил и ожидает response ([durable queue](M1_PLAN.md:127)).  
    Исправление: при отказе drift отвечать на request `cancelled` либо JSON-RPC internal error ровно один раз, завершать pending broker entry и переводить ход в контролируемую ошибку.
 
-3. **[Высокий, новое] `RawMessageTap` всё ещё может стать неограниченным буфером.** Он расположен до `ndJsonStream` и должен сам найти границу строки, тогда как план объявляет frames «сколь угодно длинными»; SDK на самом деле ограничивает NDJSON строку 16 MiB ([план](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:41), [SDK limit](/Users/avaz/.pub-cache/hosted/pub.dev/dart_acp_sdk-0.1.1/lib/src/transport/ndjson_stream.dart:28)).  
+3. **[Высокий, новое] `RawMessageTap` всё ещё может стать неограниченным буфером.** Он расположен до `ndJsonStream` и должен сам найти границу строки, тогда как план объявляет frames «сколь угодно длинными»; SDK на самом деле ограничивает NDJSON строку 16 MiB ([план](M1_PLAN.md:41), [SDK limit](~/.pub-cache/hosted/pub.dev/dart_acp_sdk-0.1.1/lib/src/transport/ndjson_stream.dart:28)).  
    Исправление: помещать tap после bounded NDJSON framing, но до typed decode, либо применять к tap тот же `maximumLineBytes` и завершать connection диагностической ошибкой при превышении.
 
-4. **[Средний, новое] SHA-256 baseline не определён для symlink и специальных файлов.** Обычное чтение Dart последует по symlink — возможно наружу проекта — а FIFO может навсегда заблокировать подготовку хода; изменение самого symlink также можно пропустить ([turn_files](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:176)).  
+4. **[Средний, новое] SHA-256 baseline не определён для symlink и специальных файлов.** Обычное чтение Dart последует по symlink — возможно наружу проекта — а FIFO может навсегда заблокировать подготовку хода; изменение самого symlink также можно пропустить ([turn_files](M1_PLAN.md:176)).  
    Исправление: использовать `lstat/followLinks:false`: хэшировать содержимое только regular files, для symlink — текст target, а для directory/FIFO/device/deleted — типизированный sentinel без открытия.
 
-5. **[Средний, новое] Правило выдачи `seq` описано противоречиво.** Очередь выдаёт `seq` при постановке события, но схема всё ещё утверждает, что он выдаётся внутри поздней batch-транзакции ([queue](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:123), [schema](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:141)).  
+5. **[Средний, новое] Правило выдачи `seq` описано противоречиво.** Очередь выдаёт `seq` при постановке события, но схема всё ещё утверждает, что он выдаётся внутри поздней batch-транзакции ([queue](M1_PLAN.md:123), [schema](M1_PLAN.md:141)).  
    Исправление: зафиксировать выдачу `seq` в синхронной критической секции enqueue, а транзакцию использовать только для строго упорядоченной вставки и durable barriers.
 
 VERDICT: REVISE
@@ -231,11 +231,11 @@ VERDICT: REVISE
 
 Revision 5 закрыла все пять замечаний round 4:
 
-- Process cleanup теперь имеет EOF grace period и обязательный early gate; провал автоматически включает process-group helper в M1 ([план](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:50)).
-- Ошибка сохранения входящего permission request обрабатывается fail-closed без зависшего агента ([план](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:134)).
-- `RawMessageTap` расположен после ограниченного NDJSON framing и не имеет собственного буфера ([план](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:41)).
-- `turn_files` корректно различает regular files, symlinks и специальные объекты без следования наружу проекта ([план](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:187)).
-- Выдача и сохранение `seq` теперь описаны непротиворечиво ([план](/Users/avaz/StudioProjects/flutter_agent/docs/M1_PLAN.md:130)).
+- Process cleanup теперь имеет EOF grace period и обязательный early gate; провал автоматически включает process-group helper в M1 ([план](M1_PLAN.md:50)).
+- Ошибка сохранения входящего permission request обрабатывается fail-closed без зависшего агента ([план](M1_PLAN.md:134)).
+- `RawMessageTap` расположен после ограниченного NDJSON framing и не имеет собственного буфера ([план](M1_PLAN.md:41)).
+- `turn_files` корректно различает regular files, symlinks и специальные объекты без следования наружу проекта ([план](M1_PLAN.md:187)).
+- Выдача и сохранение `seq` теперь описаны непротиворечиво ([план](M1_PLAN.md:130)).
 
 Новых материальных блокеров не нашёл. Две неблокирующие детали реализации:
 

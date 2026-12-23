@@ -18,11 +18,11 @@ gen-l10n.
 
 **Spec:** `docs/superpowers/specs/2026-11-22-error-telemetry-design.md`
 
-**Sources to port from (read, never edit):** `/Users/avaz/StudioProjects/cafe_pos/packages/telemetry/`
-(lib and test), `/Users/avaz/StudioProjects/cafe_pos/apps/desktop/lib/_core/telemetry/`,
-`/Users/avaz/StudioProjects/cafe_pos/apps/desktop/lib/initialization/telemetry_setup.dart`,
-`/Users/avaz/StudioProjects/cafe_pos/apps/desktop/lib/telemetry/`,
-`/Users/avaz/StudioProjects/cafe_pos/docs/rules/`, `/Users/avaz/Desktop/error-handling-guide.md`.
+**Sources to port from (read, never edit):** `~/StudioProjects/cafe_pos/packages/telemetry/`
+(lib and test), `~/StudioProjects/cafe_pos/apps/desktop/lib/_core/telemetry/`,
+`~/StudioProjects/cafe_pos/apps/desktop/lib/initialization/telemetry_setup.dart`,
+`~/StudioProjects/cafe_pos/apps/desktop/lib/telemetry/`,
+`~/StudioProjects/cafe_pos/docs/rules/`, `~/Desktop/error-handling-guide.md`.
 
 ## Global Constraints
 

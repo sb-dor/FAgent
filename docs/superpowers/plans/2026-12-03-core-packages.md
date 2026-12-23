@@ -298,7 +298,7 @@ git commit -m "refactor(project_creation): keep the shared packages' template ne
 The package's tests run in a generated project; for this task run them in a copy:
 
 ```bash
-S=/private/tmp/claude-501/-Users-avaz-StudioProjects-flutter-agent/b0174551-de3c-4dd1-a79a-1404c928c418/scratchpad/api_client_check
+S=/private/tmp/claude-501/-Users-me-StudioProjects-flutter-agent/b0174551-de3c-4dd1-a79a-1404c928c418/scratchpad/api_client_check
 rm -rf "$S" && cp -R assets/project_template/architecture/packages/api_client "$S" && cd "$S" \
   && sed -i '' '/^resolution: workspace/d' pubspec.yaml \
   && flutter pub add http l meta shared_preferences && flutter test

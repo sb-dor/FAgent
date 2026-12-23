@@ -182,16 +182,16 @@ void main() {
 
     test('a name with a space, case, escaped JSON, Program Files stays', () {
       expect(r(r'C:\Users\John Smith\AppData\x'), r'C:\Users\[REDACTED]\AppData\x');
-      expect(r(r'c:\users\avaz\x'), r'c:\users\[REDACTED]\x');
-      expect(r(r'{"p":"C:\\Users\\avaz\\x"}'), r'{"p":"C:\\Users\\[REDACTED]\\x"}');
+      expect(r(r'c:\users\me\x'), r'c:\users\[REDACTED]\x');
+      expect(r(r'{"p":"C:\\Users\\me\\x"}'), r'{"p":"C:\\Users\\[REDACTED]\\x"}');
       expect(r(r'C:\Program Files\App\x'), r'C:\Program Files\App\x');
-      expect(r('/Users/avaz could not be opened'), '/Users/[REDACTED] could not be opened');
+      expect(r('/Users/me could not be opened'), '/Users/[REDACTED] could not be opened');
     });
 
     test('the user name on Windows, macOS and Linux', () {
-      expect(r(r'open C:\Users\Avaz\AppData\x.db'), r'open C:\Users\[REDACTED]\AppData\x.db');
-      expect(r('/Users/avaz/Library/x'), '/Users/[REDACTED]/Library/x');
-      expect(r('file:///home/avaz/.cache/y'), 'file:///home/[REDACTED]/.cache/y');
+      expect(r(r'open C:\Users\me\AppData\x.db'), r'open C:\Users\[REDACTED]\AppData\x.db');
+      expect(r('/Users/me/Library/x'), '/Users/[REDACTED]/Library/x');
+      expect(r('file:///home/me/.cache/y'), 'file:///home/[REDACTED]/.cache/y');
     });
 
     test('look-alikes stay: packages, other paths', () {

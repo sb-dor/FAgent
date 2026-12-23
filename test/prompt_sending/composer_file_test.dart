@@ -3,12 +3,12 @@ import 'package:flutter_code_agent/prompt_sending/models/prompt_attachment.dart'
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  const home = '/Users/avaz';
+  const home = '/Users/me';
 
   group('label', () {
     test('a long name is cut in the middle, the home folder is ~', () {
       final label = composerFileLabel(
-        '/Users/avaz/Desktop/Снимок экрана — 2026-11-04 в 15.53.33.heic',
+        '/Users/me/Desktop/Снимок экрана — 2026-11-04 в 15.53.33.heic',
         home: home,
       );
 
@@ -19,7 +19,7 @@ void main() {
     });
 
     test('a short name stays whole', () {
-      expect(composerFileLabel('/Users/avaz/notes.txt', home: home), '~/notes.txt');
+      expect(composerFileLabel('/Users/me/notes.txt', home: home), '~/notes.txt');
     });
 
     test('a path outside the home folder stays absolute', () {
@@ -27,7 +27,7 @@ void main() {
     });
 
     test('a folder ends with /', () {
-      expect(composerFileLabel('/Users/avaz/Downloads', home: home, folder: true), '~/Downloads/');
+      expect(composerFileLabel('/Users/me/Downloads', home: home, folder: true), '~/Downloads/');
     });
   });
 
@@ -46,26 +46,26 @@ void main() {
   group('attachment', () {
     test('a file is a link to its path', () {
       expect(
-        const ComposerFile(path: '/Users/avaz/Desktop/a b.heic').toAttachment(),
-        const PromptFileLink('/Users/avaz/Desktop/a b.heic'),
+        const ComposerFile(path: '/Users/me/Desktop/a b.heic').toAttachment(),
+        const PromptFileLink('/Users/me/Desktop/a b.heic'),
       );
     });
 
     test('a folder is a link to a folder', () {
       expect(
-        const ComposerFile(path: '/Users/avaz/Downloads', folder: true).toAttachment(),
-        const PromptFileLink('/Users/avaz/Downloads', folder: true),
+        const ComposerFile(path: '/Users/me/Downloads', folder: true).toAttachment(),
+        const PromptFileLink('/Users/me/Downloads', folder: true),
       );
     });
 
     test('fromUri reads a card back, a folder by its trailing /', () {
       expect(
-        ComposerFile.fromUri('file:///Users/avaz/Desktop/a%20b.heic'),
-        const ComposerFile(path: '/Users/avaz/Desktop/a b.heic'),
+        ComposerFile.fromUri('file:///Users/me/Desktop/a%20b.heic'),
+        const ComposerFile(path: '/Users/me/Desktop/a b.heic'),
       );
       expect(
-        ComposerFile.fromUri('file:///Users/avaz/Downloads/'),
-        const ComposerFile(path: '/Users/avaz/Downloads', folder: true),
+        ComposerFile.fromUri('file:///Users/me/Downloads/'),
+        const ComposerFile(path: '/Users/me/Downloads', folder: true),
       );
       expect(ComposerFile.fromUri('https://example.com/a'), isNull);
     });
@@ -76,9 +76,9 @@ void main() {
       expect(
         attachedFiles('look at @lib/main.dart and these', <String>[
           'file:///work/app/lib/main.dart',
-          'file:///Users/avaz/Desktop/shot.heic',
+          'file:///Users/me/Desktop/shot.heic',
         ]),
-        const <ComposerFile>[ComposerFile(path: '/Users/avaz/Desktop/shot.heic')],
+        const <ComposerFile>[ComposerFile(path: '/Users/me/Desktop/shot.heic')],
       );
     });
   });

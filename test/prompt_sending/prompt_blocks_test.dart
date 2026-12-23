@@ -35,7 +35,7 @@ void main() {
         PromptFileLink('/work/shot.png'),
         PromptFileLink('/work/photo.JPG'),
         PromptFileLink('/work/lib/main.dart'),
-        PromptFileLink('/Users/avaz/Desktop/a b.heic'),
+        PromptFileLink('/Users/me/Desktop/a b.heic'),
       ]),
       <Map<String, Object?>>[
         <String, Object?>{
@@ -57,7 +57,7 @@ void main() {
         },
         <String, Object?>{
           'type': 'resource_link',
-          'uri': 'file:///Users/avaz/Desktop/a%20b.heic',
+          'uri': 'file:///Users/me/Desktop/a%20b.heic',
           'name': 'a b.heic',
         },
       ],
@@ -67,18 +67,18 @@ void main() {
   test('a folder links with a trailing / and no type', () {
     expect(
       promptBlocks(const <PromptAttachment>[
-        PromptFileLink('/Users/avaz/Downloads', folder: true),
-        PromptFileLink('/Users/avaz/shots.png', folder: true),
+        PromptFileLink('/Users/me/Downloads', folder: true),
+        PromptFileLink('/Users/me/shots.png', folder: true),
       ]),
       <Map<String, Object?>>[
         <String, Object?>{
           'type': 'resource_link',
-          'uri': 'file:///Users/avaz/Downloads/',
+          'uri': 'file:///Users/me/Downloads/',
           'name': 'Downloads',
         },
         <String, Object?>{
           'type': 'resource_link',
-          'uri': 'file:///Users/avaz/shots.png/',
+          'uri': 'file:///Users/me/shots.png/',
           'name': 'shots.png',
         },
       ],

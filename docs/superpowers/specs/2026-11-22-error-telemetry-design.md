@@ -2,8 +2,8 @@
 
 ## Why
 
-The owner has a tested error pipeline in cafe_pos (`/Users/avaz/StudioProjects/cafe_pos`) and a
-guide that describes it (`/Users/avaz/Desktop/error-handling-guide.md`). The same thing should be
+The owner has a tested error pipeline in cafe_pos (`~/StudioProjects/cafe_pos`) and a
+guide that describes it (`~/Desktop/error-handling-guide.md`). The same thing should be
 how FAgent itself handles errors, how every project FAgent creates with "My architecture" starts,
 and what the agents are told to write. Today the three disagree with the guide:
 

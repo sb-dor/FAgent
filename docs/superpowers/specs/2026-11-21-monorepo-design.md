@@ -3,7 +3,7 @@
 ## Why
 
 Some projects grow into several apps and shared packages. cafe_pos
-(`/Users/avaz/StudioProjects/cafe_pos`) is the model: a pure pub workspace at the root, apps in
+(`~/StudioProjects/cafe_pos`) is the model: a pure pub workspace at the root, apps in
 `apps/` (`desktop`, `mobile`, `server`, `license_generator`), shared code in `packages/` (`core`,
 `api_client`, `design_system`, …), and repo-wide `scripts/`, `Makefile`, `config/` and
 `docs/rules`. The owner wants FAgent to create such a project from the start, and to add apps and

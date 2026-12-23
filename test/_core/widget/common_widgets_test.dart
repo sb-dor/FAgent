@@ -55,7 +55,7 @@ void main() {
               ('Модель по умолчанию', Text('claude-opus')),
               (
                 'Путь',
-                Text('/Users/avaz/some/very/long/path/that/must/wrap/when/the/grid/is/narrow'),
+                Text('/Users/me/some/very/long/path/that/must/wrap/when/the/grid/is/narrow'),
               ),
             ],
           ),
