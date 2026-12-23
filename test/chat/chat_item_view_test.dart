@@ -637,10 +637,10 @@ void main() {
 
     expect(shownLines(), same(first));
   });
-}
 
-Widget _card(ToolCallItem call) => ChatItemView(item: call, onAnswerPermission: (_, _) {
-  testWidgets('a turn end shows the tokens of the turn, with the cache as input, and no reason', (tester) async {
+  testWidgets('a turn end shows the tokens of the turn, with the cache as input, and no reason', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       _item(
         const TurnEndItem(
@@ -673,4 +673,6 @@ Widget _card(ToolCallItem call) => ChatItemView(item: call, onAnswerPermission: 
     expect(find.text('500'), findsOneWidget);
     expect(find.text('20'), findsOneWidget);
   });
-});
+}
+
+Widget _card(ToolCallItem call) => ChatItemView(item: call, onAnswerPermission: (_, _) {});

@@ -93,6 +93,24 @@ void main() {
 
       expect(nodes.every((node) => !node.ignored), isTrue);
     });
+
+    test('ignores nothing when git exits without reading the paths', () async {
+      final bin = io.Directory(path('bin'))..createSync();
+      final git = io.File(p.join(bin.path, 'git'))..writeAsStringSync('#!/bin/sh\nexit 128\n');
+      io.Process.runSync('chmod', <String>['755', git.path]);
+      // More bytes than a pipe holds (64 KB): the write cannot end before git exits.
+      for (var i = 0; i < 1000; i++) {
+        file('src/${'long_name' * 12}_$i.dart');
+      }
+      final repository = CodeFilesRepositoryImpl(
+        environment: ShellEnvironment(<String, String>{'PATH': bin.path}),
+      );
+
+      final nodes = await repository.list(root.path, path('src'));
+
+      expect(nodes, hasLength(1000));
+      expect(nodes.every((node) => !node.ignored), isTrue);
+    });
   });
 
   group('read', () {
