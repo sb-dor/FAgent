@@ -103,6 +103,29 @@ void main() {
     }, text: 'foo');
   }
 
+  testSignature('an edit of the app that leaves , before the caret asks nothing', (async) {
+    caretAt(5);
+    const comma = LspTextEdit(
+      range: LspRange(
+        start: LspPosition(line: 0, character: 5),
+        end: LspPosition(line: 0, character: 5),
+      ),
+      newText: ',',
+    );
+    final edits = <LspTextEdit>[comma];
+    document.changeAsApp(edits, () => applyTextEdits(document.editing, edits));
+    expect(document.editing.codeLines.first.text, 'foo(a,');
+    expect(document.editing.selection.extentOffset, 6);
+    wait(async, 1000);
+    expect(asked, isEmpty);
+
+    // Typing after it does.
+    type(',');
+    wait(async, 50);
+    expect(asked, hasLength(1));
+    answer(async, null);
+  }, text: 'foo(a\n)');
+
   testSignature('a letter with no card open asks nothing', (async) {
     type('a');
     wait(async, 1000);

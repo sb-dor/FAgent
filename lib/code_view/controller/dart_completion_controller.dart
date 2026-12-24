@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/analyzed_files.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_code_action.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_completion.dart';
 import 'package:flutter_code_agent/_core/utils/reentry_guard.dart';
+import 'package:flutter_code_agent/code_view/controller/action_edit.dart';
 import 'package:flutter_code_agent/code_view/controller/caret_surroundings.dart';
 import 'package:flutter_code_agent/code_view/controller/code_document.dart';
 import 'package:flutter_code_agent/code_view/controller/completion_edit.dart';
@@ -417,6 +419,20 @@ final class DartCompletionController extends ChangeNotifier {
       ),
       additionalEdits: completion.additionalEdits,
     );
+  }
+
+  /// Applies the [edits] of an action, made for the text as it is now, as one undo step: the list
+  /// closes, the snippet being filled in ends, and Tab goes through the places of the new one.
+  void applyEdits(List<DartActionEdit> edits) {
+    if (edits.isEmpty) return;
+    endSnippet();
+    _document.changeAsApp(
+      writtenOut(edits),
+      () => _snippet = _applying.run(() => applyActionEdits(_editing, edits)),
+    );
+    _remember();
+    _offerOptions(_optionsOfStop());
+    notifyListeners();
   }
 
   /// Tab in a snippet: the next stop; `false` when there is no snippet.

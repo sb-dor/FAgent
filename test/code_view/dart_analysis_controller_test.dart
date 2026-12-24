@@ -91,7 +91,10 @@ void main() {
     document.editing.replaceSelection('\n');
     document.editing.selection = const CodeLineSelection.collapsed(index: 0, offset: 0);
     document.editing.replaceSelection('ze');
-    await Future<void>.delayed(const Duration(milliseconds: 100));
+    final waited = Stopwatch()..start();
+    while (completion.items.isEmpty && waited.elapsed < const Duration(seconds: 5)) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
 
     expect(completion.items.single.label, 'zed');
   });

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/analyzed_files.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/dart_analysis_server.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/lsp_process.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_code_action.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_completion.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_hover.dart';
@@ -62,6 +63,19 @@ abstract interface class IDartAnalysisRepository {
   /// The edits that format [path] (whose text is [text] now); `null` when the server cannot within
   /// 2 s (no server, a syntax error).
   Future<List<LspTextEdit>?> format(String path, String text);
+
+  /// The fixes and changes at [range] of [path] (whose text is [text] now), only the fixes with
+  /// [fixesOnly]; empty without a server, `null` on an error or a timeout.
+  Future<List<DartCodeAction>?> codeActions(
+    String path,
+    String text,
+    LspRange range, {
+    bool fixesOnly,
+  });
+
+  /// Runs [command] of an action of [path] (whose text is [text] now) and returns what it wants
+  /// changed; empty without a server, `null` on an error or a timeout.
+  Future<DartActionResult?> perform(String path, String text, DartActionCommand command);
 
   /// The server's errors and warnings, a file at a time.
   Stream<DartFileDiagnostics> get diagnostics;
@@ -365,14 +379,22 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
   Future<DartHover?> hover(String path, String text, LspPosition position) =>
       _ask<DartHover?>(path, text, null, (server) => server.hover(path, position));
 
-  /// [_ask] for places: empty without a server, `null` on an error.
+  /// [_ask] that tells an empty answer from a failure: [empty] without a server, `null` on an error.
+  Future<T?> _search<T>(
+    String path,
+    String text,
+    T empty,
+    Future<T> Function(DartAnalysisServer server) request,
+  ) async => _server == null || !_open.containsKey(path)
+      ? empty
+      : await _ask<T?>(path, text, null, request);
+
+  /// [_search] for places.
   Future<List<LspLocation>?> _locate(
     String path,
     String text,
     Future<List<LspLocation>> Function(DartAnalysisServer server) request,
-  ) async => _server == null || !_open.containsKey(path)
-      ? const <LspLocation>[]
-      : await _ask<List<LspLocation>?>(path, text, null, request);
+  ) => _search(path, text, const <LspLocation>[], request);
 
   @override
   Future<List<LspLocation>?> definition(String path, String text, LspPosition position) =>
@@ -393,6 +415,26 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
   @override
   Future<List<LspTextEdit>?> format(String path, String text) =>
       _ask<List<LspTextEdit>?>(path, text, null, (server) => server.format(path));
+
+  @override
+  Future<List<DartCodeAction>?> codeActions(
+    String path,
+    String text,
+    LspRange range, {
+    bool fixesOnly = false,
+  }) => _search(
+    path,
+    text,
+    const <DartCodeAction>[],
+    (server) => server.codeActions(path, range, fixesOnly: fixesOnly),
+  );
+
+  @override
+  Future<DartActionResult?> perform(String path, String text, DartActionCommand command) =>
+      _search<DartActionResult>(path, text, (
+        edit: null,
+        message: null,
+      ), (server) => server.perform(command));
 
   /// Drops the current server without stopping it (it is gone or being stopped).
   void _forget() {

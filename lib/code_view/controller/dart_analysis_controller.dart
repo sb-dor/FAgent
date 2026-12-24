@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/analyzed_files.dart';
+import 'package:flutter_code_agent/code_view/controller/code_actions_controller.dart';
 import 'package:flutter_code_agent/code_view/controller/code_document.dart';
 import 'package:flutter_code_agent/code_view/controller/code_format.dart';
 import 'package:flutter_code_agent/code_view/controller/code_navigation_controller.dart';
@@ -12,7 +13,7 @@ import 'package:flutter_code_agent/snippets/data/snippets_repository.dart';
 /// {@template dart_analysis_controller}
 /// What the Code view's widgets use of a project's Dart analysis: its [status] and restart,
 /// formatting a document, the completion and navigation controllers of a tab, Dart or
-/// `pubspec.yaml`, and the parameter hints of a Dart tab.
+/// `pubspec.yaml`, and the parameter hints and the menu of fixes and changes of a Dart tab.
 /// {@endtemplate}
 final class DartAnalysisController {
   /// {@macro dart_analysis_controller}
@@ -57,4 +58,8 @@ final class DartAnalysisController {
   /// caller disposes it.
   CodeNavigationController navigationFor(CodeDocument document) =>
       CodeNavigationController(document: document, analysis: _repository);
+
+  /// The menu of fixes and changes of the Dart tab [document]; the caller disposes it.
+  CodeActionsController actionsFor(CodeDocument document) =>
+      CodeActionsController(document: document, analysis: _repository);
 }

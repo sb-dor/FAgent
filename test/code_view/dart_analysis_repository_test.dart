@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/lsp_process.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_code_action.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_location.dart';
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
@@ -107,6 +108,23 @@ void main() {
           ]);
         case 'textDocument/formatting':
           if (!silentFormat) process.reply(message, <Object?>[]);
+        case 'textDocument/codeAction' || 'workspace/executeCommand':
+          if (onPlace case final instead?) {
+            instead(process, message);
+            return;
+          }
+          process.reply(
+            message,
+            message['method'] == 'textDocument/codeAction'
+                ? <Object?>[
+                    <String, Object?>{
+                      'title': 'Fix',
+                      'kind': 'quickfix.x',
+                      'edit': <String, Object?>{'documentChanges': <Object?>[]},
+                    },
+                  ]
+                : null,
+          );
       }
     },
   );
@@ -523,6 +541,63 @@ void main() {
       })
         Uri.parse(uri).toFilePath(): text,
   };
+
+  group('code actions', () {
+    const range = LspRange(
+      start: LspPosition(line: 0, character: 0),
+      end: LspPosition(line: 0, character: 1),
+    );
+    const command = DartActionCommand('dart.edit.fixAll', <Object?>[]);
+
+    test('the unsent text is sent first', () async {
+      final asks = <String, Future<Object?> Function(DartAnalysisRepositoryImpl, String)>{
+        'textDocument/codeAction': (repository, text) => repository.codeActions(file, text, range),
+        'workspace/executeCommand': (repository, text) => repository.perform(file, text, command),
+      };
+      final repository = create()..open(file, 'a');
+      await settle();
+
+      for (final MapEntry(key: method, value: ask) in asks.entries) {
+        repository.change(file, method);
+        final answer = await ask(repository, method);
+
+        expect(answer, isNotNull, reason: method);
+        expect(methods(processes.single).reversed.take(2), <String>[
+          method,
+          'textDocument/didChange',
+        ], reason: method);
+      }
+      expect((await repository.codeActions(file, 'x', range))!.single.title, 'Fix');
+    });
+
+    test('both are empty without a server or for a file that is not open', () async {
+      final repository = create();
+
+      expect(await repository.codeActions(file, 'x', range), isEmpty);
+      expect(await repository.perform(file, 'x', command), (edit: null, message: null));
+      expect(processes, isEmpty);
+
+      repository.open(file, 'x');
+      await settle();
+      final other = p.join(root, 'lib', 'other.dart');
+      expect(await repository.codeActions(other, 'x', range), isEmpty);
+      expect(await repository.perform(other, 'x', command), (edit: null, message: null));
+      expect(methods(processes.single), isNot(contains('textDocument/codeAction')));
+    });
+
+    test('both are null on an error', () async {
+      onPlace = (process, message) => process.send(<String, Object?>{
+        'jsonrpc': '2.0',
+        'id': message['id'],
+        'error': <String, Object?>{'code': -32603, 'message': 'boom'},
+      });
+      final repository = create()..open(file, 'x');
+      await settle();
+
+      expect(await repository.codeActions(file, 'x', range), isNull);
+      expect(await repository.perform(file, 'x', command), isNull);
+    });
+  });
 
   group('sleep and wake', () {
     test('open while asleep starts nothing; wake starts with the current text', () async {

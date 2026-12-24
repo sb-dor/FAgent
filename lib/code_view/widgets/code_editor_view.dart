@@ -8,17 +8,20 @@ import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_text.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
+import 'package:flutter_code_agent/code_view/controller/code_actions_controller.dart';
 import 'package:flutter_code_agent/code_view/controller/code_document.dart';
 import 'package:flutter_code_agent/code_view/controller/code_navigation_controller.dart';
 import 'package:flutter_code_agent/code_view/controller/code_signature_controller.dart';
 import 'package:flutter_code_agent/code_view/controller/dart_analysis_controller.dart';
 import 'package:flutter_code_agent/code_view/controller/dart_completion_controller.dart';
+import 'package:flutter_code_agent/code_view/widgets/code_actions_menu.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_caret_place.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_completion_list.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_diagnostic_spans.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_find_panel.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_highlight.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_hover_card.dart';
+import 'package:flutter_code_agent/code_view/widgets/code_light_bulb.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_line_numbers.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_link_line.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_pointer_position.dart';
@@ -30,9 +33,10 @@ import 'package:re_editor/re_editor.dart';
 /// The editor on one text [document]: line numbers, folding, highlighting in the app's colors and
 /// find (⌘F); for a Dart file with an [analysis], completion and parameter hints at the caret, the
 /// hover card, and through [onJump] the declaration of a name or, on the declaration, its uses
-/// (F12, ⌘-click), the class of its type (⇧⌘-click) and find references (⇧F12); for `pubspec.yaml`
-/// the same without parameter hints, and F12 and both clicks go to the definition. While ⌘ is held,
-/// the Dart name under the pointer looks like a link.
+/// (F12, ⌘-click), the class of its type (⇧⌘-click) and find references (⇧F12), and the menu of
+/// fixes and changes (⌘. or the light bulb left of the line numbers); for `pubspec.yaml` the same
+/// without parameter hints and that menu, and F12 and both clicks go to the definition. While ⌘ is
+/// held, the Dart name under the pointer looks like a link.
 /// [find], [scroll] and [focus] belong to the document's tab, so they outlive this widget when
 /// another tab is shown.
 /// {@endtemplate}
@@ -116,6 +120,11 @@ final class _ReferencesIntent extends Intent {
   const _ReferencesIntent();
 }
 
+/// ⌘.: open the menu of fixes and changes.
+final class _ActionsIntent extends Intent {
+  const _ActionsIntent();
+}
+
 /// Esc outside the editor's own handling: close the list or a card, or end the snippet.
 final class _DismissIntent extends Intent {
   const _DismissIntent();
@@ -156,6 +165,7 @@ class _CodeEditorViewState extends State<CodeEditorView> {
   DartCompletionController? _completion;
   CodeSignatureController? _signature;
   CodeNavigationController? _navigation;
+  CodeActionsController? _actions;
 
   /// "No definition found" or the like at the bottom of the editor, for
   /// [CodeEditorView.messageDuration].
@@ -165,6 +175,9 @@ class _CodeEditorViewState extends State<CodeEditorView> {
   /// The primary button is down with ⌘ held: where it went down, the name there and whether ⇧ was
   /// held too. A release at the same place is a click.
   ({int pointer, Offset at, LspPosition position, bool toType})? _press;
+
+  /// Whether the menu of fixes was open when a button last went down.
+  bool _pressedWithMenu = false;
 
   /// Where the pointer is while it is over the editor, global.
   Offset? _pointer;
@@ -193,7 +206,9 @@ class _CodeEditorViewState extends State<CodeEditorView> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     // Another page covers the code: the workspace hides it with Offstage and a disabled TickerMode.
-    if (!TickerMode.valuesOf(context).enabled) _navigation?.dropJump();
+    if (TickerMode.valuesOf(context).enabled) return;
+    _navigation?.dropJump();
+    _actions?.dismiss();
   }
 
   @override
@@ -237,6 +252,7 @@ class _CodeEditorViewState extends State<CodeEditorView> {
       // The hints first: they have to see what was typed before a snippet copies it into a mirror.
       if (isDartFile(widget.document.path)) {
         _signature = analysis.signatureFor(widget.document)..addListener(_onSignature);
+        _actions = analysis.actionsFor(widget.document)..addListener(_onActions);
       }
       _completion = analysis.completionFor(widget.document)..addListener(_onCompletion);
     }
@@ -328,6 +344,56 @@ class _CodeEditorViewState extends State<CodeEditorView> {
     if (!opened) _showMessage(missing);
   }
 
+  /// The menu takes the place of everything else at the caret.
+  void _onActions() {
+    if (!(_actions?.open ?? false)) return;
+    _completion?.dismiss();
+    _signature?.dismiss();
+    _navigation?.dismissHover();
+  }
+
+  /// Opens the menu of fixes and changes at the caret, or says why there is none.
+  Future<void> _openActions() async {
+    if (widget.document.readOnly) {
+      _showMessage(Localization.of(context).codeReadOnly);
+      return;
+    }
+    final actions = _actions;
+    if (actions == null) return;
+    _clearMessage();
+    widget.focus.requestFocus();
+    widget.document.editing.makeCursorCenterIfInvisible();
+    _showNotice(await actions.show());
+  }
+
+  /// A click on the light bulb. One that closed the menu, as every press outside it does, does not
+  /// open it again.
+  void _onBulb() {
+    if (_pressedWithMenu) return;
+    // After a press the editor asks for the focus once more in a future of its own: that would
+    // close the menu.
+    Future<void>(() async {
+      if (mounted) await _openActions();
+    }).ignore();
+  }
+
+  void _showNotice(CodeActionsNotice? notice) {
+    if (!mounted || notice == null) return;
+    _showMessage(codeActionsNoticeText(Localization.of(context), notice));
+  }
+
+  /// Applies what a [choice] in the menu gives: its edits are for the text of this moment.
+  Future<void> _change(Future<CodeActionsOutcome> choice) async {
+    final completion = _completion;
+    final (:edits, :notice, :message) = await choice;
+    if (!mounted || !identical(completion, _completion)) return;
+    completion?.applyEdits(edits);
+    // A command takes time: the focus can be elsewhere by now.
+    _onFocus();
+    if (message != null) _showMessage(message);
+    _showNotice(notice);
+  }
+
   void _onPointerMove(PointerMoveEvent event) {
     // A drag goes on outside the editor.
     if (_pointer == null) return;
@@ -338,6 +404,7 @@ class _CodeEditorViewState extends State<CodeEditorView> {
   /// The name is read here, before the editor gets the event: it can scroll to the caret it puts.
   void _onPointerDown(PointerDownEvent event) {
     _press = null;
+    _pressedWithMenu = _actions?.open ?? false;
     final keyboard = HardwareKeyboard.instance;
     if (event.kind != PointerDeviceKind.mouse ||
         event.buttons != kPrimaryButton ||
@@ -442,12 +509,12 @@ class _CodeEditorViewState extends State<CodeEditorView> {
   }
 
   /// The pointer moved over the editor: the hover card is about the name under it. None opens over
-  /// the parameter hints, nor while names are links.
+  /// the parameter hints or beside the menu, nor while names are links.
   void _onPointerHover(PointerHoverEvent event) {
     _pointer = event.position;
     _linkPointer();
     final navigation = _navigation;
-    if (_hintsInView) {
+    if (_hintsInView || (_actions?.open ?? false)) {
       navigation?.dismissHover();
       return;
     }
@@ -500,6 +567,10 @@ class _CodeEditorViewState extends State<CodeEditorView> {
       ?..removeListener(_onSignature)
       ..dispose();
     _signature = null;
+    _actions
+      ?..removeListener(_onActions)
+      ..dispose();
+    _actions = null;
     _navigation
       ?..removeListener(_onNavigation)
       ..dispose();
@@ -654,8 +725,9 @@ class _CodeEditorViewState extends State<CodeEditorView> {
       };
 
   /// Esc has something to close: the list, the parameter hints, one of the two that is about to
-  /// open, a snippet or the hover card.
+  /// open, what ⌘. started, a snippet or the hover card.
   bool _dismissible(DartCompletionController? completion) =>
+      (_actions?.asking ?? false) ||
       (completion?.open ?? false) ||
       (completion?.asking ?? false) ||
       _hintsInView ||
@@ -663,13 +735,17 @@ class _CodeEditorViewState extends State<CodeEditorView> {
       completion?.snippet != null ||
       _navigation?.hover != null;
 
-  /// Closes one thing: the list, else the parameter hints in view, else the snippet, else the hover
-  /// card. Past the list, hints out of view close too, and nothing that is about to open does.
+  /// Closes one thing: the list, else what ⌘. started, else the parameter hints in view, else the
+  /// snippet, else the hover card. What ⌘. started never goes on after it. Past the list, hints out
+  /// of view close too, and nothing that is about to open does.
   void _dismiss(DartCompletionController? completion) {
+    final asking = _actions?.asking ?? false;
+    if (asking) _actions?.dismiss();
     if (completion != null && completion.open) {
       completion.dismiss();
       return;
     }
+    if (asking) return;
     final hinted = _hintsInView;
     completion?.dismiss();
     _signature?.dismiss();
@@ -717,6 +793,14 @@ class _CodeEditorViewState extends State<CodeEditorView> {
         child: Row(
           key: _gutterKey,
           children: <Widget>[
+            if (_actions case final actions?)
+              CodeLightBulb(
+                editing: editing,
+                notifier: notifier,
+                bulb: actions.bulb,
+                color: colors.warn,
+                onTap: _onBulb,
+              ),
             CodeLineNumbers(
               controller: editing,
               notifier: notifier,
@@ -742,7 +826,7 @@ class _CodeEditorViewState extends State<CodeEditorView> {
     if (navigation == null || moves == null) return KeyedSubtree(key: _editorKey, child: editor);
     // The editor asks the nearest `Actions` above it before its own handling, so these take ↑↓,
     // Enter, Tab, ⇧Tab and Esc only while the list or a snippet is there.
-    return Shortcuts(
+    final code = Shortcuts(
       shortcuts: const <ShortcutActivator, Intent>{
         SingleActivator(LogicalKeyboardKey.space, control: true): _CompleteIntent(),
         SingleActivator(LogicalKeyboardKey.space, shift: true, meta: true): _SignatureIntent(),
@@ -750,6 +834,7 @@ class _CodeEditorViewState extends State<CodeEditorView> {
         SingleActivator(LogicalKeyboardKey.f12): _DefinitionIntent(),
         SingleActivator(LogicalKeyboardKey.f12, shift: true): _ReferencesIntent(),
         SingleActivator(LogicalKeyboardKey.keyF, shift: true, alt: true): _FormatIntent(),
+        SingleActivator(LogicalKeyboardKey.period, meta: true): _ActionsIntent(),
       },
       child: Actions(
         actions: <Type, Action<Intent>>{
@@ -776,7 +861,13 @@ class _CodeEditorViewState extends State<CodeEditorView> {
               return null;
             },
           ),
-
+          if (isDartFile(widget.document.path))
+            _ActionsIntent: CallbackAction<_ActionsIntent>(
+              onInvoke: (_) {
+                _openActions().ignore();
+                return null;
+              },
+            ),
           _FormatIntent: CallbackAction<_FormatIntent>(
             onInvoke: (_) {
               if (widget.analysis case final analysis?) {
@@ -887,6 +978,17 @@ class _CodeEditorViewState extends State<CodeEditorView> {
           ),
         ),
       ),
+    );
+    final actions = _actions;
+    if (actions == null) return code;
+    return CodeActionsOverlay(
+      controller: actions,
+      editorFocus: widget.focus,
+      moves: moves,
+      placeIn: _placeIn,
+      onChoose: (row) => _change(actions.choose(row)).ignore(),
+      onName: (name) => _change(actions.submitName(name)).ignore(),
+      child: code,
     );
   }
 }

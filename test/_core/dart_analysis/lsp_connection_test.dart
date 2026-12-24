@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/lsp_connection.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/lsp_process.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -73,6 +74,29 @@ void main() {
     );
   });
 
+  test('a request without a timeout waits for the answer or the end of the connection', () {
+    fakeAsync((async) {
+      final connection = LspConnection(process = ScriptedLspProcess());
+      final outcomes = <Object?>[];
+      for (final method in <String>['answered', 'never']) {
+        connection
+            .request(method, null, timeout: null)
+            .then(outcomes.add, onError: outcomes.add)
+            .ignore();
+      }
+      async.elapse(const Duration(hours: 1));
+      expect(outcomes, isEmpty);
+
+      process.reply(process.received.first, 'late');
+      async.flushMicrotasks();
+      expect(outcomes, <Object?>['late']);
+
+      process.exit().ignore();
+      async.flushMicrotasks();
+      expect(outcomes.last, isA<LspClosedException>());
+    });
+  });
+
   test('notifications arrive on the stream', () async {
     final received = <LspNotification>[];
     connection.notifications.listen(received.add);
@@ -86,6 +110,28 @@ void main() {
 
     expect(received.single.method, r'$/analyzerStatus');
     expect(received.single.params, <String, Object?>{'isAnalyzing': true});
+  });
+
+  test('onNotification gets a notification as it is read, and may throw', () async {
+    final read = <String>[];
+    connection.onNotification = (notification) {
+      read.add(notification.method);
+      throw StateError('hook');
+    };
+    final streamed = <String>[];
+    connection.notifications.listen((notification) => streamed.add(notification.method));
+    final answer = connection.request('ask', null);
+
+    process.sendRaw(<int>[
+      ...ScriptedLspProcess.frame(<String, Object?>{'jsonrpc': '2.0', 'method': 'first'}),
+      ...ScriptedLspProcess.frame(<String, Object?>{'jsonrpc': '2.0', 'method': 'second'}),
+      ...ScriptedLspProcess.frame(<String, Object?>{'jsonrpc': '2.0', 'id': 1, 'result': 'ok'}),
+    ]);
+
+    // Both were seen by the time the answer that follows them arrives.
+    expect(await answer.then((result) => '$result after $read'), 'ok after [first, second]');
+    await settle();
+    expect(streamed, <String>['first', 'second']);
   });
 
   test('a server request is answered through onServerRequest', () async {

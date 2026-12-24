@@ -1,12 +1,16 @@
 import 'dart:async';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/dart_analysis_server.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/lsp_connection.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/lsp_process.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_code_action.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_completion.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_symbol.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_location.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:l/l.dart';
 
 import '../../support/scripted_lsp_process.dart';
 
@@ -622,6 +626,404 @@ void main() {
       });
       answer = null;
       expect(await analysis.format(file), isNull);
+    });
+  });
+
+  group('code actions', () {
+    const range = LspRange(
+      start: LspPosition(line: 1, character: 2),
+      end: LspPosition(line: 3, character: 4),
+    );
+    const organize = DartActionCommand('dart.edit.organizeImports', <Object?>[file]);
+    const fixAll = DartActionCommand('dart.edit.fixAll', <Object?>[file]);
+
+    Map<String, Object?> workspaceEdit(String newText) => <String, Object?>{
+      'documentChanges': <Object?>[
+        <String, Object?>{
+          'textDocument': <String, Object?>{'uri': uri, 'version': null},
+          'edits': <Object?>[
+            <String, Object?>{'range': range.toJson(), 'newText': newText},
+          ],
+        },
+      ],
+    };
+
+    Future<void> applyEdit(int id, String newText) async {
+      process.send(<String, Object?>{
+        'jsonrpc': '2.0',
+        'id': id,
+        'method': 'workspace/applyEdit',
+        'params': <String, Object?>{'edit': workspaceEdit(newText)},
+      });
+      await settle();
+    }
+
+    Object? answerTo(int id) => process.received.singleWhere(
+      (message) => message['id'] == id && !message.containsKey('method'),
+    )['result'];
+
+    List<Map<String, Object?>> commands() => <Map<String, Object?>>[
+      for (final message in process.received)
+        if (message['method'] == 'workspace/executeCommand') message,
+    ];
+
+    String? textOf(DartActionResult result) => result.edit?.editsOf(file)?.single.edit.newText;
+
+    Future<DartAnalysisServer> started({
+      Map<String, Object? Function(Map<String, Object?>)> answers =
+          const <String, Object? Function(Map<String, Object?>)>{},
+    }) async {
+      process = server(answers: answers);
+      final analysis = await start();
+      addTearDown(analysis.dispose);
+      return analysis;
+    }
+
+    test('initialize declares code actions, edits and snippets in them', () async {
+      await started();
+
+      final capabilities = (sent('initialize')['params']! as Map)['capabilities'] as Map;
+      final workspace = capabilities['workspace'] as Map;
+      expect(workspace['applyEdit'], isTrue);
+      expect((workspace['workspaceEdit'] as Map)['documentChanges'], isTrue);
+      final codeAction = (capabilities['textDocument'] as Map)['codeAction'] as Map;
+      expect(
+        ((codeAction['codeActionLiteralSupport'] as Map)['codeActionKind'] as Map)['valueSet'],
+        <String>['quickfix', 'refactor', 'source'],
+      );
+      expect((capabilities['experimental'] as Map)['snippetTextEdit'], isTrue);
+    });
+
+    test('codeActions sends the range and drops what is never listed', () async {
+      final analysis = await started(
+        answers: <String, Object? Function(Map<String, Object?>)>{
+          'textDocument/codeAction': (_) => <Object?>[
+            <String, Object?>{
+              'title': 'Add const',
+              'kind': 'quickfix.add.const',
+              'edit': workspaceEdit('const '),
+            },
+            <String, Object?>{
+              'title': 'Sort Members',
+              'kind': 'source.sortMembers',
+              'command': <String, Object?>{'title': 't', 'command': 'dart.edit.sortMembers'},
+            },
+          ],
+        },
+      );
+
+      final actions = await analysis.codeActions(file, range);
+
+      expect(actions.map((action) => action.title), <String>['Add const']);
+      expect(sent('textDocument/codeAction')['params'], <String, Object?>{
+        'textDocument': <String, Object?>{'uri': uri},
+        'range': range.toJson(),
+        'context': <String, Object?>{'diagnostics': <Object?>[]},
+      });
+    });
+
+    test('fixesOnly asks for quick fixes only; a null result is no actions', () async {
+      final analysis = await started(
+        answers: <String, Object? Function(Map<String, Object?>)>{
+          'textDocument/codeAction': (_) => null,
+        },
+      );
+
+      expect(await analysis.codeActions(file, range, fixesOnly: true), isEmpty);
+      expect(
+        ((sent('textDocument/codeAction')['params']! as Map)['context'] as Map)['only'],
+        <String>['quickfix'],
+      );
+    });
+
+    test('perform returns the edit of workspace/applyEdit and accepts it', () async {
+      final analysis = await started();
+
+      final result = analysis.perform(organize);
+      await settle();
+      expect(commands().single['params'], <String, Object?>{
+        'command': 'dart.edit.organizeImports',
+        'arguments': <Object?>[file],
+      });
+      await applyEdit(70, 'first');
+      await applyEdit(71, 'second');
+      process.reply(commands().single, null);
+
+      expect(textOf(await result), 'first');
+      expect((await result).message, isNull);
+      expect(answerTo(70), <String, Object?>{'applied': true});
+      expect(answerTo(71), <String, Object?>{'applied': false});
+    });
+
+    test('without an edit perform returns the reason of window/showMessage', () async {
+      final analysis = await started();
+
+      final result = analysis.perform(organize);
+      await settle();
+      // One chunk, as a fast server writes it.
+      process.sendRaw(<int>[
+        ...ScriptedLspProcess.frame(<String, Object?>{
+          'jsonrpc': '2.0',
+          'method': 'window/showMessage',
+          'params': <String, Object?>{'type': 1, 'message': 'The name is taken.'},
+        }),
+        ...ScriptedLspProcess.frame(<String, Object?>{
+          'jsonrpc': '2.0',
+          'id': commands().single['id'],
+          'result': null,
+        }),
+      ]);
+
+      expect(await result, (edit: null, message: 'The name is taken.'));
+    });
+
+    /// What a busy server writes at once: other notifications, the reason, then the answer.
+    List<int> reasonAndAnswer(String reason) => <int>[
+      for (final message in <Map<String, Object?>>[
+        <String, Object?>{
+          'jsonrpc': '2.0',
+          'method': r'$/analyzerStatus',
+          'params': <String, Object?>{'isAnalyzing': true},
+        },
+        <String, Object?>{
+          'jsonrpc': '2.0',
+          'method': 'textDocument/publishDiagnostics',
+          'params': <String, Object?>{'uri': uri, 'diagnostics': <Object?>[]},
+        },
+        <String, Object?>{
+          'jsonrpc': '2.0',
+          'method': 'window/showMessage',
+          'params': <String, Object?>{'type': 1, 'message': reason},
+        },
+        <String, Object?>{'jsonrpc': '2.0', 'id': commands().single['id'], 'result': null},
+      ])
+        ...ScriptedLspProcess.frame(message),
+    ];
+
+    test('a reason behind other notifications stays with its command', () async {
+      final analysis = await started();
+
+      final first = analysis.perform(organize);
+      final second = analysis.perform(fixAll);
+      await settle();
+      process.sendRaw(reasonAndAnswer('OLD'));
+      expect(await first, (edit: null, message: 'OLD'));
+      await settle();
+      process.reply(commands().last, null);
+
+      expect(await second, (edit: null, message: null));
+    });
+
+    test('an edit while no command runs is refused', () async {
+      final analysis = await started();
+
+      await applyEdit(80, 'early');
+      final result = analysis.perform(organize);
+      await settle();
+      process.reply(commands().single, null);
+      expect(await result, (edit: null, message: null));
+      await applyEdit(81, 'late');
+
+      expect(answerTo(80), <String, Object?>{'applied': false});
+      expect(answerTo(81), <String, Object?>{'applied': false});
+    });
+
+    test('two commands run one after the other, each with its own edit', () async {
+      final analysis = await started();
+
+      final first = analysis.perform(organize);
+      final second = analysis.perform(fixAll);
+      await settle();
+      expect(commands(), hasLength(1));
+      await applyEdit(90, 'organized');
+      process.reply(commands().single, null);
+      expect(textOf(await first), 'organized');
+      await settle();
+      expect(commands(), hasLength(2));
+      await applyEdit(91, 'fixed');
+      process.reply(commands().last, null);
+
+      expect(textOf(await second), 'fixed');
+    });
+
+    test('after an error answer the next command works', () async {
+      final analysis = await started();
+
+      final first = analysis.perform(organize);
+      final failed = expectLater(first, throwsA(isA<LspRequestException>()));
+      final second = analysis.perform(fixAll);
+      await settle();
+      process.send(<String, Object?>{
+        'jsonrpc': '2.0',
+        'id': commands().single['id'],
+        'error': <String, Object?>{'code': -32603, 'message': 'boom'},
+      });
+      await failed;
+      await settle();
+      await applyEdit(92, 'fixed');
+      process.reply(commands().last, null);
+
+      expect(textOf(await second), 'fixed');
+    });
+
+    test('a malformed workspace/applyEdit is refused and logged', () async {
+      final logs = <String>[];
+      final subscription = l.listen((message) => logs.add('${message.message}'));
+      addTearDown(subscription.cancel);
+      final analysis = await started();
+
+      final result = analysis.perform(organize);
+      await settle();
+      process.send(<String, Object?>{
+        'jsonrpc': '2.0',
+        'id': 93,
+        'method': 'workspace/applyEdit',
+        'params': <String, Object?>{'edit': 'x'},
+      });
+      await settle();
+      process.reply(commands().single, null);
+
+      expect(await result, (edit: null, message: null));
+      expect(answerTo(93), <String, Object?>{'applied': false});
+      expect(logs, contains(contains('workspace/applyEdit')));
+    });
+
+    test('dispose while a command runs fails it and the one that waits', () async {
+      final analysis = await started();
+
+      final first = expectLater(analysis.perform(organize), throwsA(isA<LspClosedException>()));
+      final second = expectLater(analysis.perform(fixAll), throwsA(isA<LspClosedException>()));
+      await settle();
+
+      await analysis.dispose().timeout(const Duration(seconds: 4));
+      await first;
+      await second;
+      expect(commands(), hasLength(1));
+    });
+
+    group('a command that is not answered in time', () {
+      /// Runs [body] on a started server in fake time.
+      void inFakeTime(void Function(FakeAsync async, DartAnalysisServer analysis) body) =>
+          fakeAsync((async) {
+            process = server();
+            late DartAnalysisServer analysis;
+            start().then((started) => analysis = started).ignore();
+            async.flushMicrotasks();
+            body(async, analysis);
+          });
+
+      /// What [future] has ended with so far: its result or its error.
+      List<Object?> outcomeOf(Future<DartActionResult> future) {
+        final outcome = <Object?>[];
+        future.then(outcome.add, onError: outcome.add).ignore();
+        return outcome;
+      }
+
+      void send(FakeAsync async, void Function() message) {
+        message();
+        async.flushMicrotasks();
+      }
+
+      void edit(FakeAsync async, int id, String newText) {
+        applyEdit(id, newText).ignore();
+        async
+          ..flushMicrotasks()
+          ..elapse(Duration.zero);
+      }
+
+      test('its late edit is refused and the next command gets its own', () {
+        inFakeTime((async, analysis) {
+          analysis.open(file, 'a', 1);
+          final first = outcomeOf(analysis.perform(organize));
+          async.elapse(const Duration(seconds: 10));
+          expect(first.single, isA<TimeoutException>());
+
+          analysis.change(file, 'b', 2);
+          final second = outcomeOf(analysis.perform(fixAll));
+          async.flushMicrotasks();
+          // The first one keeps its slot: the server has not answered it.
+          expect(commands(), hasLength(1));
+
+          edit(async, 1, 'old');
+          expect(answerTo(1), <String, Object?>{'applied': false});
+          send(async, () => process.reply(commands().single, null));
+          expect(commands(), hasLength(2));
+          edit(async, 2, 'new');
+          expect(answerTo(2), <String, Object?>{'applied': true});
+          send(async, () => process.reply(commands().last, null));
+
+          expect(textOf(second.single! as DartActionResult), 'new');
+        });
+      });
+
+      test('its late reason does not go to the next command', () {
+        inFakeTime((async, analysis) {
+          outcomeOf(analysis.perform(organize));
+          async.elapse(const Duration(seconds: 10));
+          final second = outcomeOf(analysis.perform(fixAll));
+          async.flushMicrotasks();
+          send(async, () => process.sendRaw(reasonAndAnswer('OLD')));
+          expect(commands(), hasLength(2));
+          send(async, () => process.reply(commands().last, null));
+
+          expect(second.single, (edit: null, message: null));
+        });
+      });
+
+      test('a late error answer frees the slot too', () {
+        inFakeTime((async, analysis) {
+          outcomeOf(analysis.perform(organize));
+          async.elapse(const Duration(seconds: 10));
+          final second = outcomeOf(analysis.perform(fixAll));
+          async.flushMicrotasks();
+          expect(commands(), hasLength(1));
+          send(
+            async,
+            () => process.send(<String, Object?>{
+              'jsonrpc': '2.0',
+              'id': commands().single['id'],
+              'error': <String, Object?>{'code': -32603, 'message': 'boom'},
+            }),
+          );
+          edit(async, 3, 'fixed');
+          send(async, () => process.reply(commands().last, null));
+
+          expect(textOf(second.single! as DartActionResult), 'fixed');
+        });
+      });
+
+      test('a caller that waits too long fails after its own 10 s and is never sent', () {
+        inFakeTime((async, analysis) {
+          outcomeOf(analysis.perform(organize));
+          async.elapse(const Duration(seconds: 5));
+          final second = outcomeOf(analysis.perform(fixAll));
+          async.elapse(const Duration(seconds: 9));
+          expect(second, isEmpty);
+          async.elapse(const Duration(seconds: 1));
+          expect(second.single, isA<TimeoutException>());
+
+          send(async, () => process.reply(commands().single, null));
+          async.elapse(const Duration(minutes: 1));
+
+          expect(commands(), hasLength(1));
+        });
+      });
+
+      test('the end of the connection fails what waits for its slot at once', () {
+        inFakeTime((async, analysis) {
+          outcomeOf(analysis.perform(organize));
+          async.elapse(const Duration(seconds: 10));
+          final second = outcomeOf(analysis.perform(fixAll));
+          async.flushMicrotasks();
+          expect(second, isEmpty);
+
+          process.exit(1).ignore();
+          async.flushMicrotasks();
+
+          expect(second.single, isA<LspClosedException>());
+          expect(commands(), hasLength(1));
+        });
+      });
     });
   });
 }

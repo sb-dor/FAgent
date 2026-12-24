@@ -36,7 +36,7 @@ SnippetSession? applyCompletion(
 
   // First the edits elsewhere: a snippet around the caret only moves with them.
   final additional = completion.additionalEdits;
-  var start = _after(range.start, additional);
+  var start = positionAfter(range.start, additional);
   if (additional.isEmpty) {
     editing.replaceSelection(
       text,
@@ -72,10 +72,38 @@ SnippetSession? applyCompletion(
     start = _startOfTextAtCaret(editing, text);
   }
 
-  if (snippet != null && snippet.stops.length > 1) {
+  if (snippet == null) {
+    _selectIn(editing, text, (text.length, text.length), start);
+  } else if (startSnippet(editing, snippet, start) case final session?) {
+    return session;
+  }
+  // The caret moved on.
+  within?.onEdit();
+  return (within?.active ?? false) ? within : null;
+}
+
+/// Goes to the first place of [snippet], whose text was just put at [start]: returns the session of
+/// one with tab stops; the text of a lone `$0` is only selected.
+SnippetSession? startSnippet(
+  CodeLineEditingController editing,
+  Snippet snippet,
+  LspPosition start,
+) {
+  if (snippet.stops.length > 1) {
     return SnippetSession(editing, line: start.line, column: start.character, snippet: snippet);
   }
-  final (from, to) = snippet?.stops.single.offsets.first ?? (text.length, text.length);
+  _selectIn(editing, snippet.text, snippet.stops.single.offsets.first, start);
+  return null;
+}
+
+/// Selects the [offsets] of [text], which is at [start] in the document.
+void _selectIn(
+  CodeLineEditingController editing,
+  String text,
+  (int, int) offsets,
+  LspPosition start,
+) {
+  final (from, to) = offsets;
   final base = _positionIn(text, from, start);
   final extent = _positionIn(text, to, start);
   editing.selection = CodeLineSelection(
@@ -84,9 +112,6 @@ SnippetSession? applyCompletion(
     extentIndex: extent.line,
     extentOffset: extent.character,
   );
-  // The caret moved on.
-  within?.onEdit();
-  return (within?.active ?? false) ? within : null;
 }
 
 /// Whether every line of [text] after the first one begins with [indent]; empty ones do not count.
@@ -126,24 +151,20 @@ LspRange _wordBefore(String line, LspPosition caret) {
   );
 }
 
-int _compare(LspPosition a, LspPosition b) =>
-    a.line != b.line ? a.line.compareTo(b.line) : a.character.compareTo(b.character);
-
-/// Where [position] is after the [edits] that come before it.
-LspPosition _after(LspPosition position, List<LspTextEdit> edits) {
-  var line = position.line;
-  var column = position.character;
-  for (final edit in edits) {
-    if (_compare(edit.range.end, position) > 0) continue;
-    final lines = withLineFeeds(edit.newText).split('\n');
-    final added = lines.length - 1;
-    line += added - (edit.range.end.line - edit.range.start.line);
-    if (edit.range.end.line == position.line) {
-      column =
-          (added == 0 ? edit.range.start.character : 0) +
-          lines.last.length +
-          (position.character - edit.range.end.character);
-    }
+/// Where [position] is after the [edits] that come before it, all in the coordinates of the text
+/// before them.
+LspPosition positionAfter(LspPosition position, List<LspTextEdit> edits) {
+  // The end of the last edit, as it was and as it is now: what follows it on its line moves along.
+  var old = const LspPosition(line: 0, character: 0);
+  var moved = old;
+  LspPosition after(LspPosition place) => place.line == old.line
+      ? LspPosition(line: moved.line, character: moved.character + place.character - old.character)
+      : LspPosition(line: moved.line + place.line - old.line, character: place.character);
+  for (final LspTextEdit(:range, :newText) in inTextOrder(edits, (edit) => edit.range)) {
+    if (comparePositions(range.end, position) > 0) continue;
+    final text = withLineFeeds(newText);
+    moved = _positionIn(text, text.length, after(range.start));
+    old = range.end;
   }
-  return LspPosition(line: line, character: column);
+  return after(position);
 }

@@ -50,7 +50,8 @@ final class CodeSignatureController extends ChangeNotifier {
   void _onEditing() {
     if (identical(_editing.codeLines, _lines) && _editing.selection == _selection) return;
     final before = _lines;
-    final typed = _editing.isTypedSince(before, _around);
+    // An edit of the app can look like typing: a wrap that puts `,` before the caret.
+    final typed = _document.appEdits == null && _editing.isTypedSince(before, _around);
     _remember();
     if (!_selection.isCollapsed) {
       dismiss();

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_code_action.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_completion.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_hover.dart';
@@ -49,6 +50,19 @@ final class MemoryDartAnalysisRepository implements IDartAnalysisRepository {
 
   /// Answers [format]; `null` when not set.
   FutureOr<List<LspTextEdit>?> Function(String path, String text)? onFormat;
+
+  /// Answers [codeActions]; empty when not set, `null` for a request that failed.
+  FutureOr<List<DartCodeAction>?> Function(
+    String path,
+    String text,
+    LspRange range,
+    bool fixesOnly,
+  )?
+  onCodeActions;
+
+  /// Answers [perform]; neither edit nor message when not set, `null` for a command that failed.
+  FutureOr<DartActionResult?> Function(String path, String text, DartActionCommand command)?
+  onPerform;
 
   /// `open`, `change`, `close`, `complete` and `signature` calls in order, with their path and
   /// text.
@@ -139,6 +153,20 @@ final class MemoryDartAnalysisRepository implements IDartAnalysisRepository {
   @override
   Future<List<LspTextEdit>?> format(String path, String text) async =>
       await onFormat?.call(path, text);
+
+  @override
+  Future<List<DartCodeAction>?> codeActions(
+    String path,
+    String text,
+    LspRange range, {
+    bool fixesOnly = false,
+  }) async => onCodeActions == null
+      ? const <DartCodeAction>[]
+      : await onCodeActions!(path, text, range, fixesOnly);
+
+  @override
+  Future<DartActionResult?> perform(String path, String text, DartActionCommand command) async =>
+      onPerform == null ? (edit: null, message: null) : await onPerform!(path, text, command);
 
   @override
   Stream<DartFileDiagnostics> get diagnostics => _diagnostics.stream;

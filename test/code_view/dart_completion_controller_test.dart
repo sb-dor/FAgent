@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_code_action.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_completion.dart';
 import 'package:flutter_code_agent/code_view/controller/code_document.dart';
 import 'package:flutter_code_agent/code_view/controller/code_format.dart';
@@ -1239,6 +1240,143 @@ void main() {
 
       expect(completion.open, isFalse);
     });
+  });
+
+  group('the edits of an action', () {
+    /// [text] in place of [from]–[to] on the first line.
+    DartActionEdit edit(int from, int to, String text, {bool isSnippet = false}) => (
+      edit: LspTextEdit(
+        range: LspRange(
+          start: LspPosition(line: 0, character: from),
+          end: LspPosition(line: 0, character: to),
+        ),
+        newText: text,
+      ),
+      isSnippet: isSnippet,
+    );
+
+    testCompletion('Tab and ⇧Tab move between the places to fill in', (async) {
+      completion.applyEdits(<DartActionEdit>[
+        edit(0, 3, r'${1:widget}(${2:child}: row)', isSnippet: true),
+      ]);
+      expect(document.editing.text, 'widget(child: row)');
+      expect(document.editing.selectedText, 'widget');
+
+      type('Card');
+      expect(completion.nextStop(), isTrue);
+      expect(document.editing.selectedText, 'child');
+      expect(completion.previousStop(), isTrue);
+      expect(document.editing.selectedText, 'Card');
+    }, text: 'row');
+
+    testCompletion('the snippet being filled in ends, the new one takes Tab', (async) {
+      insert(async, 'pair');
+      final before = completion.snippet!;
+
+      completion.applyEdits(<DartActionEdit>[edit(8, 12, r'f(${1:a}, ${2:b})', isSnippet: true)]);
+
+      expect(document.editing.text, 'foo foo f(a, b)');
+      expect(before.active, isFalse);
+      type('x');
+      expect(completion.nextStop(), isTrue);
+      expect(document.editing.selectedText, 'b');
+      expect(document.editing.text, 'foo foo f(x, b)');
+    });
+
+    testCompletion('without places to fill in the snippet ends too', (async) {
+      insert(async, 'pair');
+
+      completion.applyEdits(<DartActionEdit>[edit(0, 0, '/**/')]);
+
+      expect(document.editing.text, '/**/foo foo name');
+      expect(completion.snippet, isNull);
+      expect(completion.nextStop(), isFalse);
+    });
+
+    testCompletion('no edits leave the text, the snippet and the list alone', (async) {
+      insert(async, 'align');
+
+      completion.applyEdits(const <DartActionEdit>[]);
+
+      expect(document.editing.text, 'Main.start, name');
+      expect(labels(), <String>['start', 'end', 'center', 'spaceBetween']);
+      expect(completion.nextStop(), isTrue);
+    });
+
+    testCompletion('the open list closes and none opens', (async) {
+      type('row');
+      wait(async, 300);
+      answer(async, <DartCompletion>[item('Row')]);
+      expect(completion.open, isTrue);
+      final before = asked();
+
+      completion.applyEdits(<DartActionEdit>[edit(0, 3, 'rowd')]);
+
+      expect(completion.open, isFalse);
+      wait(async, 1000);
+      expect(document.editing.text, 'rowd');
+      expect(completion.open, isFalse);
+      expect(asked(), before);
+    });
+
+    testCompletion('an answer on its way opens nothing', (async) {
+      type('row');
+      wait(async, 50);
+
+      // The word at the caret and its line stay as they are.
+      completion.applyEdits(<DartActionEdit>[edit(3, 3, r'$0;', isSnippet: true)]);
+      expect(completion.asking, isFalse);
+      answer(async, <DartCompletion>[item('Row')]);
+      wait(async, 1000);
+
+      expect(document.editing.text, 'row;');
+      expect(completion.open, isFalse);
+    });
+
+    testCompletion('a move of the caret after them is not typing', (async) {
+      completion.applyEdits(<DartActionEdit>[edit(3, 3, 'dy')]);
+      expect(document.editing.text, 'rowdy');
+
+      document.editing.selection = const CodeLineSelection.collapsed(index: 0, offset: 4);
+      wait(async, 1000);
+
+      expect(completion.open, isFalse);
+      expect(asked(), 0);
+    }, text: 'row');
+
+    testCompletion('a place with choices has its list', (async) {
+      completion.applyEdits(<DartActionEdit>[
+        edit(0, 0, r'f(${1|int,num,Object|} ${2:a});', isSnippet: true),
+      ]);
+
+      expect(labels(), <String>['int', 'num', 'Object']);
+      completion.move(1);
+      accept(async);
+      expect(document.editing.text, 'f(num a);');
+      expect(completion.nextStop(), isTrue);
+      expect(document.editing.selectedText, 'a');
+    });
+
+    testCompletion('are known as edits of the app while the text changes, written out', (async) {
+      final known = <List<LspTextEdit>?>[];
+      var lines = document.editing.codeLines;
+      document.editing.addListener(() {
+        if (identical(lines, document.editing.codeLines)) return;
+        lines = document.editing.codeLines;
+        known.add(document.appEdits);
+      });
+
+      completion.applyEdits(<DartActionEdit>[
+        edit(0, 0, r'$'),
+        edit(0, 3, r'${1:f}(${2:row})', isSnippet: true),
+      ]);
+
+      expect(document.editing.text, r'$f(row)');
+      expect(known, <List<LspTextEdit>>[
+        <LspTextEdit>[edit(0, 0, r'$').edit, edit(0, 3, 'f(row)').edit],
+      ]);
+      expect(document.appEdits, isNull);
+    }, text: 'row');
   });
 
   testCompletion('the setting off takes effect at the next letter, own snippets stay', (async) {

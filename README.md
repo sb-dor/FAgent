@@ -102,6 +102,10 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
   underlined. On the declaration itself the same click opens its uses, for a class the places that
   create it first. ⇧⌘-click on a variable opens its class. **Open all** in the list of uses opens its
   files, 20 at most.
+- **⌘.** opens a menu at the caret with the fixes and changes for the code there: missing imports,
+  "Wrap with…", "Extract Widget" with a name of your choice, "Organize Imports". Type to filter, Enter
+  applies, and one ⌘Z takes it back. It changes the open file only. A light bulb appears beside
+  the caret's line when there is something to fix there.
 - **Snippets**: 104 for Flutter (`stl`, `stf`, `initS`, `row`, …) besides the server's own (`stful`,
   `stless`), offered from the second letter. Tab goes from stop to stop, and a stop with a choice
   opens a list. They come from [Flutter Snippets](#thanks) and [Flutter Plus](#thanks), brought up to

@@ -1,3 +1,4 @@
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_code_action.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_completion.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_signature.dart';
@@ -227,5 +228,225 @@ void main() {
       }),
       isNull,
     );
+  });
+
+  group('code actions', () {
+    const path = '/work/app/lib/main.dart';
+    const range = <String, Object?>{
+      'start': <String, Object?>{'line': 1, 'character': 2},
+      'end': <String, Object?>{'line': 1, 'character': 3},
+    };
+    const parsed = LspRange(
+      start: LspPosition(line: 1, character: 2),
+      end: LspPosition(line: 1, character: 3),
+    );
+    const logAction = <String, Object?>{'title': 'Log', 'command': 'dart.logAction'};
+
+    Map<String, Object?> textEdit(String newText, {int? format}) => <String, Object?>{
+      'range': range,
+      'newText': newText,
+      'insertTextFormat': ?format,
+    };
+
+    Map<String, Object?> document(String file, [List<Object?>? edits]) => <String, Object?>{
+      'textDocument': <String, Object?>{'uri': 'file://$file', 'version': null},
+      'edits': edits ?? <Object?>[textEdit('x')],
+    };
+
+    Map<String, Object?> changes(List<Object?> entries) => <String, Object?>{
+      'documentChanges': entries,
+    };
+
+    Map<String, Object?> command(String name, [List<Object?>? arguments]) => <String, Object?>{
+      'title': 't',
+      'command': name,
+      'arguments': ?arguments,
+    };
+
+    DartCodeAction? action({
+      String title = 'T',
+      String kind = 'quickfix.x',
+      Object? edit,
+      Object? run,
+    }) => DartCodeAction.fromJson(<String, Object?>{
+      'title': title,
+      'kind': kind,
+      'edit': ?edit,
+      'command': ?run,
+    });
+
+    DartCodeAction? refactor(String kind) => action(
+      kind: 'refactor.extract',
+      run: command('refactor.perform', <Object?>[kind, path, 3, 10, 4, null]),
+    );
+
+    test('what is never listed is null', () {
+      expect(
+        action(
+          title: 'Sort Members',
+          kind: 'source.sortMembers',
+          run: command('dart.edit.sortMembers', <Object?>[path]),
+        ),
+        isNull,
+      );
+      expect(refactor('MOVE_TOP_LEVEL_TO_FILE'), isNull);
+      expect(action(run: command('dart.refactor.add_constructor_name')), isNull);
+      expect(
+        action(
+          edit: changes(<Object?>[document(path)]),
+          run: command('dart.refactor.add_constructor_name'),
+        ),
+        isNull,
+      );
+      expect(action(), isNull);
+      // A command in place of an action: sent only to a client without literal support.
+      expect(DartCodeAction.fromJson(command('dart.edit.fixAll')), isNull);
+      expect(DartCodeAction.fromJson('x'), isNull);
+      expect(DartCodeAction.fromJson(<String, Object?>{'edit': changes(<Object?>[])}), isNull);
+    });
+
+    test('an action whose edit is malformed is null', () {
+      for (final edit in <Object?>[
+        'x',
+        <String, Object?>{},
+        changes(<Object?>['x']),
+        changes(<Object?>[
+          <String, Object?>{'edits': <Object?>[]},
+        ]),
+        changes(<Object?>[
+          document(path, <Object?>[
+            textEdit('a'),
+            <String, Object?>{'newText': 'b'},
+          ]),
+        ]),
+      ]) {
+        expect(
+          action(edit: edit, run: logAction),
+          isNull,
+          reason: '$edit',
+        );
+      }
+    });
+
+    test('an action with an edit drops its dart.logAction', () {
+      final wrap = action(
+        title: 'Wrap with Center',
+        kind: 'refactor.flutter.wrap.center',
+        edit: changes(<Object?>[document(path)]),
+        run: logAction,
+      )!;
+
+      expect(wrap.title, 'Wrap with Center');
+      expect(wrap.command, isNull);
+      expect(wrap.extraction, isNull);
+      expect(wrap.edit!.editsOf(path), <DartActionEdit>[
+        (edit: const LspTextEdit(range: parsed, newText: 'x'), isSnippet: false),
+      ]);
+    });
+
+    test('the listed commands are kept, the extractions ask for a name', () {
+      expect(refactor('EXTRACT_METHOD')!.extraction, DartExtraction.method);
+      expect(refactor('EXTRACT_LOCAL_VARIABLE')!.extraction, DartExtraction.localVariable);
+      expect(refactor('EXTRACT_WIDGET')!.extraction, DartExtraction.widget);
+      final inline = refactor('INLINE_LOCAL_VARIABLE')!;
+      expect(inline.extraction, isNull);
+      expect(inline.command!.name, 'refactor.perform');
+      for (final name in <String>['dart.edit.organizeImports', 'dart.edit.fixAll']) {
+        final listed = action(kind: 'source.x', run: command(name, <Object?>[path]))!;
+        expect(listed.command!.name, name);
+        expect(listed.command!.arguments, <Object?>[path]);
+        expect(listed.edit, isNull);
+        expect(listed.extraction, isNull);
+      }
+    });
+
+    test('named keeps the first five arguments', () {
+      final named = refactor('EXTRACT_WIDGET')!.command!.named('PageBody');
+
+      expect(named.name, 'refactor.perform');
+      expect(named.arguments, <Object?>[
+        'EXTRACT_WIDGET',
+        path,
+        3,
+        10,
+        4,
+        <String, Object?>{'name': 'PageBody'},
+      ]);
+    });
+
+    test('groups follow the kind', () {
+      final edit = changes(<Object?>[document(path)]);
+      for (final (kind, group, isIgnore) in <(String, DartActionGroup, bool)>[
+        ('quickfix.import.libraryProject1', DartActionGroup.fix, false),
+        ('quickfix.ignore.line', DartActionGroup.fix, true),
+        ('quickfix.ignore.file', DartActionGroup.fix, true),
+        ('quickfix.ignore.analysis', DartActionGroup.fix, true),
+        ('refactor.flutter.wrap.center', DartActionGroup.change, false),
+        ('source.organizeImports', DartActionGroup.file, false),
+        ('source.fixAll', DartActionGroup.file, false),
+      ]) {
+        final listed = action(kind: kind, edit: edit)!;
+        expect(listed.group, group, reason: kind);
+        expect(listed.isIgnore, isIgnore, reason: kind);
+      }
+    });
+
+    test('editsOf is null when anything but the file changes', () {
+      for (final entries in <List<Object?>>[
+        <Object?>[document('/work/app/analysis_options.yaml')],
+        <Object?>[
+          <String, Object?>{'kind': 'create', 'uri': 'file:///work/app/lib/new.dart'},
+          document(path),
+        ],
+        <Object?>[document(path), document('/work/app/lib/other.dart')],
+        // The ranges of the second are those of the text the first one made.
+        <Object?>[document(path), document(path)],
+      ]) {
+        final edit = DartWorkspaceEdit.fromJson(changes(entries));
+        expect(edit, isNotNull, reason: '$entries');
+        expect(edit!.editsOf(path), isNull, reason: '$entries');
+      }
+    });
+
+    test('editsOf is null for a uri that names no local file', () {
+      for (final uri in <String>[
+        'file://host/w/a.dart',
+        'file:///w/a.dart#x',
+        'file:///w/%FF.dart',
+        'untitled:a.dart',
+        '::',
+      ]) {
+        final edit = DartWorkspaceEdit.fromJson(
+          changes(<Object?>[
+            <String, Object?>{
+              'textDocument': <String, Object?>{'uri': uri},
+              'edits': <Object?>[textEdit('x')],
+            },
+          ]),
+        )!;
+
+        expect(edit.editsOf('/w/a.dart'), isNull, reason: uri);
+      }
+    });
+
+    test('insertTextFormat 2 is a snippet', () {
+      final edit = DartWorkspaceEdit.fromJson(
+        changes(<Object?>[
+          document(path, <Object?>[textEdit(r'${1:a}', format: 2), textEdit('b', format: 1)]),
+        ]),
+      )!;
+
+      expect(edit.editsOf(path)!.map((e) => e.isSnippet), <bool>[true, false]);
+    });
+
+    test('a plain changes map is understood', () {
+      final edit = DartWorkspaceEdit.fromJson(<String, Object?>{
+        'changes': <String, Object?>{
+          'file://$path': <Object?>[textEdit('x')],
+        },
+      })!;
+
+      expect(edit.editsOf(path)!.single.edit.newText, 'x');
+    });
   });
 }

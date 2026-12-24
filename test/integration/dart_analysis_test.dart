@@ -4,9 +4,13 @@ library;
 import 'dart:async';
 import 'dart:io' as io;
 
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_code_action.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_completion.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
+import 'package:flutter_code_agent/_core/flutter_daemon/flutter_executable.dart';
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
+import 'package:flutter_code_agent/code_view/controller/action_edit.dart';
+import 'package:flutter_code_agent/code_view/controller/code_actions_controller.dart';
 import 'package:flutter_code_agent/code_view/controller/code_creation.dart';
 import 'package:flutter_code_agent/code_view/controller/code_document.dart';
 import 'package:flutter_code_agent/code_view/controller/code_format.dart';
@@ -373,6 +377,321 @@ void main() {
 
       expect(jump.kind, CodeJumpKind.definitions);
       expect(codeAt(jump), <String>['Owl {}']);
+    });
+  }, skip: enabled ? false : 'Runs the real dart language-server; set DART_LSP_TEST=1');
+
+  group('the ⌘. menu', () {
+    const body =
+        "import 'package:flutter/widgets.dart';\n"
+        '\n'
+        'class Page extends StatelessWidget {\n'
+        '  const Page({super.key});\n'
+        '\n'
+        '  @override\n'
+        '  Widget build(BuildContext context) {\n'
+        '    return Column(\n'
+        '      children: <Widget>[\n'
+        "        Text('one'),\n"
+        '      ],\n'
+        '    );\n'
+        '  }\n'
+        '}\n';
+    late io.Directory folder;
+    late String project;
+    late String page;
+
+    /// Why the tests cannot run; `null` when they can.
+    String? unresolved;
+
+    // A project of its own with Flutter, made from what is in the pub cache.
+    setUpAll(() async {
+      folder = io.Directory.systemTemp.createTempSync('dart_actions_test');
+      project = folder.resolveSymbolicLinksSync();
+      page = p.join(project, 'lib', 'page.dart');
+      void write(String path, String text) => io.File(p.join(project, path))
+        ..createSync(recursive: true)
+        ..writeAsStringSync(text);
+      write(
+        'pubspec.yaml',
+        'name: probe\n'
+            'environment:\n'
+            '  sdk: ^3.12.0\n'
+            'dependencies:\n'
+            '  flutter:\n'
+            '    sdk: flutter\n',
+      );
+      write('analysis_options.yaml', 'analyzer:\n');
+      write('lib/kennel.dart', 'class Kennel {}\n');
+      final environment = ShellEnvironment(Map<String, String>.of(io.Platform.environment));
+      final flutter = flutterExecutableFor(null, which: environment.which);
+      if (flutter == null) {
+        unresolved = 'flutter is not on the PATH';
+        return;
+      }
+      final got = await io.Process.run(
+        flutter,
+        const <String>['pub', 'get', '--offline'],
+        workingDirectory: project,
+        environment: environment.variables,
+      );
+      if (got.exitCode != 0) {
+        unresolved = 'package:flutter cannot be resolved offline: ${got.stdout}${got.stderr}';
+      }
+    });
+    tearDownAll(() => folder.deleteSync(recursive: true));
+
+    setUp(() {
+      analysis = DartAnalysisRepositoryImpl(
+        root: project,
+        environment: ShellEnvironment(Map<String, String>.of(io.Platform.environment)),
+      );
+      addTearDown(analysis.dispose);
+    });
+
+    void menuTest(String name, Future<void> Function() run) => test(name, () async {
+      if (unresolved case final reason?) return markTestSkipped(reason);
+      await run();
+    });
+
+    /// [text] in the editor, with [code] (it has to be there once) selected or, by default, the
+    /// caret in it.
+    Future<(CodeDocument, CodeActionsController)> openAt(
+      String text,
+      String code, {
+      bool select = false,
+    }) async {
+      expect(code.allMatches(text), hasLength(1), reason: code);
+      final document = await CodeDocument.open(
+        page,
+        files: MemoryCodeFilesRepository(files: <String, String>{page: text}),
+      );
+      addTearDown(document.dispose);
+      final lines = text.split('\n');
+      final index = lines.indexWhere((line) => line.contains(code));
+      final offset = lines[index].indexOf(code);
+      document.editing.selection = CodeLineSelection(
+        baseIndex: index,
+        baseOffset: select ? offset : offset + 1,
+        extentIndex: index,
+        extentOffset: select ? offset + code.length : offset + 1,
+      );
+      analysis.open(page, text);
+      await ready();
+      final actions = CodeActionsController(document: document, analysis: analysis);
+      addTearDown(actions.dispose);
+      return (document, actions);
+    }
+
+    /// Opens the menu, chooses the row [title] and, when it asks for one, gives [name].
+    Future<CodeActionsOutcome> choose(
+      CodeActionsController actions,
+      String title, [
+      String? name,
+    ]) async {
+      final row = await eventually(() async {
+        await actions.show();
+        return actions.rows.indexWhere((action) => action.title == title);
+      }, (row) => row >= 0);
+      expect(row, isNonNegative, reason: '$title is not among ${actions.rows}');
+      final outcome = await actions.choose(row);
+      return name == null ? outcome : actions.submitName(name);
+    }
+
+    menuTest('"Wrap with Padding" and one undo', () async {
+      final (document, actions) = await openAt(body, "Text('one')");
+      final outcome = await choose(actions, 'Wrap with Padding');
+      applyActionEdits(document.editing, outcome.edits);
+
+      expect(
+        document.editing.text,
+        body.replaceFirst(
+          "        Text('one'),\n",
+          '        Padding(\n'
+              '          padding: const EdgeInsets.all(8.0),\n'
+              "          child: Text('one'),\n"
+              '        ),\n',
+        ),
+      );
+      document.editing.undo();
+      expect(document.editing.text, body);
+    });
+
+    menuTest('"Wrap with widget..." and its two places', () async {
+      final (document, actions) = await openAt(body, "Text('one')");
+      final completion = DartCompletionController(document: document, analysis: analysis);
+      addTearDown(completion.dispose);
+      final outcome = await choose(actions, 'Wrap with widget...');
+      completion.applyEdits(outcome.edits);
+
+      expect(document.editing.text, body.replaceFirst("Text('one')", "widget(child: Text('one'))"));
+      expect(document.editing.selectedText, 'widget');
+      document.editing.replaceSelection('Center');
+      expect(completion.nextStop(), isTrue);
+      expect(document.editing.selectedText, 'child');
+    });
+
+    menuTest('an import for a class of the project', () async {
+      final text = body.replaceFirst("'one'", r"'${Kennel()}'");
+      final (document, actions) = await openAt(text, 'Kennel');
+      final outcome = await choose(actions, "Add 'import' of 'package:probe/kennel.dart'");
+      applyActionEdits(document.editing, outcome.edits);
+
+      expect(
+        document.editing.text,
+        text.replaceFirst(
+          "widgets.dart';\n",
+          "widgets.dart';\nimport 'package:probe/kennel.dart';\n",
+        ),
+      );
+    });
+
+    menuTest('"Extract Widget" under a name', () async {
+      final (document, actions) = await openAt(body, 'Column(');
+      final outcome = await choose(actions, 'Extract Widget', 'PageBody');
+      applyActionEdits(document.editing, outcome.edits);
+
+      expect(actions.nameError, isNull);
+      expect(
+        document.editing.text,
+        "import 'package:flutter/widgets.dart';\n"
+        '\n'
+        'class Page extends StatelessWidget {\n'
+        '  const Page({super.key});\n'
+        '\n'
+        '  @override\n'
+        '  Widget build(BuildContext context) {\n'
+        '    return PageBody();\n'
+        '  }\n'
+        '}\n'
+        '\n'
+        'class PageBody extends StatelessWidget {\n'
+        '  const PageBody({\n'
+        '    super.key,\n'
+        '  });\n'
+        '\n'
+        '  @override\n'
+        '  Widget build(BuildContext context) {\n'
+        '    return Column(\n'
+        '      children: <Widget>[\n'
+        "        Text('one'),\n"
+        '      ],\n'
+        '    );\n'
+        '  }\n'
+        '}\n',
+      );
+    });
+
+    menuTest('"Extract Widget" under a name that cannot be used changes nothing', () async {
+      final (document, actions) = await openAt(body, 'Column(');
+      final refused = await choose(actions, 'Extract Widget', 'page body');
+
+      expect(refused.edits, isEmpty);
+      expect(actions.nameError, (message: "Class name must not contain ' '.", taken: null));
+
+      final taken = await actions.submitName('Page');
+
+      expect(taken.edits, isEmpty);
+      expect(actions.nameError, (message: null, taken: 'Page'));
+      expect(actions.open, isTrue);
+      expect(document.editing.text, body);
+    });
+
+    const sum = 'int sum(int a, int b) {\n  return a + b * 2;\n}\n';
+
+    menuTest('"Extract Local Variable" from the selected code', () async {
+      final (document, actions) = await openAt(sum, 'b * 2', select: true);
+      final outcome = await choose(actions, 'Extract Local Variable', 'twice');
+      applyActionEdits(document.editing, outcome.edits);
+
+      expect(
+        document.editing.text,
+        'int sum(int a, int b) {\n  var twice = b * 2;\n  return a + twice;\n}\n',
+      );
+    });
+
+    // The server tells the reason in a notification of its own, among the errors of the new text.
+    menuTest('the reason of a refused name comes right after a change of the text', () async {
+      final (_, actions) = await openAt(sum, 'b * 2', select: true);
+      await choose(actions, 'Extract Local Variable');
+      final command = actions.rows
+          .firstWhere((action) => action.title == 'Extract Local Variable')
+          .command!
+          .named('a b');
+      final results = <DartActionResult?>[
+        for (var i = 0; i < 40; i++)
+          await analysis.perform(page, '$sum${'int a = x;\n' * (i + 1)}', command),
+      ];
+
+      expect(results, everyElement((edit: null, message: "Variable name must not contain ' '.")));
+    });
+
+    menuTest('"Organize Imports"', () async {
+      const text =
+          "import 'package:flutter/widgets.dart';\n"
+          "import 'dart:io';\n"
+          "import 'dart:async';\n"
+          '\n'
+          'Widget f(File file) => Text(file.path);\n';
+      final (document, actions) = await openAt(text, 'f(File');
+      final outcome = await choose(actions, 'Organize Imports');
+      applyActionEdits(document.editing, outcome.edits);
+
+      // `dart:async` is not used.
+      expect(
+        document.editing.text,
+        "import 'dart:io';\n"
+        '\n'
+        "import 'package:flutter/widgets.dart';\n"
+        '\n'
+        'Widget f(File file) => Text(file.path);\n',
+      );
+    });
+
+    menuTest('nothing that changes analysis_options.yaml', () async {
+      const text = 'void main() {\n  final unused = 1;\n}\n';
+      final (document, actions) = await openAt(text, 'unused');
+      bool isOptions(String title) => title.contains('analysis_options.yaml');
+      const at = LspPosition(line: 1, character: 9);
+      final offered = await eventually(
+        () => analysis.codeActions(page, text, const LspRange(start: at, end: at)),
+        (offered) => offered?.any((action) => isOptions(action.title)) ?? false,
+      );
+      await actions.show();
+      final titles = <String>[for (final action in actions.rows) action.title];
+
+      expect(offered?.map((action) => action.title), contains(predicate(isOptions)));
+      expect(titles, contains("Ignore 'unused_local_variable' for this line"));
+      expect(titles.where(isOptions), isEmpty);
+      expect(document.editing.text, text);
+    });
+
+    menuTest('the light bulb comes after a sleep, with the caret where it was', () async {
+      const text = 'void main() {\n  missing();\n}\n';
+      final (document, actions) = await openAt(text, 'missing');
+      analysis.diagnostics.listen((published) {
+        if (published.path == page) document.setDiagnostics(published.diagnostics);
+      });
+      Future<int?> bulb() => eventually(() async => actions.bulb.value, (line) => line != null);
+      expect(await bulb(), 1);
+
+      final caret = document.editing.selection;
+      final diagnostics = document.diagnostics.value;
+      await analysis.sleep();
+      const end = LspPosition(line: 3, character: 0);
+      applyTextEdits(document.editing, const <LspTextEdit>[
+        LspTextEdit(
+          range: LspRange(start: end, end: end),
+          newText: 'int a = 1;\n',
+        ),
+      ]);
+      analysis.change(page, document.editing.text);
+      await Future<void>.delayed(CodeActionsController.bulbAfter * 2);
+      expect(actions.bulb.value, isNull);
+
+      analysis.wake();
+      expect(await bulb(), 1);
+      expect(document.editing.selection, caret);
+      expect(document.diagnostics.value, same(diagnostics));
     });
   }, skip: enabled ? false : 'Runs the real dart language-server; set DART_LSP_TEST=1');
 

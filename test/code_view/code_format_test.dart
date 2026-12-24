@@ -54,6 +54,20 @@ void main() {
       expect(controller.selection, const CodeLineSelection.collapsed(index: 1, offset: 1));
     });
 
+    test('edits that begin at one place keep their order', () {
+      final controller = editing('a(x);\n')
+        ..selection = const CodeLineSelection.collapsed(index: 0, offset: 4);
+
+      applyTextEdits(controller, <LspTextEdit>[
+        edit(0, 2, 2, '['),
+        edit(0, 2, 2, '1, '),
+        edit(0, 2, 3, 'y]'),
+      ]);
+
+      expect(controller.text, 'a([1, y]);\n');
+      expect(controller.selection, const CodeLineSelection.collapsed(index: 0, offset: 9));
+    });
+
     test('a CRLF file keeps CRLF', () {
       final controller = CodeLineEditingController(
         codeLines: CodeLines.fromText('a  =  1;\r\nb;\r\n'),

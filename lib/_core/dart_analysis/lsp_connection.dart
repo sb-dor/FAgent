@@ -111,6 +111,12 @@ final class LspConnection {
 
   static Object? _answerNull(String method, Object? params) => null;
 
+  /// Sees a notification the moment it is read, before the answers that follow it; [notifications]
+  /// delivers it later, after them.
+  void Function(LspNotification notification) onNotification = _ignore;
+
+  static void _ignore(LspNotification notification) {}
+
   /// The server's notifications.
   Stream<LspNotification> get notifications => _notifications.stream;
 
@@ -119,18 +125,19 @@ final class LspConnection {
 
   /// Sends the request [method] and returns its result.
   ///
-  /// Throws [LspRequestException] for an error answer, [TimeoutException] after [timeout], and
-  /// [LspClosedException] once the connection is closed.
+  /// Throws [LspRequestException] for an error answer, [TimeoutException] after [timeout] (never
+  /// with a `null` one), and [LspClosedException] once the connection is closed.
   Future<Object?> request(
     String method,
     Object? params, {
-    Duration timeout = const Duration(seconds: 10),
+    Duration? timeout = const Duration(seconds: 10),
   }) {
     if (_closed) return Future<Object?>.error(LspClosedException(method));
     final id = _nextId++;
     final completer = Completer<Object?>();
     _pending[id] = (method, completer);
     _write(<String, Object?>{'jsonrpc': '2.0', 'id': id, 'method': method, 'params': ?params});
+    if (timeout == null) return completer.future;
     return completer.future.timeout(
       timeout,
       onTimeout: () {
@@ -256,7 +263,7 @@ final class LspConnection {
     if (method is String && id != null) {
       _answer(id, method, decoded['params']).ignore();
     } else if (method is String) {
-      if (!_notifications.isClosed) _notifications.add(LspNotification(method, decoded['params']));
+      _notify(LspNotification(method, decoded['params']));
     } else if (id is int) {
       final pending = _pending.remove(id);
       if (pending == null) return;
@@ -272,6 +279,15 @@ final class LspConnection {
         completer.complete(decoded['result']);
       }
     }
+  }
+
+  void _notify(LspNotification notification) {
+    try {
+      onNotification(notification);
+    } on Object catch (error, stackTrace) {
+      l.w('LSP | handling ${notification.method} failed: $error', stackTrace);
+    }
+    if (!_notifications.isClosed) _notifications.add(notification);
   }
 
   Future<void> _answer(Object id, String method, Object? params) async {

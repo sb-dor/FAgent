@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_code_agent/_core/dart_analysis/analyzed_files.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/lsp_connection.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/lsp_process.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_code_action.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_completion.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_hover.dart';
@@ -23,7 +24,7 @@ final class DartAnalysisStartCancelled implements Exception {
 
 /// {@template dart_analysis_server}
 /// The Dart analysis server of one project over LSP (`dart language-server`): open files and
-/// their text, completion, and the errors it publishes.
+/// their text, completion, code actions, and the errors it publishes.
 /// {@endtemplate}
 final class DartAnalysisServer {
   DartAnalysisServer._(this._process, this._connection) {
@@ -49,8 +50,11 @@ final class DartAnalysisServer {
       workingDirectory: root,
       environment: environment,
     );
-    final connection = LspConnection(process)..onServerRequest = _answerServer;
+    final connection = LspConnection(process);
     final server = DartAnalysisServer._(process, connection);
+    connection
+      ..onServerRequest = server._answerServer
+      ..onNotification = server._takeReason;
     try {
       final rootUri = Uri.directory(root).toString().replaceFirst(RegExp(r'/$'), '');
       final initialize = connection.request('initialize', <String, Object?>{
@@ -61,7 +65,12 @@ final class DartAnalysisServer {
           <String, Object?>{'uri': rootUri, 'name': p.basename(root)},
         ],
         'capabilities': <String, Object?>{
-          'workspace': <String, Object?>{'configuration': true, 'workspaceFolders': true},
+          'workspace': <String, Object?>{
+            'configuration': true,
+            'workspaceFolders': true,
+            'applyEdit': true,
+            'workspaceEdit': <String, Object?>{'documentChanges': true},
+          },
           'window': <String, Object?>{'workDoneProgress': false},
           'textDocument': <String, Object?>{
             'synchronization': <String, Object?>{'didSave': false},
@@ -90,7 +99,16 @@ final class DartAnalysisServer {
               },
             },
             'formatting': <String, Object?>{},
+            // Without literals the server sends bare commands.
+            'codeAction': <String, Object?>{
+              'codeActionLiteralSupport': <String, Object?>{
+                'codeActionKind': <String, Object?>{
+                  'valueSet': <String>['quickfix', 'refactor', 'source'],
+                },
+              },
+            },
           },
+          'experimental': <String, Object?>{'snippetTextEdit': true},
         },
       }, timeout: initializeTimeout);
       // Quitting while the server starts must not wait for its answer.
@@ -107,7 +125,8 @@ final class DartAnalysisServer {
     return server;
   }
 
-  static Object? _answerServer(String method, Object? params) => switch (method) {
+  Object? _answerServer(String method, Object? params) => switch (method) {
+    'workspace/applyEdit' => <String, Object?>{'applied': _takeEdit(params)},
     // One (empty: the defaults) settings object per asked item.
     'workspace/configuration' => <Object?>[
       for (final _ in switch (params) {
@@ -119,6 +138,23 @@ final class DartAnalysisServer {
     _ => null,
   };
 
+  /// Gives the edit of a `workspace/applyEdit` to the command that runs; `false` refuses it: no
+  /// command runs, its caller has given up, it has its edit already, or this one is malformed.
+  bool _takeEdit(Object? params) {
+    final command = _running;
+    if (command == null || command.abandoned || command.edit != null) return false;
+    command.edit = DartWorkspaceEdit.fromJson(params is Map ? params['edit'] : null);
+    if (command.edit == null) l.w('Dart analysis | a malformed workspace/applyEdit was refused');
+    return command.edit != null;
+  }
+
+  /// Keeps why the command that runs changes nothing (`window/showMessage`). Taken as it is read:
+  /// by the time [LspConnection.notifications] delivers it, the command may have ended.
+  void _takeReason(LspNotification notification) {
+    if (notification.method != 'window/showMessage') return;
+    if (notification.params case {'message': final String message}) _running?.message = message;
+  }
+
   final LspProcess _process;
   final LspConnection _connection;
   late final Future<void> _exited;
@@ -126,6 +162,12 @@ final class DartAnalysisServer {
       StreamController<DartFileDiagnostics>.broadcast();
   final StreamController<bool> _analyzing = StreamController<bool>.broadcast();
   bool _disposed = false;
+
+  /// What the command that runs has got from the server; `null` while none runs.
+  _RunningCommand? _running;
+
+  /// Completes when the server is done with the last asked command: the next one starts then.
+  Future<void> _commands = Future<void>.value();
 
   /// The errors and warnings the server publishes, a file at a time.
   Stream<DartFileDiagnostics> get diagnostics => _diagnostics.stream;
@@ -250,6 +292,63 @@ final class DartAnalysisServer {
     return edits.length == result.length ? edits : null;
   }
 
+  /// The fixes and changes at [range] of the open [path]; only the fixes with [fixesOnly].
+  Future<List<DartCodeAction>> codeActions(
+    String path,
+    LspRange range, {
+    bool fixesOnly = false,
+  }) async {
+    final result = await _connection.request('textDocument/codeAction', <String, Object?>{
+      'textDocument': <String, Object?>{'uri': _uri(path)},
+      'range': range.toJson(),
+      'context': <String, Object?>{
+        'diagnostics': <Object?>[],
+        if (fixesOnly) 'only': <String>['quickfix'],
+      },
+    });
+    return <DartCodeAction>[
+      if (result is List)
+        for (final action in result) ?DartCodeAction.fromJson(action),
+    ];
+  }
+
+  /// How long the caller of [perform] waits, its turn included.
+  static const Duration commandTimeout = Duration(seconds: 10);
+
+  /// Runs [command] and returns the edit the server asked to apply meanwhile, or its reason for
+  /// none. Commands run one at a time: an edit does not say which one it answers.
+  ///
+  /// Throws [TimeoutException] after [commandTimeout]. A command sent by then keeps its turn until
+  /// the server answers it, so that a late edit is not taken for the next one's; a command still
+  /// waiting is never sent.
+  Future<DartActionResult> perform(DartActionCommand command) {
+    final running = _RunningCommand();
+    final result = _commands.then((_) => _execute(command, running));
+    _commands = result.then<void>((_) {}, onError: (Object _) {});
+    return result.timeout(
+      commandTimeout,
+      onTimeout: () {
+        running.abandoned = true;
+        throw TimeoutException('LSP workspace/executeCommand', commandTimeout);
+      },
+    );
+  }
+
+  Future<DartActionResult> _execute(DartActionCommand command, _RunningCommand running) async {
+    // Nobody waits for it any more.
+    if (running.abandoned) return (edit: null, message: null);
+    _running = running;
+    try {
+      await _connection.request('workspace/executeCommand', <String, Object?>{
+        'command': command.name,
+        'arguments': command.arguments,
+      }, timeout: null);
+      return (edit: running.edit, message: running.edit == null ? running.message : null);
+    } finally {
+      _running = null;
+    }
+  }
+
   void _onNotification(LspNotification notification) {
     final params = notification.params;
     switch (notification.method) {
@@ -282,4 +381,12 @@ final class DartAnalysisServer {
     await _diagnostics.close();
     await _analyzing.close();
   }
+}
+
+/// What the server sent for the command that runs.
+final class _RunningCommand {
+  /// Its caller has stopped waiting.
+  bool abandoned = false;
+  DartWorkspaceEdit? edit;
+  String? message;
 }

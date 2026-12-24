@@ -60,6 +60,9 @@ final class LspRange {
   /// The position after the last one.
   final LspPosition end;
 
+  /// `{start, end}`.
+  Map<String, Object?> toJson() => <String, Object?>{'start': start.toJson(), 'end': end.toJson()};
+
   @override
   bool operator ==(Object other) => other is LspRange && other.start == start && other.end == end;
 
