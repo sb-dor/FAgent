@@ -5,6 +5,7 @@ import 'package:flutter_code_agent/_core/dart_analysis/models/dart_completion.da
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_hover.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_signature.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_symbol.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_location.dart';
 import 'package:flutter_code_agent/code_view/data/dart_analysis_repository.dart';
 import 'package:flutter_code_agent/code_view/models/dart_analysis_status.dart';
@@ -31,13 +32,20 @@ final class MemoryDartAnalysisRepository implements IDartAnalysisRepository {
   /// Answers [hover]; `null` when not set.
   FutureOr<DartHover?> Function(String path, String text, LspPosition position)? onHover;
 
-  /// Answers [definition]; empty when not set.
-  FutureOr<List<LspLocation>> Function(String path, String text, LspPosition position)?
+  /// Answers [definition]; empty when not set, `null` for a search that did not finish.
+  FutureOr<List<LspLocation>?> Function(String path, String text, LspPosition position)?
   onDefinition;
 
-  /// Answers [references]; empty when not set.
-  FutureOr<List<LspLocation>> Function(String path, String text, LspPosition position)?
+  /// Answers [typeDefinition]; empty when not set, `null` for a search that did not finish.
+  FutureOr<List<LspLocation>?> Function(String path, String text, LspPosition position)?
+  onTypeDefinition;
+
+  /// Answers [references]; empty when not set, `null` for a search that did not finish.
+  FutureOr<List<LspLocation>?> Function(String path, String text, LspPosition position)?
   onReferences;
+
+  /// Answers [documentSymbols]; empty when not set.
+  FutureOr<List<DartSymbol>> Function(String path, String text)? onDocumentSymbols;
 
   /// Answers [format]; `null` when not set.
   FutureOr<List<LspTextEdit>?> Function(String path, String text)? onFormat;
@@ -106,12 +114,27 @@ final class MemoryDartAnalysisRepository implements IDartAnalysisRepository {
       await onHover?.call(path, text, position);
 
   @override
-  Future<List<LspLocation>> definition(String path, String text, LspPosition position) async =>
-      await onDefinition?.call(path, text, position) ?? const <LspLocation>[];
+  Future<List<LspLocation>?> definition(String path, String text, LspPosition position) =>
+      _locate(onDefinition, path, text, position);
 
   @override
-  Future<List<LspLocation>> references(String path, String text, LspPosition position) async =>
-      await onReferences?.call(path, text, position) ?? const <LspLocation>[];
+  Future<List<LspLocation>?> typeDefinition(String path, String text, LspPosition position) =>
+      _locate(onTypeDefinition, path, text, position);
+
+  @override
+  Future<List<LspLocation>?> references(String path, String text, LspPosition position) =>
+      _locate(onReferences, path, text, position);
+
+  static Future<List<LspLocation>?> _locate(
+    FutureOr<List<LspLocation>?> Function(String path, String text, LspPosition position)? answer,
+    String path,
+    String text,
+    LspPosition position,
+  ) async => answer == null ? const <LspLocation>[] : await answer(path, text, position);
+
+  @override
+  Future<List<DartSymbol>> documentSymbols(String path, String text) async =>
+      await onDocumentSymbols?.call(path, text) ?? const <DartSymbol>[];
 
   @override
   Future<List<LspTextEdit>?> format(String path, String text) async =>

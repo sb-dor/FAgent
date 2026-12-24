@@ -8,6 +8,7 @@ import 'package:flutter_code_agent/_core/dart_analysis/models/dart_completion.da
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_hover.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_signature.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_symbol.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_location.dart';
 import 'package:flutter_code_agent/_core/flutter_daemon/flutter_executable.dart';
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
@@ -42,12 +43,21 @@ abstract interface class IDartAnalysisRepository {
   /// `null` without one or without a server.
   Future<DartHover?> hover(String path, String text, LspPosition position);
 
-  /// Where the name at [position] of [path] is declared; empty without a server.
-  Future<List<LspLocation>> definition(String path, String text, LspPosition position);
+  /// Where the name at [position] of [path] is declared; empty without a server, `null` when the
+  /// search failed or did not finish in time.
+  Future<List<LspLocation>?> definition(String path, String text, LspPosition position);
+
+  /// Where the type of the name at [position] of [path] is declared; empty without a server, `null`
+  /// when the search failed or did not finish in time.
+  Future<List<LspLocation>?> typeDefinition(String path, String text, LspPosition position);
 
   /// Every use of the name at [position] of [path], its declaration included; empty without a
-  /// server.
-  Future<List<LspLocation>> references(String path, String text, LspPosition position);
+  /// server, `null` when the search failed or did not finish within a minute.
+  Future<List<LspLocation>?> references(String path, String text, LspPosition position);
+
+  /// The declarations of [path] (whose text is [text] now), nested as in the source; empty without
+  /// a server.
+  Future<List<DartSymbol>> documentSymbols(String path, String text);
 
   /// The edits that format [path] (whose text is [text] now); `null` when the server cannot within
   /// 2 s (no server, a syntax error).
@@ -355,13 +365,30 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
   Future<DartHover?> hover(String path, String text, LspPosition position) =>
       _ask<DartHover?>(path, text, null, (server) => server.hover(path, position));
 
-  @override
-  Future<List<LspLocation>> definition(String path, String text, LspPosition position) =>
-      _ask(path, text, const <LspLocation>[], (server) => server.definition(path, position));
+  /// [_ask] for places: empty without a server, `null` on an error.
+  Future<List<LspLocation>?> _locate(
+    String path,
+    String text,
+    Future<List<LspLocation>> Function(DartAnalysisServer server) request,
+  ) async => _server == null || !_open.containsKey(path)
+      ? const <LspLocation>[]
+      : await _ask<List<LspLocation>?>(path, text, null, request);
 
   @override
-  Future<List<LspLocation>> references(String path, String text, LspPosition position) =>
-      _ask(path, text, const <LspLocation>[], (server) => server.references(path, position));
+  Future<List<LspLocation>?> definition(String path, String text, LspPosition position) =>
+      _locate(path, text, (server) => server.definition(path, position));
+
+  @override
+  Future<List<LspLocation>?> typeDefinition(String path, String text, LspPosition position) =>
+      _locate(path, text, (server) => server.typeDefinition(path, position));
+
+  @override
+  Future<List<LspLocation>?> references(String path, String text, LspPosition position) =>
+      _locate(path, text, (server) => server.references(path, position));
+
+  @override
+  Future<List<DartSymbol>> documentSymbols(String path, String text) =>
+      _ask(path, text, const <DartSymbol>[], (server) => server.documentSymbols(path));
 
   @override
   Future<List<LspTextEdit>?> format(String path, String text) =>

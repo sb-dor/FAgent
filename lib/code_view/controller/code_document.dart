@@ -226,6 +226,8 @@ final class CodeDocument extends ChangeNotifier {
   /// A change on disk arrived during a save; it is checked once the save is done.
   FileChangeKind? _changeDuringSave;
 
+  /// Its tab was closed: the document cannot be shown again.
+  bool get disposed => _disposed;
   bool _disposed = false;
 
   void _onEdit() {

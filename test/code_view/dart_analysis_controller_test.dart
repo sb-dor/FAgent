@@ -111,7 +111,7 @@ void main() {
     repository.onDefinition = (path, text, position) => <LspLocation>[declaration];
     document.editing.selection = const CodeLineSelection.collapsed(index: 0, offset: 7);
 
-    final jump = await navigation.definitionAtCaret();
+    final jump = await navigation.jumpFromCaret();
 
     expect(jump?.name, 'main');
     expect(jump?.locations, <LspLocation>[declaration]);

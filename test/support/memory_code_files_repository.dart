@@ -47,6 +47,9 @@ final class MemoryCodeFilesRepository implements ICodeFilesRepository {
   /// What [write] throws next, once.
   Exception? writeError;
 
+  /// Awaited by [read] before it answers, with the path: a test can hold a read back.
+  Future<void>? Function(String path)? onRead;
+
   /// Folders [list] was asked for, in order.
   final List<String> listed = <String>[];
 
@@ -120,6 +123,7 @@ final class MemoryCodeFilesRepository implements ICodeFilesRepository {
 
   @override
   Future<FileContent> read(String path) async {
+    if (onRead?.call(path) case final held?) await held;
     if (notText.contains(path)) throw FileNotTextException(path);
     if (tooLarge.contains(path)) throw FileTooLargeException(path, 6 * 1024 * 1024);
     final text = files[path];

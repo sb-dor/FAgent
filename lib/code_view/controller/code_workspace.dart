@@ -9,6 +9,7 @@ import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_location.dart'
 import 'package:flutter_code_agent/_core/unsaved_files/unsaved_files.dart';
 import 'package:flutter_code_agent/_core/utils/error_util.dart';
 import 'package:flutter_code_agent/code_view/controller/caret_surroundings.dart';
+import 'package:flutter_code_agent/code_view/controller/code_creation.dart';
 import 'package:flutter_code_agent/code_view/controller/code_document.dart';
 import 'package:flutter_code_agent/code_view/controller/code_navigation_controller.dart';
 import 'package:flutter_code_agent/code_view/controller/code_navigation_history.dart';
@@ -263,9 +264,30 @@ final class CodeWorkspace {
   Future<void> _openAt(String path, LspPosition? at) =>
       tabs.open(path, line: at == null ? null : at.line + 1, column: at?.character ?? 0);
 
+  /// Files [openAll] opens at most.
+  static const int openAllLimit = 20;
+
+  /// Opens the files of [rows], at most [openAllLimit], each once at its first row, shows the first
+  /// of them and records the place it leaves. A file that is gone is skipped; `false`, with nothing
+  /// recorded, when no file could be opened.
+  Future<bool> openAll(List<CodeReference> rows) async {
+    final from = _here;
+    final first = await tabs.openAll(<CodePlace>[
+      for (final row in firstOfEachFile(rows).take(openAllLimit))
+        (path: row.path, position: LspPosition(line: row.line, character: row.column)),
+    ]);
+    if (first == null) return false;
+    if (from != null) history.record(from);
+    return true;
+  }
+
   /// The rows of [locations] for the references list: each file read once (from its tab when it
-  /// is open), files of the project first, then by path and line.
-  Future<List<CodeReference>> referencesFor(List<LspLocation> locations) async {
+  /// is open), files of the project first, then by path and line. For the uses of a class with the
+  /// named [constructors], those that create an object come before all others.
+  Future<List<CodeReference>> referencesFor(
+    List<LspLocation> locations, {
+    Set<String>? constructors,
+  }) async {
     final labels = await this.labels;
     final lines = <String, List<String>>{};
     for (final path in locations.map((location) => location.path).toSet()) {
@@ -291,6 +313,9 @@ final class CodeWorkspace {
           final indent = raw.length - raw.trimLeft().length;
           final column = location.range.start.character;
           final end = location.range.end.line == line ? location.range.end.character : raw.length;
+          final text = raw.trim();
+          final nameStart = (column - indent).clamp(0, text.length);
+          final nameEnd = (end - indent).clamp(nameStart, text.length);
           return (
             path: location.path,
             label: p.isWithin(root, location.path)
@@ -298,15 +323,20 @@ final class CodeWorkspace {
                 : labels.labelFor(location.path),
             line: line,
             column: column,
-            start: (column - indent).clamp(0, raw.trim().length),
-            end: (end - indent).clamp(0, raw.trim().length),
-            text: raw.trim(),
+            start: nameStart,
+            end: nameEnd,
+            text: text,
+            created:
+                constructors != null &&
+                isCreation(text, start: nameStart, end: nameEnd, constructors: constructors),
           );
         }(),
     ];
     int rank(CodeReference reference) => p.isWithin(root, reference.path) ? 0 : 1;
     references.sort(
-      (a, b) => rank(a) != rank(b)
+      (a, b) => a.created != b.created
+          ? (a.created ? -1 : 1)
+          : rank(a) != rank(b)
           ? rank(a).compareTo(rank(b))
           : a.path != b.path
           ? a.path.compareTo(b.path)

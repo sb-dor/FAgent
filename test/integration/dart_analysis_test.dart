@@ -7,8 +7,10 @@ import 'dart:io' as io;
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_completion.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
+import 'package:flutter_code_agent/code_view/controller/code_creation.dart';
 import 'package:flutter_code_agent/code_view/controller/code_document.dart';
 import 'package:flutter_code_agent/code_view/controller/code_format.dart';
+import 'package:flutter_code_agent/code_view/controller/code_navigation_controller.dart';
 import 'package:flutter_code_agent/code_view/controller/dart_completion_controller.dart';
 import 'package:flutter_code_agent/code_view/controller/pubspec_word.dart';
 import 'package:flutter_code_agent/code_view/data/dart_analysis_repository.dart';
@@ -189,11 +191,11 @@ void main() {
 
     final locations = await eventually(
       () => analysis.definition(file, widget, onStateless),
-      (locations) => locations.isNotEmpty,
+      (locations) => locations?.isNotEmpty ?? false,
     );
 
-    expect(locations.single.path, endsWith('framework.dart'));
-    expect(p.isWithin(root, locations.single.path), isFalse);
+    expect(locations?.single.path, endsWith('framework.dart'));
+    expect(p.isWithin(root, locations!.single.path), isFalse);
   }, skip: enabled ? false : 'Runs the real dart language-server; set DART_LSP_TEST=1');
 
   test('references to a local function include its declaration and its call', () async {
@@ -203,12 +205,174 @@ void main() {
 
     final locations = await eventually(
       () => analysis.references(file, text, const LspPosition(line: 3, character: 3)),
-      (locations) => locations.length >= 2,
+      (locations) => (locations?.length ?? 0) >= 2,
     );
 
-    expect(locations.map((l) => (l.path, l.range.start.line)).toSet(), <(String, int)>{
+    expect(locations?.map((l) => (l.path, l.range.start.line)).toSet(), <(String, int)>{
       (file, 0),
       (file, 3),
+    });
+  }, skip: enabled ? false : 'Runs the real dart language-server; set DART_LSP_TEST=1');
+
+  group('a click', () {
+    const text =
+        'class Dog {\n'
+        '  const Dog(this.name);\n'
+        '  const Dog.old(this.name);\n'
+        '  factory Dog.parse(String text) => Dog(text);\n'
+        "  static Dog sample() => const Dog.old('sample');\n"
+        '  final String name;\n'
+        '  void say() {}\n'
+        '}\n'
+        '\n'
+        'class Cat {}\n'
+        '\n'
+        "String tell(Object pet) => switch (pet) { Dog(:final name) => name, _ => '' };\n"
+        '\n'
+        'void main() {\n'
+        "  final dog = Dog('Rex');\n"
+        '  dog.say();\n'
+        "  Dog.parse('Max').say();\n"
+        '  Dog.sample();\n'
+        "  if (dog case Dog(name: 'Rex')) Cat();\n"
+        '  for (final item in <int>[1]) {\n'
+        '    item.abs();\n'
+        '  }\n'
+        '  Plain.one;\n'
+        '  Named.three;\n'
+        '}\n'
+        '\n'
+        'enum Plain { one, two }\n'
+        '\n'
+        'enum Named {\n'
+        '  three.make(1);\n'
+        '\n'
+        '  const Named.make(this.size);\n'
+        '  final int size;\n'
+        '}\n'
+        '\n'
+        'class Owl {}\n'
+        '\n'
+        'extension on Owl { }\n';
+    final lines = text.split('\n');
+
+    /// Where [code] is in the text; it has to be there once.
+    LspPosition of(String code) {
+      expect(code.allMatches(text), hasLength(1), reason: code);
+      final line = lines.indexWhere((line) => line.contains(code));
+      return LspPosition(line: line, character: lines[line].indexOf(code));
+    }
+
+    /// What a click on the first name of [code] opens, once the server knows [atLeast] places.
+    Future<CodeJump> click(String code, {bool toType = false, int atLeast = 1}) async {
+      final document = await CodeDocument.open(
+        file,
+        files: MemoryCodeFilesRepository(files: <String, String>{file: text}),
+      );
+      addTearDown(document.dispose);
+      analysis.open(file, text);
+      await ready();
+      final navigation = CodeNavigationController(document: document, analysis: analysis);
+      addTearDown(navigation.dispose);
+      final jump = await eventually(
+        () => navigation.jumpFrom(of(code), toType: toType),
+        (jump) => jump != null && jump.locations.length >= atLeast,
+      );
+      return jump!;
+    }
+
+    /// The code of each place, from its name to the end of the line.
+    List<String> codeAt(CodeJump jump) => <String>[
+      for (final location in jump.locations)
+        if (location.path == file)
+          lines[location.range.start.line].substring(location.range.start.character)
+        else
+          location.path,
+    ];
+
+    test('on a variable gives its declaration, with toType its class', () async {
+      final declaration = await click('dog.say()');
+      final type = await click('dog.say()', toType: true);
+
+      expect(declaration.kind, CodeJumpKind.definitions);
+      expect(codeAt(declaration), <String>["dog = Dog('Rex');"]);
+      expect(type.kind, CodeJumpKind.typeDefinitions);
+      expect(codeAt(type), <String>['Dog {']);
+    });
+
+    test('on a creation gives the constructor or the class', () async {
+      final jump = await click("Dog('Rex')");
+
+      expect(jump.kind, CodeJumpKind.definitions);
+      expect(codeAt(jump).single, anyOf('Dog(this.name);', 'Dog {'));
+    });
+
+    test('on a class gives its uses without its own constructors, the creations marked', () async {
+      final jump = await click('Dog {', atLeast: 8);
+
+      expect(jump.kind, CodeJumpKind.references);
+      expect(jump.constructors, <String>{'old', 'parse'});
+      const created = <String>[
+        'Dog(text);',
+        "Dog.old('sample');",
+        "Dog('Rex');",
+        "Dog.parse('Max').say();",
+      ];
+      expect(
+        codeAt(jump),
+        unorderedEquals(<String>[
+          ...created,
+          "Dog sample() => const Dog.old('sample');",
+          "Dog(:final name) => name, _ => '' };",
+          'Dog.sample();',
+          "Dog(name: 'Rex')) Cat();",
+        ]),
+      );
+      expect(<String>[
+        for (final (index, location) in jump.locations.indexed)
+          if (isCreation(
+            lines[location.range.start.line],
+            start: location.range.start.character,
+            end: location.range.end.character,
+            constructors: jump.constructors!,
+          ))
+            codeAt(jump)[index],
+      ], unorderedEquals(created));
+    });
+
+    test('on a class used once gives one place', () async {
+      final jump = await click('Cat {}');
+
+      expect(jump.kind, CodeJumpKind.references);
+      expect(codeAt(jump), <String>['Cat();']);
+    });
+
+    for (final (name, code, use) in const <(String, String, String)>[
+      ('a value of an enum', 'one, two }', 'one;'),
+      ('a value of an enum that calls a constructor', 'three.make(1)', 'three;'),
+      ('the variable of a for-in loop', 'item in', 'item.abs();'),
+    ]) {
+      test('on $name gives its uses', () async {
+        final jump = await click(code);
+
+        expect(jump.kind, CodeJumpKind.references);
+        expect(codeAt(jump), <String>[use]);
+        expect(jump.constructors, isNull);
+      });
+    }
+
+    test('on a use of an enum value gives its declaration', () async {
+      final jump = await click('one;');
+
+      expect(jump.kind, CodeJumpKind.definitions);
+      expect(codeAt(jump), <String>['one, two }']);
+    });
+
+    test('on the class of an extension without a name gives the class', () async {
+      final jump = await click('Owl { }');
+
+      expect(jump.kind, CodeJumpKind.definitions);
+      expect(codeAt(jump), <String>['Owl {}']);
     });
   }, skip: enabled ? false : 'Runs the real dart language-server; set DART_LSP_TEST=1');
 

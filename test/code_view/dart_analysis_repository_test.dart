@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:io' as io;
 import 'dart:math' as math;
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/lsp_process.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_location.dart';
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
 import 'package:flutter_code_agent/code_view/data/dart_analysis_repository.dart';
 import 'package:flutter_code_agent/code_view/models/dart_analysis_status.dart';
@@ -22,6 +24,9 @@ void main() {
   /// Whether the scripted server leaves `textDocument/formatting` unanswered.
   var silentFormat = false;
 
+  /// What the scripted server does with a question about a place instead of answering it.
+  void Function(ScriptedLspProcess process, Map<String, Object?> message)? onPlace;
+
   /// While set, the scripted server answers `initialize` or `shutdown` only once it completes.
   Completer<void>? initializeGate;
   Completer<void>? shutdownGate;
@@ -31,6 +36,7 @@ void main() {
 
   setUp(() {
     silentFormat = false;
+    onPlace = null;
     initializeGate = null;
     shutdownGate = null;
     mostRunning = 0;
@@ -68,7 +74,28 @@ void main() {
           });
         case 'textDocument/hover':
           process.reply(message, <String, Object?>{'contents': 'int'});
-        case 'textDocument/definition' || 'textDocument/references':
+        case 'textDocument/documentSymbol':
+          process.reply(message, <Object?>[
+            <String, Object?>{
+              'name': 'Dog',
+              'kind': 5,
+              'range': <String, Object?>{
+                'start': <String, Object?>{'line': 0, 'character': 0},
+                'end': <String, Object?>{'line': 0, 'character': 9},
+              },
+              'selectionRange': <String, Object?>{
+                'start': <String, Object?>{'line': 0, 'character': 6},
+                'end': <String, Object?>{'line': 0, 'character': 9},
+              },
+            },
+          ]);
+        case 'textDocument/definition' ||
+            'textDocument/typeDefinition' ||
+            'textDocument/references':
+          if (onPlace case final instead?) {
+            instead(process, message);
+            return;
+          }
           process.reply(message, <Object?>[
             <String, Object?>{
               'uri': Uri.file(file).toString(),
@@ -358,6 +385,8 @@ void main() {
         'textDocument/hover': (text) => repository.hover(file, text, position),
         'textDocument/definition': (text) => repository.definition(file, text, position),
         'textDocument/references': (text) => repository.references(file, text, position),
+        'textDocument/typeDefinition': (text) => repository.typeDefinition(file, text, position),
+        'textDocument/documentSymbol': (text) => repository.documentSymbols(file, text),
         'textDocument/formatting': (text) => repository.format(file, text),
       };
       var count = 0;
@@ -368,6 +397,9 @@ void main() {
         final answer = await request(text);
 
         expect(answer, isNotNull, reason: method);
+        if (answer is List && method != 'textDocument/formatting') {
+          expect(answer, isNotEmpty, reason: method);
+        }
         final received = processes.single.received;
         final asked = received.lastIndexWhere((m) => m['method'] == method);
         final changed = received.lastIndexWhere(
@@ -385,7 +417,90 @@ void main() {
       expect(await repository.hover(file, 'x', position), isNull);
       expect(await repository.definition(file, 'x', position), isEmpty);
       expect(await repository.references(file, 'x', position), isEmpty);
+      expect(await repository.typeDefinition(file, 'x', position), isEmpty);
+      expect(await repository.documentSymbols(file, 'x'), isEmpty);
       expect(await repository.format(file, 'x'), isNull);
+    });
+
+    test('type definitions and document symbols are empty while asleep', () async {
+      final repository = create()..open(file, 'x');
+      await settle();
+      await repository.sleep();
+
+      expect(await repository.typeDefinition(file, 'x', position), isEmpty);
+      expect(await repository.documentSymbols(file, 'x'), isEmpty);
+    });
+
+    group('a search for places', () {
+      Map<String, Future<List<LspLocation>?>> searches(DartAnalysisRepositoryImpl repository) =>
+          <String, Future<List<LspLocation>?>>{
+            'definition': repository.definition(file, 'x', position),
+            'typeDefinition': repository.typeDefinition(file, 'x', position),
+            'references': repository.references(file, 'x', position),
+          };
+
+      test('that finds nothing is empty', () async {
+        onPlace = (process, message) => process.reply(message, null);
+        final repository = create()..open(file, 'x');
+        await settle();
+
+        for (final MapEntry(key: name, value: found) in searches(repository).entries) {
+          expect(await found, isEmpty, reason: name);
+        }
+      });
+
+      test('that fails is null', () async {
+        onPlace = (process, message) => process.send(<String, Object?>{
+          'jsonrpc': '2.0',
+          'id': message['id'],
+          'error': <String, Object?>{'code': -32603, 'message': 'Internal error'},
+        });
+        final repository = create()..open(file, 'x');
+        await settle();
+
+        for (final MapEntry(key: name, value: found) in searches(repository).entries) {
+          expect(await found, isNull, reason: name);
+        }
+      });
+
+      test('whose server exits is null', () async {
+        onPlace = (process, message) {};
+        final repository = create()..open(file, 'x');
+        await settle();
+        final found = searches(repository);
+        await settle();
+
+        await processes.single.exit(1);
+
+        for (final MapEntry(key: name, value: found) in found.entries) {
+          expect(await found, isNull, reason: name);
+        }
+      });
+
+      test('without an answer is null: references after 60 s, the others after 10', () {
+        onPlace = (process, message) {};
+        fakeAsync((async) {
+          final repository = create()..open(file, 'x');
+          async.elapse(const Duration(milliseconds: 10));
+          final ended = <String, Object?>{};
+          for (final MapEntry(key: name, value: found) in searches(repository).entries) {
+            found.then((locations) => ended[name] = locations).ignore();
+          }
+
+          async.elapse(const Duration(milliseconds: 9900));
+          expect(ended, isEmpty);
+          async.elapse(const Duration(milliseconds: 200));
+          expect(ended, <String, Object?>{'definition': null, 'typeDefinition': null});
+          async.elapse(const Duration(milliseconds: 49800));
+          expect(ended, hasLength(2));
+          async.elapse(const Duration(milliseconds: 200));
+          expect(ended, <String, Object?>{
+            'definition': null,
+            'typeDefinition': null,
+            'references': null,
+          });
+        });
+      });
     });
 
     test('format gives null when the server does not answer in 2 s', () async {

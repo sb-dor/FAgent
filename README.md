@@ -96,8 +96,12 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
 - **Chat | Both | Code** switch (⌘1, ⌘2, ⌘3): only the chat, only the code, or both side by side. The
   explorer, tabs and editor stay in sync with what the agent writes on disk.
 - One `dart language-server` per project, running only while its code is in use: completion with
-  auto-imports, errors and warnings in the editor, hover documentation, go to definition (F12,
-  ⌘-click), find references (⇧F12), back and forward, format on save (⇧⌥F).
+  auto-imports, errors and warnings in the editor, hover documentation, find references (⇧F12), back
+  and forward, format on save (⇧⌥F).
+- **⌘-click** a name (or F12) to open its declaration; with ⌘ held, the name under the pointer is
+  underlined. On the declaration itself the same click opens its uses, for a class the places that
+  create it first. ⇧⌘-click on a variable opens its class. **Open all** in the list of uses opens its
+  files, 20 at most.
 - **Snippets**: 104 for Flutter (`stl`, `stf`, `initS`, `row`, …) besides the server's own (`stful`,
   `stless`), offered from the second letter. Tab goes from stop to stop, and a stop with a choice
   opens a list. They come from [Flutter Snippets](#thanks) and [Flutter Plus](#thanks), brought up to

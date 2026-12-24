@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/analyzed_files.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_range.dart';
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_text.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
@@ -19,6 +20,7 @@ import 'package:flutter_code_agent/code_view/widgets/code_find_panel.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_highlight.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_hover_card.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_line_numbers.dart';
+import 'package:flutter_code_agent/code_view/widgets/code_link_line.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_pointer_position.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_signature_card.dart';
 import 'package:material_ui/material_ui.dart';
@@ -27,8 +29,10 @@ import 'package:re_editor/re_editor.dart';
 /// {@template code_editor_view}
 /// The editor on one text [document]: line numbers, folding, highlighting in the app's colors and
 /// find (⌘F); for a Dart file with an [analysis], completion and parameter hints at the caret, the
-/// hover card, and go to definition (F12, ⌘-click) and find references (⇧F12) through [onJump]; for
-/// `pubspec.yaml` the same without parameter hints.
+/// hover card, and through [onJump] the declaration of a name or, on the declaration, its uses
+/// (F12, ⌘-click), the class of its type (⇧⌘-click) and find references (⇧F12); for `pubspec.yaml`
+/// the same without parameter hints, and F12 and both clicks go to the definition. While ⌘ is held,
+/// the Dart name under the pointer looks like a link.
 /// [find], [scroll] and [focus] belong to the document's tab, so they outlive this widget when
 /// another tab is shown.
 /// {@endtemplate}
@@ -64,14 +68,14 @@ class CodeEditorView extends StatefulWidget {
   /// The project's Dart analysis; completion needs it and a file the server knows.
   final DartAnalysisController? analysis;
 
-  /// Opens what go to definition ([references] `false`) or find references found; `false` when
-  /// nothing could be opened (the file is gone), so the editor says nothing was found.
-  final Future<bool> Function(CodeJump jump, {required bool references})? onJump;
+  /// Opens what a click, F12 or ⇧F12 found; `false` when nothing could be opened (the file is
+  /// gone), so the editor says nothing was found.
+  final Future<bool> Function(CodeJump jump)? onJump;
 
   /// Whether the editor takes the focus when it appears; a later change does nothing.
   final bool autofocus;
 
-  /// How long "No definition found" stays.
+  /// How long "No definition found" and the like stay; "Searching…" stays as long as the search.
   static const Duration messageDuration = Duration(seconds: 2);
 
   /// Font size of the code.
@@ -97,7 +101,7 @@ final class _SignatureIntent extends Intent {
   const _SignatureIntent();
 }
 
-/// F12: go to definition.
+/// F12: go to definition, or to the uses on the definition itself.
 final class _DefinitionIntent extends Intent {
   const _DefinitionIntent();
 }
@@ -153,16 +157,43 @@ class _CodeEditorViewState extends State<CodeEditorView> {
   CodeSignatureController? _signature;
   CodeNavigationController? _navigation;
 
-  /// "No definition found" at the bottom of the editor, for [CodeEditorView.messageDuration].
+  /// "No definition found" or the like at the bottom of the editor, for
+  /// [CodeEditorView.messageDuration].
   String? _message;
   Timer? _messageTimer;
+
+  /// The primary button is down with ⌘ held: where it went down, the name there and whether ⇧ was
+  /// held too. A release at the same place is a click.
+  ({int pointer, Offset at, LspPosition position, bool toType})? _press;
+
+  /// Where the pointer is while it is over the editor, global.
+  Offset? _pointer;
+
+  /// Whether ⌘ was held at the last key event.
+  bool _commandHeld = HardwareKeyboard.instance.isMetaPressed;
+  late final AppLifecycleListener _lifecycle;
+
+  /// What moves the code under a resting pointer: both scrollers and the find panel. Listened to
+  /// while there is a navigation.
+  Listenable? _moves;
 
   @override
   void initState() {
     super.initState();
     widget.focus.addListener(_onFocus);
+    FocusManager.instance.addListener(_onPrimaryFocus);
+    HardwareKeyboard.instance.addHandler(_onKey);
+    // After ⌘Tab the app does not hear that ⌘ was released.
+    _lifecycle = AppLifecycleListener(onInactive: () => _navigation?.linkAt(null));
     _attach();
     _revealCaret();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Another page covers the code: the workspace hides it with Offstage and a disabled TickerMode.
+    if (!TickerMode.valuesOf(context).enabled) _navigation?.dropJump();
   }
 
   @override
@@ -188,6 +219,15 @@ class _CodeEditorViewState extends State<CodeEditorView> {
     _signature?.dismiss();
   }
 
+  /// The focus went from the editor to something else in the app: what the user asked for before
+  /// must not open now and take it. When the window loses the focus, the root scope gets it.
+  void _onPrimaryFocus() {
+    final focus = FocusManager.instance;
+    final primary = focus.primaryFocus;
+    if (widget.focus.hasFocus || primary == null || primary == focus.rootScope) return;
+    _navigation?.dropJump();
+  }
+
   void _attach() {
     final analysis = widget.analysis;
     if (analysis == null || !isAnalyzedFile(widget.document.path)) return;
@@ -201,6 +241,11 @@ class _CodeEditorViewState extends State<CodeEditorView> {
       _completion = analysis.completionFor(widget.document)..addListener(_onCompletion);
     }
     _navigation = analysis.navigationFor(widget.document)..addListener(_onNavigation);
+    _moves = Listenable.merge(<Listenable>[
+      widget.scroll.verticalScroller,
+      widget.scroll.horizontalScroller,
+      widget.find,
+    ])..addListener(_linkPointer);
     final document = widget.document;
     document.decorator =
         ({
@@ -222,40 +267,117 @@ class _CodeEditorViewState extends State<CodeEditorView> {
     document.editing.forceRepaint();
   }
 
+  /// Whether names are links now: ⌘ is held over a Dart file.
+  bool get _linking => HardwareKeyboard.instance.isMetaPressed && isDartFile(widget.document.path);
+
+  /// With ⌘ held and the window active, the name under the pointer is the link; else none is.
+  void _linkPointer() {
+    final pointer = _pointer;
+    final active = switch (WidgetsBinding.instance.lifecycleState) {
+      null || AppLifecycleState.resumed => true,
+      _ => false,
+    };
+    _navigation?.linkAt(pointer != null && active && _linking ? _positionAt(pointer) : null);
+  }
+
+  /// ⌘ went down or up: the pointer need not move. The key is never taken.
+  bool _onKey(KeyEvent event) {
+    final held = HardwareKeyboard.instance.isMetaPressed;
+    if (held == _commandHeld) return false;
+    _commandHeld = held;
+    if (_linking) _navigation?.cancelHover();
+    _linkPointer();
+    return false;
+  }
+
   void _showMessage(String message) {
     if (!mounted) return;
     _messageTimer?.cancel();
     setState(() => _message = message);
-    _messageTimer = Timer(CodeEditorView.messageDuration, () {
-      if (mounted) setState(() => _message = null);
-    });
+    _messageTimer = Timer(CodeEditorView.messageDuration, _clearMessage);
   }
 
-  /// Go to definition, or find references, for the name at the caret.
-  Future<void> _jump({required bool references}) async {
+  void _clearMessage() {
+    _messageTimer?.cancel();
+    if (mounted && _message != null) setState(() => _message = null);
+  }
+
+  /// Opens what [ask] finds, or says that there is nothing or that the search did not finish.
+  Future<void> _jump(Future<CodeJump?> Function(CodeNavigationController navigation) ask) async {
     final navigation = _navigation;
     final onJump = widget.onJump;
     if (navigation == null || onJump == null) return;
-    final jump = references
-        ? await navigation.referencesAtCaret()
-        : await navigation.definitionAtCaret();
+    _clearMessage();
+    final jump = await ask(navigation);
     if (!mounted || jump == null) return;
     final localization = Localization.of(context);
-    final missing = references ? localization.codeNoReferences : localization.codeNoDefinition;
+    if (jump.failed) {
+      _showMessage(localization.codeSearchFailed);
+      return;
+    }
+    final missing = switch (jump.kind) {
+      CodeJumpKind.definitions => localization.codeNoDefinition,
+      CodeJumpKind.typeDefinitions => localization.codeNoClass,
+      CodeJumpKind.references => localization.codeNoReferences,
+    };
     if (jump.locations.isEmpty) {
       _showMessage(missing);
       return;
     }
-    final opened = await onJump(jump, references: references);
+    final opened = await onJump(jump);
     if (!opened) _showMessage(missing);
+  }
+
+  void _onPointerMove(PointerMoveEvent event) {
+    // A drag goes on outside the editor.
+    if (_pointer == null) return;
+    _pointer = event.position;
+    _linkPointer();
+  }
+
+  /// The name is read here, before the editor gets the event: it can scroll to the caret it puts.
+  void _onPointerDown(PointerDownEvent event) {
+    _press = null;
+    final keyboard = HardwareKeyboard.instance;
+    if (event.kind != PointerDeviceKind.mouse ||
+        event.buttons != kPrimaryButton ||
+        !keyboard.isMetaPressed) {
+      return;
+    }
+    final position = _positionAt(event.position);
+    if (position == null) return;
+    _press = (
+      pointer: event.pointer,
+      at: event.position,
+      position: position,
+      toType: keyboard.isShiftPressed,
+    );
   }
 
   /// A ⌘-click: the editor has put the caret on the clicked name by the next frame.
   void _onPointerUp(PointerUpEvent event) {
-    if (event.kind != PointerDeviceKind.mouse || !HardwareKeyboard.instance.isMetaPressed) return;
+    final press = _press;
+    _press = null;
+    if (press == null ||
+        press.pointer != event.pointer ||
+        (event.position - press.at).distance > kPrecisePointerPanSlop) {
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _jump(references: false).ignore();
+      if (!mounted) return;
+      if (press.toType && isDartFile(widget.document.path)) {
+        // With ⇧ the editor has extended the selection to the click.
+        final editing = widget.document.editing;
+        editing.selection = CodeLineSelection.collapsed(
+          index: editing.selection.extentIndex,
+          offset: editing.selection.extentOffset,
+        );
+      }
+      _jump((navigation) => navigation.jumpFrom(press.position, toType: press.toType)).ignore();
     });
+    // The caret moved on the press, so the release alone draws nothing: without a frame of its own
+    // the jump would wait for the caret to blink.
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   void _onNavigation() {
@@ -281,33 +403,62 @@ class _CodeEditorViewState extends State<CodeEditorView> {
     }
   }
 
-  /// The pointer moved over the editor: the document position under it, for the hover card. None
-  /// opens over the parameter hints.
+  /// The document position under a pointer at [global]; `null` when no text is there.
+  LspPosition? _positionAt(Offset global) {
+    final editor = _editorKey.currentContext?.findRenderObject() as RenderBox?;
+    if (editor == null || !editor.attached) return null;
+    final gutter = _gutterKey.currentContext?.findRenderObject() as RenderBox?;
+    final vertical = widget.scroll.verticalScroller;
+    final horizontal = widget.scroll.horizontalScroller;
+    return codePositionAt(
+      widget.document.editing,
+      editor.globalToLocal(global),
+      gutterWidth: gutter?.size.width ?? 0,
+      metrics: _metrics,
+      padding: CodeEditorView.padding,
+      scrollX: horizontal.hasClients ? horizontal.offset : 0,
+      scrollY: vertical.hasClients ? vertical.offset : 0,
+      topInset: _findHeight,
+    );
+  }
+
+  /// Where the name [link] is in the editor now; `null` when a folded block hides it.
+  CodeLinkPlace? _placeOfLink(LspRange link) {
+    final gutter = _gutterKey.currentContext?.findRenderObject() as RenderBox?;
+    final gutterWidth = gutter?.size.width ?? 0;
+    final vertical = widget.scroll.verticalScroller;
+    final horizontal = widget.scroll.horizontalScroller;
+    final name = codeRangeRect(
+      widget.document.editing,
+      link,
+      gutterWidth: gutterWidth,
+      metrics: _metrics,
+      padding: CodeEditorView.padding,
+      scrollX: horizontal.hasClients ? horizontal.offset : 0,
+      scrollY: vertical.hasClients ? vertical.offset : 0,
+      topInset: _findHeight,
+    );
+    return name == null ? null : (name: name, code: Offset(gutterWidth, _findHeight));
+  }
+
+  /// The pointer moved over the editor: the hover card is about the name under it. None opens over
+  /// the parameter hints, nor while names are links.
   void _onPointerHover(PointerHoverEvent event) {
+    _pointer = event.position;
+    _linkPointer();
     final navigation = _navigation;
     if (_hintsInView) {
       navigation?.dismissHover();
       return;
     }
-    final editor = _editorKey.currentContext?.findRenderObject() as RenderBox?;
-    if (navigation == null || editor == null || !editor.attached) return;
-    final gutter = _gutterKey.currentContext?.findRenderObject() as RenderBox?;
-    final vertical = widget.scroll.verticalScroller;
-    final horizontal = widget.scroll.horizontalScroller;
-    navigation.pointerAt(
-      codePositionAt(
-        widget.document.editing,
-        editor.globalToLocal(event.position),
-        gutterWidth: gutter?.size.width ?? 0,
-        charWidth: _metrics.character.width,
-        lineHeight: _metrics.character.height,
-        padding: CodeEditorView.padding,
-        scrollX: horizontal.hasClients ? horizontal.offset : 0,
-        scrollY: vertical.hasClients ? vertical.offset : 0,
-        topInset: _findHeight,
-      ),
-      event.position,
-    );
+    navigation?.pointerAt(_positionAt(event.position), event.position, opens: !_linking);
+  }
+
+  void _onPointerExit(PointerExitEvent _) {
+    _pointer = null;
+    _navigation
+      ?..linkAt(null)
+      ..pointerLeft();
   }
 
   Widget _buildHover(BuildContext overlayContext) {
@@ -339,6 +490,8 @@ class _CodeEditorViewState extends State<CodeEditorView> {
   }
 
   void _detach() {
+    _moves?.removeListener(_linkPointer);
+    _moves = null;
     _completion
       ?..removeListener(_onCompletion)
       ..dispose();
@@ -377,8 +530,12 @@ class _CodeEditorViewState extends State<CodeEditorView> {
   @override
   void dispose() {
     _messageTimer?.cancel();
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    _lifecycle.dispose();
     widget.focus.removeListener(_onFocus);
+    FocusManager.instance.removeListener(_onPrimaryFocus);
     _detach();
+    _metrics.dispose();
     super.dispose();
   }
 
@@ -580,7 +737,9 @@ class _CodeEditorViewState extends State<CodeEditorView> {
         ),
       },
     );
-    if (_navigation == null) return KeyedSubtree(key: _editorKey, child: editor);
+    final navigation = _navigation;
+    final moves = _moves;
+    if (navigation == null || moves == null) return KeyedSubtree(key: _editorKey, child: editor);
     // The editor asks the nearest `Actions` above it before its own handling, so these take ↑↓,
     // Enter, Tab, ⇧Tab and Esc only while the list or a snippet is there.
     return Shortcuts(
@@ -628,13 +787,13 @@ class _CodeEditorViewState extends State<CodeEditorView> {
           ),
           _DefinitionIntent: CallbackAction<_DefinitionIntent>(
             onInvoke: (_) {
-              _jump(references: false).ignore();
+              _jump((navigation) => navigation.jumpFromCaret()).ignore();
               return null;
             },
           ),
           _ReferencesIntent: CallbackAction<_ReferencesIntent>(
             onInvoke: (_) {
-              _jump(references: true).ignore();
+              _jump((navigation) => navigation.referencesAtCaret()).ignore();
               return null;
             },
           ),
@@ -665,22 +824,63 @@ class _CodeEditorViewState extends State<CodeEditorView> {
               child: Stack(
                 children: <Widget>[
                   Positioned.fill(
-                    child: Listener(
-                      onPointerUp: _onPointerUp,
-                      child: MouseRegion(
-                        onHover: _onPointerHover,
-                        onExit: (_) => _navigation?.pointerLeft(),
-                        child: KeyedSubtree(key: _editorKey, child: editor),
+                    child: MouseRegion(
+                      onEnter: (event) {
+                        _pointer = event.position;
+                        _linkPointer();
+                      },
+                      onHover: _onPointerHover,
+                      onExit: _onPointerExit,
+                      child: KeyedSubtree(key: _editorKey, child: editor),
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        painter: CodeLinkLine(
+                          link: navigation.link,
+                          placeOf: _placeOfLink,
+                          baseline: _metrics.baseline,
+                          color: colors.accent,
+                          moves: moves,
+                        ),
                       ),
                     ),
                   ),
-                  if (_message case final message?)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 12,
-                      child: Center(child: _EditorMessage(message: message)),
+                  // Over the editor, not around it: so it gets a press before the editor does, and
+                  // passes it on. The hand is here too: the first cursor that is not deferred wins,
+                  // and the editor has its own.
+                  Positioned.fill(
+                    child: ValueListenableBuilder<LspRange?>(
+                      valueListenable: navigation.link,
+                      builder: (context, link, child) => MouseRegion(
+                        opaque: false,
+                        hitTestBehavior: HitTestBehavior.translucent,
+                        cursor: link == null ? MouseCursor.defer : SystemMouseCursors.click,
+                        child: child,
+                      ),
+                      child: Listener(
+                        behavior: HitTestBehavior.translucent,
+                        onPointerDown: _onPointerDown,
+                        onPointerMove: _onPointerMove,
+                        onPointerUp: _onPointerUp,
+                        onPointerCancel: (_) => _press = null,
+                      ),
                     ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 12,
+                    child: ValueListenableBuilder<bool>(
+                      valueListenable: navigation.searching,
+                      builder: (context, searching, _) =>
+                          switch (searching ? Localization.of(context).codeSearching : _message) {
+                            final message? => Center(child: _EditorMessage(message: message)),
+                            null => const SizedBox.shrink(),
+                          },
+                    ),
+                  ),
                 ],
               ),
             ),

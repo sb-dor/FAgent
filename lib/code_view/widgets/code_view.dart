@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/analyzed_files.dart';
-import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_range.dart';
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
@@ -147,34 +146,36 @@ class _CodeViewState extends State<CodeView> {
     }
   }
 
-  /// Opens what go to definition or find references found: one definition directly, the rest
-  /// through the list; `false` when the chosen file is gone.
-  Future<bool> _jump(CodeJump jump, {required bool references}) async {
-    Future<bool> go(String path, LspPosition at) async {
+  /// Opens what a click, F12 or ⇧F12 found: one place directly unless it is always a list, several
+  /// through the list; `false` when the chosen files are gone.
+  Future<bool> _jump(CodeJump jump) async {
+    if (!jump.alwaysList && jump.locations.length == 1) {
+      final location = jump.locations.single;
       try {
-        await _workspace.navigateTo(path, at: at);
+        await _workspace.navigateTo(location.path, at: location.range.start);
         return true;
       } on io.PathNotFoundException {
         return false;
       }
     }
-
-    if (!references && jump.locations.length == 1) {
-      final location = jump.locations.single;
-      return go(location.path, location.range.start);
-    }
-    final rows = await _workspace.referencesFor(jump.locations);
-    if (!mounted) return true;
+    final workspace = _workspace;
+    final asked = workspace.tabs.active;
+    final rows = await workspace.referencesFor(jump.locations, constructors: jump.constructors);
+    // The user went on while the files were read. The jump itself hears of another tab only with
+    // the next frame.
+    if (!mounted || !jump.isCurrent() || !identical(asked, workspace.tabs.active)) return true;
     final localization = Localization.of(context);
-    final picked = await showCodeReferences(
+    final chosen = await showCodeReferences(
       context,
-      title: references
-          ? localization.codeReferencesTitle(jump.name, rows.length)
-          : localization.codeDefinitionsTitle(jump.name, rows.length),
+      title: switch (jump.kind) {
+        CodeJumpKind.definitions => localization.codeDefinitionsTitle(jump.name, rows.length),
+        CodeJumpKind.typeDefinitions => localization.codeClassesTitle(jump.name, rows.length),
+        CodeJumpKind.references => localization.codeReferencesTitle(jump.name, rows.length),
+      },
       references: rows,
+      grouped: jump.constructors != null,
     );
-    if (picked == null) return true;
-    return go(picked.path, LspPosition(line: picked.line, character: picked.column));
+    return chosen == null || await workspace.openAll(chosen);
   }
 
   /// A question with [answers] as buttons, the last one the default.

@@ -37,4 +37,22 @@ void main() {
       ..character;
     expect(metrics.layouts, 3);
   });
+
+  test('the baseline is that of a line of the editor, which has a strut', () {
+    final painter = TextPainter(
+      text: const TextSpan(text: 'M', style: style),
+      textDirection: TextDirection.ltr,
+      strutStyle: StrutStyle(
+        fontSize: style.fontSize,
+        height: style.height,
+        forceStrutHeight: true,
+      ),
+    )..layout();
+    addTearDown(painter.dispose);
+
+    expect(
+      CodeMetrics(style).baseline,
+      closeTo(painter.computeDistanceToActualBaseline(TextBaseline.alphabetic), 0.001),
+    );
+  });
 }

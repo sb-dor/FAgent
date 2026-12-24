@@ -7,6 +7,7 @@ import 'package:flutter_code_agent/_core/dart_analysis/models/dart_completion.da
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_hover.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_signature.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_symbol.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_location.dart';
 import 'package:l/l.dart';
 import 'package:path/path.dart' as p;
@@ -79,7 +80,9 @@ final class DartAnalysisServer {
               'contentFormat': <String>['markdown', 'plaintext'],
             },
             'definition': <String, Object?>{'linkSupport': true},
+            'typeDefinition': <String, Object?>{'linkSupport': true},
             'references': <String, Object?>{},
+            'documentSymbol': <String, Object?>{'hierarchicalDocumentSymbolSupport': true},
             'signatureHelp': <String, Object?>{
               'signatureInformation': <String, Object?>{
                 'documentationFormat': <String>['markdown', 'plaintext'],
@@ -207,14 +210,30 @@ final class DartAnalysisServer {
         await _connection.request('textDocument/definition', _at(path, position)),
       );
 
+  /// Where the type of the name at [position] of [path] is declared.
+  Future<List<LspLocation>> typeDefinition(String path, LspPosition position) async =>
+      LspLocation.listFromJson(
+        await _connection.request('textDocument/typeDefinition', _at(path, position)),
+      );
+
+  /// How long [references] may take: in a large project the first search of a name reads much of it.
+  static const Duration referencesTimeout = Duration(seconds: 60);
+
   /// Every use of the name at [position] of [path], its declaration included.
   Future<List<LspLocation>> references(String path, LspPosition position) async =>
       LspLocation.listFromJson(
         await _connection.request('textDocument/references', <String, Object?>{
           ..._at(path, position),
           'context': <String, Object?>{'includeDeclaration': true},
-        }),
+        }, timeout: referencesTimeout),
       );
+
+  /// The declarations of the open [path], nested as in the source.
+  Future<List<DartSymbol>> documentSymbols(String path) async => DartSymbol.listFromJson(
+    await _connection.request('textDocument/documentSymbol', <String, Object?>{
+      'textDocument': <String, Object?>{'uri': _uri(path)},
+    }),
+  );
 
   /// The edits that format [path]; `null` when the server cannot (a syntax error).
   Future<List<LspTextEdit>?> format(

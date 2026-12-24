@@ -4,6 +4,7 @@ import 'package:flutter_code_agent/_core/dart_analysis/dart_analysis_server.dart
 import 'package:flutter_code_agent/_core/dart_analysis/lsp_process.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_completion.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_symbol.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_location.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -516,6 +517,69 @@ void main() {
       expect(await analysis.definition(file, position), <LspLocation>[target]);
       answer = null;
       expect(await analysis.definition(file, position), isEmpty);
+    });
+
+    test('initialize declares typeDefinition and hierarchical documentSymbol', () async {
+      process = server();
+      final analysis = await start();
+      addTearDown(analysis.dispose);
+
+      final params = sent('initialize')['params']! as Map<String, Object?>;
+      final document = (params['capabilities']! as Map)['textDocument'] as Map;
+      expect(document['typeDefinition'], <String, Object?>{'linkSupport': true});
+      expect(document['documentSymbol'], <String, Object?>{
+        'hierarchicalDocumentSymbolSupport': true,
+      });
+    });
+
+    test('typeDefinition reads Location and LocationLink', () async {
+      Object? answer = <Object?>[
+        <String, Object?>{'uri': 'file:///p/lib/a.dart', 'range': rangeJson},
+      ];
+      process = server(
+        answers: <String, Object? Function(Map<String, Object?>)>{
+          'textDocument/typeDefinition': (_) => answer,
+        },
+      );
+      final analysis = await start();
+      addTearDown(analysis.dispose);
+
+      expect(await analysis.typeDefinition(file, position), <LspLocation>[target]);
+      expect(sent('textDocument/typeDefinition')['params'], <String, Object?>{
+        'textDocument': <String, Object?>{'uri': uri},
+        'position': position.toJson(),
+      });
+      answer = <Object?>[
+        <String, Object?>{'targetUri': 'file:///p/lib/a.dart', 'targetSelectionRange': rangeJson},
+      ];
+      expect(await analysis.typeDefinition(file, position), <LspLocation>[target]);
+      answer = <Object?>[];
+      expect(await analysis.typeDefinition(file, position), isEmpty);
+    });
+
+    test('documentSymbols sends the uri of the file', () async {
+      process = server(
+        answers: <String, Object? Function(Map<String, Object?>)>{
+          'textDocument/documentSymbol': (_) => <Object?>[
+            <String, Object?>{
+              'name': 'Dog',
+              'kind': 5,
+              'range': rangeJson,
+              'selectionRange': rangeJson,
+            },
+          ],
+        },
+      );
+      final analysis = await start();
+      addTearDown(analysis.dispose);
+
+      final symbols = await analysis.documentSymbols(file);
+
+      expect(symbols.single.name, 'Dog');
+      expect(symbols.single.kind, DartSymbolKind.classLike);
+      expect(sent('textDocument/documentSymbol')['params'], <String, Object?>{
+        'textDocument': <String, Object?>{'uri': uri},
+      });
     });
 
     test('references sends includeDeclaration', () async {

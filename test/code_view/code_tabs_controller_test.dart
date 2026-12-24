@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_range.dart';
+import 'package:flutter_code_agent/code_view/controller/code_document.dart';
+import 'package:flutter_code_agent/code_view/controller/code_navigation_history.dart';
 import 'package:flutter_code_agent/code_view/controller/code_tabs_controller.dart';
 import 'package:flutter_code_agent/code_view/models/code_file.dart';
 import 'package:flutter_code_agent/code_view/models/code_view_state.dart';
@@ -298,5 +301,191 @@ void main() {
     document.editing.replaceSelection('x');
 
     expect(notified, greaterThan(0));
+  });
+
+  group('openAll', () {
+    CodePlace place(String path, [int line = 0, int character = 0]) =>
+        (path: path, position: LspPosition(line: line, character: character));
+
+    test('opens the files in order, at their places, and activates the first', () async {
+      final tabs = create();
+      await tabs.open(pubspec);
+
+      final first = await tabs.openAll(<CodePlace>[place(main, 2, 1), place(pubspec, 0, 4)]);
+
+      expect(first?.path, main);
+      expect(tabs.active, same(first));
+      expect(tabs.tabs.map((tab) => tab.path), <String>[pubspec, main]);
+      expect(first?.editing.selection, const CodeLineSelection.collapsed(index: 2, offset: 1));
+      expect(
+        tabs.tabs.first.editing.selection,
+        const CodeLineSelection.collapsed(index: 0, offset: 4),
+      );
+    });
+
+    test('reads 20 files at the same time and notifies once', () async {
+      final paths = <String>[for (var i = 0; i < 20; i++) '$root/lib/f$i.dart'];
+      for (final path in paths) {
+        files.put(path, 'x\n', notify: false);
+      }
+      final gate = Completer<void>();
+      final read = <String>[];
+      files.onRead = (path) {
+        read.add(path);
+        return gate.future;
+      };
+      final tabs = create();
+      final active = <String?>[];
+      tabs.addListener(() => active.add(tabs.active?.path));
+
+      final opened = tabs.openAll(paths.map(place).toList());
+      await settle();
+      expect(read, paths);
+      expect(active, isEmpty);
+      gate.complete();
+      await opened;
+
+      expect(active, <String>[paths.first]);
+      expect(tabs.tabs.map((tab) => tab.path), paths);
+    });
+
+    test('skips missing files; without any left nothing changes', () async {
+      final tabs = create();
+
+      final first = await tabs.openAll(<CodePlace>[place('$root/gone.dart'), place(main)]);
+      expect(first?.path, main);
+      expect(tabs.tabs, hasLength(1));
+
+      var notified = 0;
+      tabs.addListener(() => notified++);
+      expect(await tabs.openAll(<CodePlace>[place('$root/gone.dart')]), isNull);
+      expect(notified, 0);
+      expect(tabs.active?.path, main);
+    });
+
+    test('a tab closed while the others are read stays closed', () async {
+      final tabs = create();
+      await tabs.open(main);
+      final gate = Completer<void>();
+      files.onRead = (_) => gate.future;
+
+      final opened = tabs.openAll(<CodePlace>[place(main), place(pubspec)]);
+      tabs.close(main);
+      gate.complete();
+
+      expect((await opened)?.path, pubspec);
+      expect(tabs.tabs.map((tab) => tab.path), <String>[pubspec]);
+    });
+
+    group('while a slow file is read', () {
+      const slow = '$root/lib/slow.dart';
+      late Map<String, Completer<void>> held;
+
+      setUp(() {
+        files.put(slow, 'x\n', notify: false);
+        held = <String, Completer<void>>{slow: Completer<void>()};
+        files.onRead = (path) => held[path]?.future;
+      });
+
+      List<String> paths(CodeTabsController tabs) => <String>[
+        for (final tab in tabs.tabs) tab.path,
+      ];
+
+      test('a file the user opens and edits has one tab, with the edits', () async {
+        final tabs = create();
+        final all = tabs.openAll(<CodePlace>[place(main, 2), place(slow)]);
+        await settle();
+
+        final mine = await tabs.open(main);
+        mine.editing.replaceSelection('mine');
+        held[slow]!.complete();
+        final first = await all;
+
+        expect(paths(tabs), <String>[main, slow]);
+        expect(first, same(mine));
+        expect(tabs.active, same(mine));
+        expect(mine.dirty, isTrue);
+        expect(mine.editing.text, 'minea\nb\nc\nd\n');
+        expect(mine.editing.selection.extentIndex, 2);
+      });
+
+      test('a tab closed and opened again gets its caret and is shown first', () async {
+        final tabs = create();
+        await tabs.open(main);
+        final all = tabs.openAll(<CodePlace>[place(main, 2), place(slow)]);
+        await settle();
+
+        tabs.close(main);
+        final again = await tabs.open(main);
+        held[slow]!.complete();
+
+        expect(await all, same(again));
+        expect(paths(tabs), <String>[main, slow]);
+        expect(tabs.active, same(again));
+        expect(again.editing.selection.extentIndex, 2);
+      });
+
+      test('an open whose read ends later uses the tab that is there by then', () async {
+        final tabs = create();
+        final all = tabs.openAll(<CodePlace>[place(main), place(slow)]);
+        await settle();
+        // The file is read again: the first read of it is over.
+        held[main] = Completer<void>();
+        final open = tabs.open(main, line: 3);
+        await settle();
+        held[slow]!.complete();
+        final first = await all;
+
+        held[main]!.complete();
+
+        expect(await open, same(first));
+        expect(paths(tabs), <String>[main, slow]);
+        expect(first?.disposed, isFalse);
+        expect(first?.editing.selection.extentIndex, 2);
+      });
+
+      for (final openFirst in const <bool>[true, false]) {
+        for (final sharedLast in const <bool>[true, false]) {
+          test('a read shared with an open asked ${openFirst ? 'before' : 'after'}, ending '
+              '${sharedLast ? 'last' : 'first'}, gives one living tab', () async {
+            held[main] = Completer<void>();
+            final tabs = create();
+            late final Future<CodeDocument> open;
+            if (openFirst) open = tabs.open(main);
+            final all = tabs.openAll(<CodePlace>[place(main, 2), place(slow)]);
+            if (!openFirst) open = tabs.open(main);
+            await settle();
+
+            for (final path in sharedLast ? <String>[slow, main] : <String>[main, slow]) {
+              held[path]!.complete();
+              await settle();
+            }
+
+            final document = await open;
+            expect(await all, same(document));
+            expect(paths(tabs), <String>[main, slow]);
+            expect(tabs.active, same(document));
+            expect(document.disposed, isFalse);
+            expect(document.editing.selection.extentIndex, 2);
+          });
+        }
+      }
+    });
+  });
+
+  test('a file opened while the saved tabs are restored has one tab', () async {
+    state.states[1] = const CodeViewState(tabs: <String>['lib/main.dart']);
+    final gate = Completer<void>();
+    files.onRead = (_) => gate.future;
+    final tabs = create();
+    final restored = tabs.restore();
+    await settle();
+
+    final open = tabs.open(main);
+    await settle();
+    gate.complete();
+    await restored;
+
+    expect(tabs.tabs, <Object>[same(await open)]);
   });
 }

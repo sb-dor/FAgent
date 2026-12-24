@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter/services.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_range.dart';
+import 'package:flutter_code_agent/code_view/controller/code_navigation_controller.dart';
 import 'package:flutter_code_agent/code_view/controller/code_workspace.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_view.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -131,5 +132,38 @@ void main() {
     await settle(tester);
     // gone.dart is skipped: back lands on main.dart.
     expect(workspace.tabs.active?.path, main);
+  });
+
+  testCode('one ⌃- after Open all goes back to the file and caret of the click', (tester) async {
+    CodeReference row(String path, int line) => (
+      path: path,
+      label: path,
+      line: line,
+      column: 0,
+      start: 0,
+      end: 1,
+      text: '',
+      created: false,
+    );
+    await pump(tester);
+    await focusAt(tester, const CodeLineSelection.collapsed(index: 1, offset: 4));
+
+    // The file of the click is one of the opened ones, so its caret moves.
+    final opened = await tester.runAsync(
+      () => workspace.openAll(<CodeReference>[row(other, 0), row(main, 2), row(main, 0)]),
+    );
+    await settle(tester);
+    expect(opened, isTrue);
+    expect(workspace.tabs.active?.path, other);
+    expect(workspace.tabs.tabs.first.editing.selection.extentIndex, 2);
+
+    await keys(tester, LogicalKeyboardKey.minus);
+
+    expect(workspace.tabs.active?.path, main);
+    expect(
+      workspace.tabs.active?.editing.selection,
+      const CodeLineSelection.collapsed(index: 1, offset: 4),
+    );
+    expect(workspace.history.canGoBack, isFalse);
   });
 }

@@ -4,6 +4,7 @@ import 'dart:io' as io;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_code_agent/_core/constant/window_constants.dart';
 import 'package:flutter_code_agent/code_view/controller/code_document.dart';
+import 'package:flutter_code_agent/code_view/controller/code_navigation_history.dart';
 import 'package:flutter_code_agent/code_view/data/code_files_repository.dart';
 import 'package:flutter_code_agent/code_view/data/code_view_state_repository.dart';
 import 'package:flutter_code_agent/code_view/models/code_file.dart';
@@ -86,7 +87,7 @@ final class CodeTabsController extends ChangeNotifier {
       final path = p.join(_root, relative);
       if (_tabs.any((tab) => tab.path == path)) continue;
       try {
-        _add(await CodeDocument.open(path, files: _files));
+        _adopt(path, await _read(path));
       } on io.FileSystemException {
         // Gone since the last launch.
       }
@@ -103,32 +104,82 @@ final class CodeTabsController extends ChangeNotifier {
   ///
   /// Throws [io.PathNotFoundException] when the file does not exist.
   Future<CodeDocument> open(String path, {int? line, int column = 0}) async {
-    final document =
-        _tabs.where((tab) => tab.path == path).firstOrNull ??
-        await (_opening[path] ??=
-            CodeDocument.open(path, files: _files, readOnly: !p.isWithin(_root, path)).whenComplete(
-              () {
-                // A block, not an arrow: `remove` returns this very future, and whenComplete would wait
-                // for it.
-                _opening.remove(path);
-              },
-            ));
-    if (_disposed) return document;
-    if (!_tabs.contains(document)) _add(document);
+    final found = _tabOf(path) ?? await _read(path);
+    if (_disposed) return found;
+    final document = _adopt(path, found);
     _active = document;
-    if (line != null && document.kind == CodeDocumentKind.text) {
-      document.unfoldAll();
-      final editing = document.editing;
-      final index = (line - 1).clamp(0, editing.lineCount - 1);
-      editing
-        ..selection = CodeLineSelection.collapsed(
-          index: index,
-          offset: column.clamp(0, editing.codeLines[index].text.length),
-        )
-        ..makeCursorCenterIfInvisible();
-    }
+    if (line != null) _placeCaret(document, line - 1, column);
     _changed();
     return document;
+  }
+
+  /// Opens the files of [places] in tabs, in order and with one notification, each with the caret
+  /// at its place, and activates the first; a file that does not exist is skipped. Returns the
+  /// first one opened, `null` when there is none.
+  Future<CodeDocument?> openAll(List<CodePlace> places) async {
+    Future<CodeDocument?> find(String path) async {
+      try {
+        return _tabOf(path) ?? await _read(path);
+      } on io.PathNotFoundException {
+        return null;
+      }
+    }
+
+    final documents = await Future.wait(<Future<CodeDocument?>>[
+      for (final place in places) find(place.path),
+    ]);
+    if (_disposed) return null;
+    CodeDocument? first;
+    for (final (index, found) in documents.indexed) {
+      final (:path, :position) = places[index];
+      // While the other files were read, the user can have closed the tab found then, or opened
+      // the file in another one.
+      final document = found == null || found.disposed ? _tabOf(path) : _adopt(path, found);
+      if (document == null) continue;
+      _placeCaret(document, position.line, position.character);
+      first ??= document;
+    }
+    if (first == null) return null;
+    _active = first;
+    _changed();
+    return first;
+  }
+
+  /// The tab of [path]: [found], added when it is not a tab yet, or the one the file got while
+  /// [found] waited to be added; [found] is then not needed. Whoever shares the read of [found]
+  /// comes here too, and gets the same tab.
+  CodeDocument _adopt(String path, CodeDocument found) {
+    final tab = _tabOf(path);
+    if (tab == null) {
+      _add(found);
+      return found;
+    }
+    if (!identical(tab, found) && !found.disposed) found.dispose();
+    return tab;
+  }
+
+  CodeDocument? _tabOf(String path) => _tabs.where((tab) => tab.path == path).firstOrNull;
+
+  /// Reads the file [path], which has no tab yet; one that is being read already is not read twice.
+  Future<CodeDocument> _read(String path) => _opening[path] ??=
+      CodeDocument.open(path, files: _files, readOnly: !p.isWithin(_root, path)).whenComplete(() {
+        // A block, not an arrow: `remove` returns this very future, and whenComplete would wait
+        // for it.
+        _opening.remove(path);
+      });
+
+  /// Puts the caret of a text [document] at [line] and [column] (both 0-based), every fold opened.
+  void _placeCaret(CodeDocument document, int line, int column) {
+    if (document.kind != CodeDocumentKind.text) return;
+    document.unfoldAll();
+    final editing = document.editing;
+    final index = line.clamp(0, editing.lineCount - 1);
+    editing
+      ..selection = CodeLineSelection.collapsed(
+        index: index,
+        offset: column.clamp(0, editing.codeLines[index].text.length),
+      )
+      ..makeCursorCenterIfInvisible();
   }
 
   void _add(CodeDocument document) {
