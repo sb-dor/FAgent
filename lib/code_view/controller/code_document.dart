@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
+import 'package:flutter_code_agent/code_view/controller/code_editing.dart';
 import 'package:flutter_code_agent/code_view/data/code_files_repository.dart';
 import 'package:flutter_code_agent/code_view/models/code_file.dart';
 import 'package:path/path.dart' as p;
@@ -98,26 +99,28 @@ final class CodeDocument extends ChangeNotifier {
       path: path,
       kind: CodeDocumentKind.text,
       files: files,
-      editing: CodeLineEditingController(
-        codeLines: CodeLines.fromText(content.text),
-        options: CodeLineOptions(lineBreak: lineBreakOf(content.text)),
-        // The controller takes its span builder once; the editor sets [decorator] later.
-        spanBuilder:
-            ({
-              required context,
-              required index,
-              required codeLine,
-              required textSpan,
-              required style,
-            }) =>
-                document.decorator?.call(
-                  context: context,
-                  index: index,
-                  codeLine: codeLine,
-                  textSpan: textSpan,
-                  style: style,
-                ) ??
-                textSpan,
+      editing: CodeEditing(
+        delegate: CodeLineEditingController(
+          codeLines: CodeLines.fromText(content.text),
+          options: CodeLineOptions(lineBreak: lineBreakOf(content.text)),
+          // The controller takes its span builder once; the editor sets [decorator] later.
+          spanBuilder:
+              ({
+                required context,
+                required index,
+                required codeLine,
+                required textSpan,
+                required style,
+              }) =>
+                  document.decorator?.call(
+                    context: context,
+                    index: index,
+                    codeLine: codeLine,
+                    textSpan: textSpan,
+                    style: style,
+                  ) ??
+                  textSpan,
+        ),
       ),
       readOnly: readOnly,
       stamp: content.stamp,
