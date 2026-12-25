@@ -7,6 +7,7 @@ import 'package:flutter_code_agent/_core/dart_analysis/lsp_process.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_closing_label.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_code_action.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_rename.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_location.dart';
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
 import 'package:flutter_code_agent/code_view/data/dart_analysis_repository.dart';
@@ -630,6 +631,17 @@ void main() {
           method,
     ];
 
+    /// The first analysis of [process] begins and, unless it is only [begun], ends.
+    void analyze(ScriptedLspProcess process, {bool begun = false}) {
+      for (final on in <bool>[true, if (!begun) false]) {
+        process.send(<String, Object?>{
+          'jsonrpc': '2.0',
+          'method': r'$/analyzerStatus',
+          'params': <String, Object?>{'isAnalyzing': on},
+        });
+      }
+    }
+
     /// Two open files with edits that were not sent yet.
     Future<DartAnalysisRepositoryImpl> typed() async {
       final repository = create()
@@ -658,6 +670,7 @@ void main() {
 
     test('so does the search for imports', () async {
       final repository = await typed();
+      analyze(processes.single);
 
       await repository.importsFor(from: file, to: p.join(root, 'lib', 'start.dart'));
 
@@ -741,11 +754,91 @@ void main() {
       });
       final repository = create()..open(file, 'x');
       await settle();
+      analyze(processes.single);
 
       expect(await repository.prepareRename(file, 'x', position), isNull);
       expect(await repository.rename(file, 'x', position, 'y'), isNull);
       expect(await repository.importsFor(from: file, to: '${file}2'), isNull);
       expect(await repository.overridden(file, position), isNull);
+    });
+
+    // Until then the server knows only some files, and leaves out the imports of the others.
+    group('the search for imports waits for the first analysis', () {
+      const asked = 'workspace/willRenameFiles';
+
+      Future<DartProjectEdit?> search(DartAnalysisRepositoryImpl repository) =>
+          repository.importsFor(from: file, to: '${file}2');
+
+      setUp(() {
+        onPlace = (process, message) =>
+            process.reply(message, <String, Object?>{'documentChanges': <Object?>[]});
+      });
+
+      test('and sends what was typed during it', () async {
+        final repository = create()..open(file, 'a');
+        await settle();
+        final found = search(repository);
+        await settle();
+        analyze(processes.single, begun: true);
+        repository.change(file, 'a2');
+        await settle();
+        expect(told(processes.single), isEmpty);
+
+        analyze(processes.single);
+        expect(await found, isNotNull);
+        expect(told(processes.single), <String>['main.dart=a2', asked]);
+
+        // A later analysis is not waited for.
+        analyze(processes.single, begun: true);
+        await settle();
+        expect(await search(repository), isNotNull);
+      });
+
+      test('of every server', () async {
+        final repository = create()..open(file, 'a');
+        await settle();
+        analyze(processes.single);
+        expect(await search(repository), isNotNull);
+
+        await repository.restart();
+        await settle();
+        final found = search(repository);
+        await settle();
+        expect(told(processes.last), isEmpty);
+        analyze(processes.last);
+        expect(await found, isNotNull);
+      });
+
+      test('for 60 s, then the imports are not known', () {
+        fakeAsync((async) {
+          final repository = create()..open(file, 'x');
+          async.elapse(const Duration(milliseconds: 10));
+          var ended = false;
+          DartProjectEdit? answer;
+          search(repository).then((found) {
+            ended = true;
+            answer = found;
+          }).ignore();
+
+          async.elapse(const Duration(milliseconds: 59900));
+          expect(ended, isFalse);
+          async.elapse(const Duration(milliseconds: 200));
+          expect(ended, isTrue);
+          expect(answer, isNull);
+          expect(told(processes.single), isEmpty);
+        });
+      });
+
+      test('no longer than the server runs', () async {
+        final repository = create()..open(file, 'x');
+        await settle();
+        final found = search(repository);
+        await settle();
+
+        await repository.sleep();
+        expect(await found.timeout(const Duration(seconds: 1)), isNull);
+        expect(told(processes.single), isNot(contains(asked)));
+      });
     });
 
     group('of a project that changed meanwhile', () {

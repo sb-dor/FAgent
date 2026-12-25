@@ -71,7 +71,8 @@ abstract interface class IDartAnalysisRepository {
   Future<DartRenameAnswer?> rename(String path, String text, LspPosition position, String newName);
 
   /// The imports to correct when the file [from] becomes [to]; an edit without files when there are
-  /// none, `null` when that is not known: without a server, on an error or a timeout.
+  /// none, `null` when that is not known: without a server, on an error or a timeout. Asked once the
+  /// first analysis is over.
   Future<DartProjectEdit?> importsFor({required String from, required String to});
 
   /// The member the one declared at [position] of [path] overrides, or that there is none; `path`
@@ -175,6 +176,10 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
   final Map<String, DartFileLabels> _heldLabels = <String, DartFileLabels>{};
 
   DartAnalysisServer? _server;
+
+  /// Completed once the first analysis of the [_server] is over, or that server is gone; every start
+  /// makes a new one. The status is ready before that analysis begins, too.
+  Completer<void> _firstAnalysis = Completer<void>();
 
   /// Whether a server should run once a file it knows is open.
   bool _awake = true;
@@ -298,6 +303,7 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
       return;
     }
     _server = server;
+    _firstAnalysis = Completer<void>();
     // [_settle] stops it.
     if (stopAsked.isCompleted) return;
     _listen(server);
@@ -332,6 +338,7 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
         server.analyzing.listen((now) {
           if (analyzing && !now && !analyzedOnce) {
             analyzedOnce = true;
+            _firstAnalysis.complete();
             if (!_analyzed.isClosed) _analyzed.add(reported);
           }
           analyzing = now;
@@ -519,8 +526,14 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
   Future<DartProjectEdit?> importsFor({required String from, required String to}) async {
     final server = _server;
     if (server == null) return null;
-    _flushAll();
-    return _attempt(null, () => server.renameFile(from: from, to: to));
+    return _attempt(null, () async {
+      // Until then the server knows only some of the files, and leaves out the imports of the others
+      // without a hint.
+      await _firstAnalysis.future.timeout(DartAnalysisServer.searchTimeout);
+      if (!identical(server, _server)) return null;
+      _flushAll();
+      return server.renameFile(from: from, to: to);
+    });
   }
 
   @override
@@ -571,6 +584,7 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
     _subscriptions.clear();
     _heldLabels.clear();
     _server = null;
+    if (!_firstAnalysis.isCompleted) _firstAnalysis.complete();
   }
 
   @override

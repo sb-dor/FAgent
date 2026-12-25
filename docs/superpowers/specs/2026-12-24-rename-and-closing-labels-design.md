@@ -143,6 +143,9 @@ positions and the width of the code, so they are painted over it, like the line 
 - The server hears of files that are not open by a watch of its own, and asked right after a write it
   leaves places out. So the search waits until no Dart file has changed on disk for 1 s, and is made again
   when one changes during it.
+- Until its first analysis is over the server knows only some files, and leaves out the imports of the
+  others without a hint. So the imports are asked for after it: 60 s at most, then they count as not
+  checked and the file keeps its name.
 - **Before anything is written** every edit is checked: its file is inside the project, and the text it
   replaces is empty, contains the old name (without `_`), or is an import of the renamed file. The files
   must still be as they were when the list was made. If not: "The code changed meanwhile", and nothing
