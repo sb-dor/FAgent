@@ -66,6 +66,53 @@ void main() {
           rows: ['Stack', 'stack*', 'staless*', 'instance'],
         ),
         (
+          name: 'many entries that start with the word: the snippets come after the first four',
+          before: 'st',
+          server: [
+            for (final name in ['Step', 'State', 'Stepper', 'String', 'Stream']) server(name),
+            server('stless', snippet),
+            server('Stack'),
+            server('instance', variable),
+          ],
+          snippets: index(builtin: ['stl', 'stf'], user: ['stmine']),
+          rows: [
+            ...['Step', 'State', 'Stepper', 'String'],
+            ...['stmine*', 'stl*', 'stf*', 'stless'],
+            ...['Stream', 'Stack', 'instance'],
+          ],
+        ),
+        (
+          name: "the server's snippets are there also without one of this app",
+          before: 'st',
+          server: [
+            for (final name in ['Step', 'State', 'Stepper', 'String', 'Stream']) server(name),
+            server('stless', snippet),
+          ],
+          snippets: index(),
+          rows: ['Step', 'State', 'Stepper', 'String', 'stless', 'Stream'],
+        ),
+        (
+          name: 'one letter leaves them where the server has them',
+          before: 's',
+          server: [
+            for (final name in ['Step', 'State', 'Stepper', 'String', 'Stream']) server(name),
+            server('stless', snippet),
+          ],
+          snippets: builtin,
+          rows: ['Step', 'State', 'Stepper', 'String', 'Stream', 'stless'],
+        ),
+        (
+          name: 'a variable with exactly the name of a snippet stays before it, however far down',
+          before: 'stack',
+          server: [
+            for (final name in ['StackFit', 'StackFrame', 'StackTrace', 'Stack', 'StackX'])
+              server(name),
+            server('stack', variable),
+          ],
+          snippets: builtin,
+          rows: ['StackFit', 'StackFrame', 'StackTrace', 'Stack', 'stack', 'stack*', 'StackX'],
+        ),
+        (
           name: "a user's snippet hides the server's snippet",
           before: 'stful',
           server: [server('stful', snippet), server('stfulness', variable)],

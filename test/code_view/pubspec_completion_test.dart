@@ -350,6 +350,55 @@ void main() {
     }, text: '$start‸utter: ^1.0.0\n');
   });
 
+  // The server reads no file in which a word without a colon is the first of its keys.
+  group('a key without its colon', () {
+    /// What was sent of the file, in order.
+    List<(String, String?)> sent() => <(String, String?)>[
+      for (final (call, _, text) in analysis.calls) (call, text),
+    ];
+
+    testPubspec('is asked about with one, and the server gets the text back', (async) {
+      typeSlowly(async, 'fl');
+
+      expect(positions.single, const LspPosition(line: 2, character: 4));
+      expect(sent(), const <(String, String?)>[
+        ('complete', 'name: x\ndependencies:\n  fl:\n  flutter:\n    sdk: flutter\n'),
+        ('change', 'name: x\ndependencies:\n  fl\n  flutter:\n    sdk: flutter\n'),
+      ]);
+      expect(document.editing.text, sent().last.$2);
+
+      answer(async, names);
+      accept(async);
+      expect(line(), '  flutter_bloc: ');
+    }, text: '$start‸\n  flutter:\n    sdk: flutter\n');
+
+    testPubspec('gets it after the whole word, not at the caret', (async) {
+      typeSlowly(async, 'fl');
+
+      expect(sent().first, const ('complete', 'name: x\ndependencies:\n  flutter:  \n'));
+    }, text: '$start‸utter  \n');
+
+    for (final (description, text, word, asked) in const <(String, String, String, String)>[
+      ('that is not begun', '$start‸\n', '', start),
+      ('that has one', '$start‸: ^1.0.0\n', 'fl', '${start}fl: ^1.0.0'),
+      ('that has one after a space', '$start‸ : ^1.0.0\n', 'fl', '${start}fl : ^1.0.0'),
+      (
+        'is no entry of a list',
+        'flutter:\n  assets:\n    - ‸\n',
+        'li',
+        'flutter:\n  assets:\n    - li',
+      ),
+      ('is no version', '${start}drift: ‸\n', '^2', '${start}drift: ^2'),
+    ]) {
+      testPubspec('$description: the text is sent as it is', (async) {
+        type(word);
+        completion.trigger();
+
+        expect(sent(), <(String, String?)>[('complete', '$asked\n')]);
+      }, text: text);
+    }
+  });
+
   group('where nothing can be completed nothing is asked', () {
     for (final place in const <String>[
       // The server offers every package there, to be put after what was typed.

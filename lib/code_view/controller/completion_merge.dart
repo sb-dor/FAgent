@@ -3,6 +3,9 @@ import 'package:flutter_code_agent/snippets/models/snippet_library.dart';
 
 final RegExp _identifierCharacter = RegExp(r'[A-Za-z0-9_$]');
 
+/// How many entries of the server stay above the snippets: half of the rows the list shows at once.
+const int _leading = 4;
+
 /// Whether [character] can be in a Dart identifier.
 bool isIdentifierCharacter(String character) => _identifierCharacter.hasMatch(character);
 
@@ -11,10 +14,12 @@ bool isIdentifierCharacter(String character) => _identifierCharacter.hasMatch(ch
 ///
 /// The entries of the [server], in its order, are narrowed by the word before the caret, made of
 /// [wordCharacter] (those of a Dart identifier when `null`): those that start with it, then those
-/// that contain it. The [snippets] for the word before the caret go between the two. One named
-/// exactly like the word is first, unless a declaration has that name. All of them are first when
-/// their word begins before the identifier (`doc-im`, `@m`): no entry of the server starts with it.
-/// A snippet of the server whose name the user took is left out.
+/// that contain it. The [snippets] for the word before the caret, and after them the server's own,
+/// follow the first [_leading] entries and those named exactly like the word: two letters begin
+/// dozens of classes, and below them nobody would see a snippet. One named exactly like the word is
+/// first, unless a declaration has that name. All of them are first when their word begins before
+/// the identifier (`doc-im`, `@m`): no entry of the server starts with it. A snippet of the server
+/// whose name the user took is left out.
 ///
 /// No Flutter here: the merge is measured on its own.
 List<DartCompletion> mergeCompletions({
@@ -26,7 +31,8 @@ List<DartCompletion> mergeCompletions({
 }) {
   final found = snippets == null ? null : _snippetsFor(before, snippets);
   final typed = found == null ? '' : before.substring(found.start);
-  final word = wordBefore(before, wordCharacter ?? _identifierCharacter).toLowerCase();
+  final identifier = wordBefore(before, wordCharacter ?? _identifierCharacter);
+  final word = identifier.toLowerCase();
   final byStart = <DartCompletion>[];
   final byPart = <DartCompletion>[];
   var declared = false;
@@ -44,7 +50,12 @@ List<DartCompletion> mergeCompletions({
       byPart.add(item);
     }
   }
-  if (found == null) return <DartCompletion>[...byStart, ...byPart];
+  final sorted = word.length < SnippetIndex.minWordLength
+      ? (leading: byStart, snippets: const <DartCompletion>[], rest: const <DartCompletion>[])
+      : _aroundSnippets(byStart, identifier);
+  if (found == null) {
+    return <DartCompletion>[...sorted.leading, ...sorted.snippets, ...sorted.rest, ...byPart];
+  }
 
   final range = LspRange(
     start: LspPosition(line: line, character: found.start),
@@ -59,10 +70,30 @@ List<DartCompletion> mergeCompletions({
   return <DartCompletion>[
     ...first,
     if (longer) ...others,
-    ...byStart,
+    ...sorted.leading,
     if (!longer) ...others,
+    ...sorted.snippets,
+    ...sorted.rest,
     ...byPart,
   ];
+}
+
+/// The entries that start with [word], in their order: those above the snippets, the server's own
+/// snippets below them, and the rest.
+({List<DartCompletion> leading, List<DartCompletion> snippets, List<DartCompletion> rest})
+_aroundSnippets(List<DartCompletion> items, String word) {
+  final leading = <DartCompletion>[];
+  final snippets = <DartCompletion>[];
+  final rest = <DartCompletion>[];
+  for (final item in items) {
+    final isSnippet = item.kind == DartCompletionKind.snippet;
+    if (leading.length < _leading || (!isSnippet && item.filterText == word)) {
+      leading.add(item);
+    } else {
+      (isSnippet ? snippets : rest).add(item);
+    }
+  }
+  return (leading: leading, snippets: snippets, rest: rest);
 }
 
 /// The snippets for the word at the end of [before]; `null` after a `.`, in a string and in a

@@ -6,6 +6,7 @@ import 'package:flutter_code_agent/_core/utils/reentry_guard.dart';
 import 'package:flutter_code_agent/code_view/controller/action_edit.dart';
 import 'package:flutter_code_agent/code_view/controller/caret_surroundings.dart';
 import 'package:flutter_code_agent/code_view/controller/code_document.dart';
+import 'package:flutter_code_agent/code_view/controller/code_format.dart';
 import 'package:flutter_code_agent/code_view/controller/completion_edit.dart';
 import 'package:flutter_code_agent/code_view/controller/completion_merge.dart';
 import 'package:flutter_code_agent/code_view/controller/completion_requests.dart';
@@ -230,8 +231,22 @@ final class DartCompletionController extends ChangeNotifier {
     );
   }
 
-  Future<DartCompletionAnswer> _completeAt(LspPosition position) =>
-      _analysis.complete(_document.path, _editing.text, position);
+  Future<DartCompletionAnswer> _completeAt(LspPosition position) {
+    final text = _editing.text;
+    final colon = _pubspec == null
+        ? null
+        : _wordOfPubspec().missingColon(after: _editing.surroundings.after);
+    if (colon == null) return _analysis.complete(_document.path, text, position);
+    final offset = TextLines(text).offsetOf(colon);
+    final answer = _analysis.complete(
+      _document.path,
+      text.replaceRange(offset, offset, ':'),
+      position,
+    );
+    // The colon was for this request only.
+    _analysis.change(_document.path, text);
+    return answer;
+  }
 
   void _onAnswer(DartCompletionAnswer answer) {
     if (_pubspec case final pubspec?) {

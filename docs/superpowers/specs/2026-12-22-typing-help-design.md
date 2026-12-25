@@ -74,9 +74,11 @@ Where they are matched:
 - Order: a snippet whose short name is exactly the word comes first, unless the server has an entry
   with exactly that name (a variable `stack` wins over the snippet; keywords and the server's own
   snippets do not count). "Exactly" counts case: `row` is the snippet, `Row` is the class. Then the
-  server's entries that start with the word, the other snippets, and the server's entries that only
-  contain it. In `doc-im` or `@m` the server knows only the part after the symbol, so its entries
-  come after the snippets.
+  first four of the server's entries that start with the word and those named exactly like it, the
+  other snippets, the server's own snippets, the rest of its entries that start with the word, and
+  those that only contain it. (The snippets came after all that start with the word at first: `st`
+  begins about 40 classes, so nobody saw them.) In `doc-im` or `@m` the server knows only the part
+  after the symbol, so its entries come after the snippets.
 - Not offered after a `.`, in a string and in a comment on the caret's line. Snippets that belong in
   a doc comment (`@macro`, `doc-image`, …) insert their own `///`.
 - Enter or Tab inserts, Tab and ⇧Tab move between the stops, as with the server's snippets now.
@@ -190,6 +192,9 @@ The data is `assets/snippets/dart.json` in the VS Code format, with the two lice
   incomplete. Dart completion keeps asking after every pause. An answer for `flu` is about 1 MB and
   takes about 6.5 ms to decode, and shorter words give more, so the connection decodes messages over
   256 KB in another isolate and still delivers all messages in their order.
+- **A key without its colon.** The server cannot read a file in which a word without a colon is the
+  first key of its mapping, so it offers nothing for a package typed above all others. For the
+  request the word gets a colon; the server is sent the true text right after it.
 - **Versions.** The server knows the versions of a package new to the project only once it looked the
   name up. After an empty version answer the app has it do that (`completionItem/resolve` of the
   name) and asks once more, if the caret is still there; for a name the server does not offer, it

@@ -89,6 +89,21 @@ final class PubspecWord {
   /// Where [key] ends.
   LspPosition get keyEnd => LspPosition(line: _line, character: _prefix.indexOf(':'));
 
+  /// Where the colon of the key is missing, with [after] behind the caret: at the end of the word,
+  /// when nothing follows it on its line. `null` for a value, for an entry of a list and without a
+  /// word.
+  ///
+  /// The server cannot read a file in which a word without one is the first of its keys, and has
+  /// nothing to offer there.
+  LspPosition? missingColon({required String after}) {
+    final rest = _rest(after);
+    final isKey = isCompletable && !isValue && _prefix.trim().isEmpty;
+    if (!isKey || '$text$rest'.isEmpty || after.substring(rest.length).trim().isNotEmpty) {
+      return null;
+    }
+    return LspPosition(line: _line, character: _prefix.length + text.length + rest.length);
+  }
+
   /// Typing it opens the list: a value at once, a key from its second letter, because one letter
   /// begins too many packages.
   bool get opensList => isValue || (isCompletable && text.length >= 2);

@@ -20,7 +20,6 @@ import 'package:flutter_code_agent/code_view/controller/code_navigation_controll
 import 'package:flutter_code_agent/code_view/controller/code_rename_controller.dart';
 import 'package:flutter_code_agent/code_view/controller/code_workspace.dart';
 import 'package:flutter_code_agent/code_view/controller/dart_completion_controller.dart';
-import 'package:flutter_code_agent/code_view/controller/pubspec_word.dart';
 import 'package:flutter_code_agent/code_view/data/code_files_repository.dart';
 import 'package:flutter_code_agent/code_view/data/dart_analysis_repository.dart';
 import 'package:flutter_code_agent/code_view/models/code_view_state.dart';
@@ -1389,18 +1388,30 @@ void main() {
       expect(lints.edit?.range.start, const LspPosition(line: 2, character: 2));
     });
 
-    test('flutter_map typed in full comes first', () async {
-      analysis.open(pubspec, '${start}flutter_map\n');
-      await ready();
-
-      final items = await eventually(() => complete('flutter_map'), (items) => items.isNotEmpty);
-      final word = PubspecWord(
-        line: 2,
-        before: '  flutter_map',
-        above: const <String>['dependencies:', 'name: probe'],
+    // The server has nothing for a word without a colon there: the controller sends one along.
+    test('flutter_map typed in full above the other dependencies comes first', () async {
+      final document = await CodeDocument.open(
+        pubspec,
+        files: MemoryCodeFilesRepository(
+          files: <String, String>{pubspec: '$start\n  path: ^1.9.0\n'},
+        ),
       );
+      addTearDown(document.dispose);
+      analysis.open(pubspec, document.editing.text);
+      await ready();
+      final completion = DartCompletionController(document: document, analysis: analysis);
+      addTearDown(completion.dispose);
+      document.editing.selection = const CodeLineSelection.collapsed(index: 2, offset: 2);
 
-      expect(word.narrow(items, after: '').first.insertText, 'flutter_map: ');
+      document.editing.replaceSelection('flutter_map');
+      final open = await eventually(() async {
+        // The server may not have read its list of packages yet.
+        if (!completion.open && !completion.asking) completion.trigger();
+        return completion.open;
+      }, (open) => open);
+
+      expect(open, isTrue);
+      expect(completion.items.first.insertText, 'flutter_map: ');
     });
 
     // `path` is in this project; the versions of another package are known once it was looked up.
