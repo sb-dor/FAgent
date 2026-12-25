@@ -55,6 +55,7 @@ final class AppSettings {
     this.projectTemplate = NewProjectTemplate.architecture,
     this.devToolsTarget = DevToolsTarget.browser,
     this.formatOnSave = true,
+    this.closingLabels = true,
     this.flutterSnippets = true,
     this.crashReports = false,
     this.crashReportsSince,
@@ -74,6 +75,7 @@ final class AppSettings {
     final askBeforeQuit = json['askBeforeQuit'];
     final projectOrg = json['projectOrg'];
     final formatOnSave = json['formatOnSave'];
+    final closingLabels = json['closingLabels'];
     final flutterSnippets = json['flutterSnippets'];
     final crashReports = json['crashReports'];
     final crashReportsSince = json['crashReportsSince'];
@@ -115,6 +117,7 @@ final class AppSettings {
         orElse: () => DevToolsTarget.browser,
       ),
       formatOnSave: formatOnSave is! bool || formatOnSave,
+      closingLabels: closingLabels is! bool || closingLabels,
       flutterSnippets: flutterSnippets is! bool || flutterSnippets,
       crashReports: crashReports is bool && crashReports,
       crashReportsSince: crashReportsSince is String
@@ -215,6 +218,9 @@ final class AppSettings {
   /// Whether saving a Dart file in the Code view formats it first.
   final bool formatOnSave;
 
+  /// Whether the Code view says after a closing bracket of Dart code which widget it closes.
+  final bool closingLabels;
+
   /// Whether the Code view offers the built-in Flutter snippets while typing; the user's own are
   /// always offered.
   final bool flutterSnippets;
@@ -243,6 +249,7 @@ final class AppSettings {
     'projectTemplate': projectTemplate.name,
     'devToolsTarget': devToolsTarget.name,
     'formatOnSave': formatOnSave,
+    'closingLabels': closingLabels,
     'flutterSnippets': flutterSnippets,
     'crashReports': crashReports,
     'crashReportsSince': crashReportsSince?.toUtc().toIso8601String(),
@@ -269,6 +276,7 @@ final class AppSettings {
     NewProjectTemplate? projectTemplate,
     DevToolsTarget? devToolsTarget,
     bool? formatOnSave,
+    bool? closingLabels,
     bool? flutterSnippets,
     bool? crashReports,
     DateTime? crashReportsSince,
@@ -292,6 +300,7 @@ final class AppSettings {
     projectTemplate: projectTemplate ?? this.projectTemplate,
     devToolsTarget: devToolsTarget ?? this.devToolsTarget,
     formatOnSave: formatOnSave ?? this.formatOnSave,
+    closingLabels: closingLabels ?? this.closingLabels,
     flutterSnippets: flutterSnippets ?? this.flutterSnippets,
     crashReports: crashReports ?? this.crashReports,
     crashReportsSince: crashReportsSince ?? this.crashReportsSince,
@@ -315,6 +324,7 @@ final class AppSettings {
           other.projectTemplate == projectTemplate &&
           other.devToolsTarget == devToolsTarget &&
           other.formatOnSave == formatOnSave &&
+          other.closingLabels == closingLabels &&
           other.flutterSnippets == flutterSnippets &&
           other.crashReports == crashReports &&
           other.crashReportsSince == crashReportsSince &&
@@ -337,6 +347,7 @@ final class AppSettings {
     projectTemplate,
     devToolsTarget,
     formatOnSave,
+    closingLabels,
     flutterSnippets,
     crashReports,
     crashReportsSince,

@@ -4,6 +4,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/dart_analysis_server.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/lsp_connection.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/lsp_process.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_closing_label.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_code_action.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_completion.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
@@ -370,6 +371,23 @@ void main() {
     expect(received.single.diagnostics.first.range.start, const LspPosition(line: 1, character: 2));
   });
 
+  test('publishDiagnostics for a uri that names no local file is left out', () async {
+    process = server();
+    final analysis = await start();
+    addTearDown(analysis.dispose);
+    final received = <DartFileDiagnostics>[];
+    analysis.diagnostics.listen(received.add);
+
+    process.send(<String, Object?>{
+      'jsonrpc': '2.0',
+      'method': 'textDocument/publishDiagnostics',
+      'params': <String, Object?>{'uri': 'file://host/w/a.dart', 'diagnostics': <Object?>[]},
+    });
+    await settle();
+
+    expect(received, isEmpty);
+  });
+
   test(r'$/analyzerStatus true and false is analyzing', () async {
     process = server();
     final analysis = await start();
@@ -389,7 +407,7 @@ void main() {
     expect(analyzing, <bool>[true, false]);
   });
 
-  test('workspace/configuration is answered with an item per request item', () async {
+  test('workspace/configuration asks for renamed files, an item per request item', () async {
     process = server();
     final analysis = await start();
     addTearDown(analysis.dispose);
@@ -401,6 +419,7 @@ void main() {
       'params': <String, Object?>{
         'items': <Object?>[
           <String, Object?>{'section': 'dart'},
+          <String, Object?>{'section': 'dart'},
         ],
       },
     });
@@ -408,7 +427,8 @@ void main() {
     await settle();
 
     expect(process.received.lastWhere((message) => message['id'] == 99)['result'], <Object?>[
-      <String, Object?>{},
+      <String, Object?>{'renameFilesWithClasses': 'always'},
+      <String, Object?>{'renameFilesWithClasses': 'always'},
     ]);
   });
 
@@ -626,6 +646,229 @@ void main() {
       });
       answer = null;
       expect(await analysis.format(file), isNull);
+    });
+  });
+
+  group('rename', () {
+    const position = LspPosition(line: 2, character: 4);
+    const rangeJson = <String, Object?>{
+      'start': <String, Object?>{'line': 2, 'character': 2},
+      'end': <String, Object?>{'line': 2, 'character': 5},
+    };
+    const range = LspRange(
+      start: LspPosition(line: 2, character: 2),
+      end: LspPosition(line: 2, character: 5),
+    );
+    const at = <String, Object?>{
+      'textDocument': <String, Object?>{'uri': uri},
+      'position': <String, Object?>{'line': 2, 'character': 4},
+    };
+    var answer = <String, Object?>{};
+
+    /// A server that answers every request after `initialize` with [answer] (`result` or
+    /// `error`); `shutdown` with nothing.
+    ScriptedLspProcess answering() => ScriptedLspProcess(
+      onMessage: (process, message) {
+        if (!message.containsKey('id')) return;
+        process.send(<String, Object?>{
+          'jsonrpc': '2.0',
+          'id': message['id'],
+          if (message['method'] == 'initialize' || message['method'] == 'shutdown')
+            'result': null
+          else
+            ...answer,
+        });
+      },
+    );
+
+    void refuse(int code, String message) => answer = <String, Object?>{
+      'error': <String, Object?>{'code': code, 'message': message},
+    };
+
+    Future<DartAnalysisServer> started() async {
+      process = answering();
+      final analysis = await start();
+      addTearDown(analysis.dispose);
+      return analysis;
+    }
+
+    test('initialize declares labels, rename and the renaming of files', () async {
+      await started();
+
+      final params = sent('initialize')['params']! as Map<String, Object?>;
+      expect(params['initializationOptions'], <String, Object?>{'closingLabels': true});
+      final capabilities = params['capabilities']! as Map;
+      expect((capabilities['textDocument'] as Map)['rename'], <String, Object?>{
+        'prepareSupport': true,
+      });
+      expect(
+        ((capabilities['workspace'] as Map)['workspaceEdit'] as Map)['resourceOperations'],
+        <String>['rename'],
+      );
+    });
+
+    test('prepareRename reads the range and the name, which may be empty', () async {
+      final analysis = await started();
+
+      for (final name in <String>['Box', '']) {
+        answer = <String, Object?>{
+          'result': <String, Object?>{'range': rangeJson, 'placeholder': name},
+        };
+        expect(await analysis.prepareRename(file, position), (
+          target: (range: range, name: name),
+          message: null,
+        ));
+      }
+      expect(sent('textDocument/prepareRename')['params'], at);
+      answer = <String, Object?>{'result': null};
+      expect(await analysis.prepareRename(file, position), (target: null, message: null));
+    });
+
+    test('rename sends the new name and reads the edit', () async {
+      final analysis = await started();
+      answer = <String, Object?>{
+        'result': <String, Object?>{
+          'documentChanges': <Object?>[
+            <String, Object?>{
+              'textDocument': <String, Object?>{'uri': uri, 'version': 1},
+              'edits': <Object?>[
+                <String, Object?>{'range': rangeJson, 'newText': 'Crate'},
+              ],
+            },
+          ],
+        },
+      };
+
+      final renamed = await analysis.rename(file, position, 'Crate');
+
+      expect(renamed.message, isNull);
+      expect(renamed.edit!.files, <String, List<LspTextEdit>>{
+        file: <LspTextEdit>[const LspTextEdit(range: range, newText: 'Crate')],
+      });
+      expect(sent('textDocument/rename')['params'], <String, Object?>{...at, 'newName': 'Crate'});
+      answer = <String, Object?>{'result': null};
+      expect(await analysis.rename(file, position, 'Crate'), (edit: null, message: null));
+    });
+
+    test('a refusal (-32010) is its message, any other error is thrown', () async {
+      final analysis = await started();
+
+      refuse(-32010, 'Already declared.');
+      expect(await analysis.prepareRename(file, position), (
+        target: null,
+        message: 'Already declared.',
+      ));
+      expect(await analysis.rename(file, position, 'x'), (
+        edit: null,
+        message: 'Already declared.',
+      ));
+
+      refuse(-32603, 'boom');
+      await expectLater(
+        analysis.prepareRename(file, position),
+        throwsA(isA<LspRequestException>()),
+      );
+      await expectLater(analysis.rename(file, position, 'x'), throwsA(isA<LspRequestException>()));
+    });
+
+    test('an answer to rename or prepareRename that cannot be read is thrown', () async {
+      final analysis = await started();
+      final unreadable = throwsA(
+        isA<FormatException>().having((e) => e.message, 'message', contains('textDocument/')),
+      );
+      answer = <String, Object?>{
+        'result': <String, Object?>{
+          'documentChanges': <Object?>[
+            <String, Object?>{'kind': 'create', 'uri': 'file:///work/app/lib/new.dart'},
+          ],
+        },
+      };
+
+      await expectLater(analysis.rename(file, position, 'x'), unreadable);
+      await expectLater(analysis.prepareRename(file, position), unreadable);
+    });
+
+    test('rename and the search for imports wait 60 s', () {
+      fakeAsync((async) {
+        process = server();
+        late DartAnalysisServer analysis;
+        start().then((value) => analysis = value).ignore();
+        async.flushMicrotasks();
+        final failed = <String>[];
+        analysis
+            .rename(file, position, 'x')
+            .then<void>((_) {}, onError: (Object _) => failed.add('rename'));
+        analysis
+            .renameFile(from: file, to: '/work/app/lib/a.dart')
+            .then<void>((_) {}, onError: (Object _) => failed.add('imports'));
+
+        async.elapse(const Duration(seconds: 59));
+        expect(failed, isEmpty);
+        async.elapse(const Duration(seconds: 2));
+        expect(failed, <String>['rename', 'imports']);
+      });
+    });
+
+    test('renameFile asks for the imports to correct', () async {
+      final analysis = await started();
+      answer = <String, Object?>{
+        'result': <String, Object?>{'documentChanges': <Object?>[]},
+      };
+
+      final edit = await analysis.renameFile(from: file, to: '/work/app/lib/start.dart');
+
+      expect(edit!.files, isEmpty);
+      expect(sent('workspace/willRenameFiles')['params'], <String, Object?>{
+        'files': <Object?>[
+          <String, Object?>{'oldUri': uri, 'newUri': 'file:///work/app/lib/start.dart'},
+        ],
+      });
+    });
+
+    test('overridden asks for the member above and reads its place', () async {
+      final analysis = await started();
+      answer = <String, Object?>{
+        'result': <String, Object?>{'uri': 'file:///p/lib/a.dart', 'range': rangeJson},
+      };
+
+      expect(
+        await analysis.overridden(file, position),
+        const LspLocation(path: '/p/lib/a.dart', range: range),
+      );
+      expect(sent('dart/textDocument/super')['params'], at);
+      answer = <String, Object?>{'result': null};
+      expect(await analysis.overridden(file, position), isNull);
+      answer = <String, Object?>{
+        'result': <String, Object?>{'uri': 'file:///p/lib/a.dart'},
+      };
+      await expectLater(analysis.overridden(file, position), throwsFormatException);
+    });
+
+    test('closing labels arrive on the stream', () async {
+      final analysis = await started();
+      final received = <DartFileLabels>[];
+      analysis.labels.listen(received.add);
+
+      for (final params in <Object?>[
+        <String, Object?>{'uri': 'untitled:a', 'labels': <Object?>[]},
+        <String, Object?>{
+          'uri': uri,
+          'labels': <Object?>[
+            <String, Object?>{'label': 'Column', 'range': rangeJson},
+            <String, Object?>{'label': 'Row'},
+          ],
+        },
+      ]) {
+        process.send(<String, Object?>{
+          'jsonrpc': '2.0',
+          'method': 'dart/textDocument/publishClosingLabels',
+          'params': params,
+        });
+      }
+      await settle();
+
+      expect(received.single.path, file);
+      expect(received.single.labels, <DartClosingLabel>[(label: 'Column', line: 2)]);
     });
   });
 

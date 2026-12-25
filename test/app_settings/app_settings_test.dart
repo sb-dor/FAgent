@@ -324,6 +324,20 @@ void main() {
     expect(off, isNot(const AppSettings()));
   });
 
+  test('closingLabels defaults to true, round-trips, and a non-bool is true', () {
+    expect(const AppSettings().closingLabels, isTrue);
+    final off = const AppSettings().copyWith(closingLabels: false);
+    expect(off.copyWith().closingLabels, isFalse);
+    expect(AppSettings.fromJson(off.toJson()).closingLabels, isFalse);
+    expect(AppSettings.fromJson(const <String, Object?>{}).closingLabels, isTrue);
+    expect(
+      AppSettings.fromJson(const <String, Object?>{'closingLabels': 'no'}).closingLabels,
+      isTrue,
+    );
+    expect(off, isNot(const AppSettings()));
+    expect(off.hashCode, isNot(const AppSettings().hashCode));
+  });
+
   test('flutterSnippets defaults to true, round-trips, and a non-bool is true', () {
     expect(const AppSettings().flutterSnippets, isTrue);
     final off = const AppSettings().copyWith(flutterSnippets: false);

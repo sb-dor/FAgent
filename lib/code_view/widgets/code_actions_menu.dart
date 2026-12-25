@@ -1,8 +1,5 @@
-import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/rendering.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_code_action.dart';
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
@@ -11,8 +8,8 @@ import 'package:flutter_code_agent/_core/localization/generated/generated_locali
 import 'package:flutter_code_agent/_core/localization/localization.dart';
 import 'package:flutter_code_agent/code_view/controller/code_actions_controller.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_caret_place.dart';
+import 'package:flutter_code_agent/code_view/widgets/code_field_overlay.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:re_editor/re_editor.dart';
 
 /// What the editor says for [notice].
 String codeActionsNoticeText(GeneratedLocalization localization, CodeActionsNotice notice) =>
@@ -158,26 +155,18 @@ class _CodeActionsMenuState extends State<CodeActionsMenu> {
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (event is KeyUpEvent) return KeyEventResult.ignored;
-    // The keys are the input method's while it composes a word.
-    if ((_naming ? _name : _filter).value.isComposingRangeValid) {
-      return KeyEventResult.skipRemainingHandlers;
-    }
-    final pressed = event is KeyDownEvent;
+    final shared = handleCodeFieldKey(
+      event,
+      value: (_naming ? _name : _filter).value,
+      onSubmit: _submit,
+      onClose: widget.onClose,
+    );
+    if (shared != null) return shared;
     switch (event.logicalKey) {
-      case LogicalKeyboardKey.escape:
-        if (pressed) widget.onClose();
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
-        if (pressed) _submit();
       case LogicalKeyboardKey.arrowDown when !_naming:
         _controller.move(1);
       case LogicalKeyboardKey.arrowUp when !_naming:
         _controller.move(-1);
-      case LogicalKeyboardKey.tab:
-        break;
-      // Not taken, macOS would turn it into "cancel" for the field.
-      case LogicalKeyboardKey.period when HardwareKeyboard.instance.isMetaPressed:
-        break;
       default:
         return KeyEventResult.ignored;
     }
@@ -339,11 +328,8 @@ class _Line extends StatelessWidget {
 }
 
 /// {@template code_actions_overlay}
-/// Shows the [CodeActionsMenu] of [controller] over [child], the editor, at the caret. Whatever
-/// closes the menu, the editor gets the focus back, unless something else in the app has taken it:
-/// that closes the menu too, as a scroll of the code by hand does.
-///
-/// It is around the editor's shortcuts, so the keys of the menu do not reach them.
+/// Shows the [CodeActionsMenu] of [controller] over [child], the editor, at the caret: a
+/// [CodeFieldOverlay].
 /// {@endtemplate}
 class CodeActionsOverlay extends StatefulWidget {
   /// {@macro code_actions_overlay}
@@ -384,11 +370,6 @@ class CodeActionsOverlay extends StatefulWidget {
 }
 
 class _CodeActionsOverlayState extends State<CodeActionsOverlay> {
-  final OverlayPortalController _overlay = OverlayPortalController();
-
-  /// Around the menu: has the focus while the field has it.
-  final FocusNode _menuFocus = FocusNode(canRequestFocus: false, skipTraversal: true);
-
   bool _open = false;
   bool _naming = false;
 
@@ -399,7 +380,6 @@ class _CodeActionsOverlayState extends State<CodeActionsOverlay> {
   void initState() {
     super.initState();
     widget.controller.addListener(_onController);
-    FocusManager.instance.addListener(_onPrimaryFocus);
   }
 
   @override
@@ -413,125 +393,54 @@ class _CodeActionsOverlayState extends State<CodeActionsOverlay> {
 
   @override
   void dispose() {
-    FocusManager.instance.removeListener(_onPrimaryFocus);
     widget.controller.removeListener(_onController);
-    _menuFocus.dispose();
     super.dispose();
-  }
-
-  /// Whether nothing in the app has the focus. When the window loses it, the root scope gets it.
-  static bool get _isFocusNowhere {
-    final focus = FocusManager.instance;
-    return focus.primaryFocus == null || focus.primaryFocus == focus.rootScope;
-  }
-
-  /// Whether the caret's line, where the menu goes, can be seen.
-  bool get _isLineInView {
-    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox?;
-    return overlay != null && (widget.placeIn(overlay)?.isLineInView ?? false);
   }
 
   void _onController() {
     final controller = widget.controller;
     final opened = controller.open && !_open;
-    final closed = !controller.open && _open;
     final naming = controller.naming != null;
     final height = CodeActionsMenu.heightFor(controller);
     _height = opened || naming != _naming ? height : math.max(_height, height);
     _open = controller.open;
     _naming = naming;
-    if (closed) {
-      if (_menuFocus.hasFocus || _isFocusNowhere) widget.editorFocus.requestFocus();
-      // A page that covers the code closes the menu during a build, when an overlay cannot be
-      // hidden; there is nothing in it any more.
-      if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
-        WidgetsBinding.instance.addPostFrameCallback((_) => _hide());
-      } else {
-        _hide();
-      }
-    } else if (opened) {
-      if ((widget.editorFocus.hasFocus || _isFocusNowhere) && _isLineInView) {
-        _overlay.show();
-      } else {
-        // The user went elsewhere, or scrolled the line away, while the menu was on its way.
-        controller.dismiss();
-      }
-    }
   }
 
-  void _hide() {
-    if (mounted && !_open && _overlay.isShowing) _overlay.hide();
-  }
-
-  void _onPrimaryFocus() {
-    if (_open && !_menuFocus.hasFocus && !_isFocusNowhere) widget.controller.dismiss();
-  }
-
-  /// The wheel, the trackpad: a scroll the app makes to show the caret has no direction.
-  bool _onScroll(UserScrollNotification notification) {
-    if (_open && notification.direction != ScrollDirection.idle) widget.controller.dismiss();
-    return false;
-  }
-
-  /// After the press is through: whatever takes the focus on it keeps it, and the editor, which
-  /// gives up its own on a press elsewhere, does not lose what it gets back here.
-  void _close() => scheduleMicrotask(() {
-    if (mounted && _open) widget.controller.dismiss();
-  });
-
-  Widget _buildMenu(BuildContext context) {
-    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox?;
-    final place = overlay == null ? null : widget.placeIn(overlay);
-    if (overlay == null || place == null) return const SizedBox.shrink();
+  Widget _buildMenu(BuildContext context, CodeFieldFrame frame) {
+    final (:overlay, :place, :close, :region) = frame;
     final size = Size(
-      math.min(CodeActionsMenu.width, overlay.size.width),
-      math.min(_height, overlay.size.height),
+      math.min(CodeActionsMenu.width, overlay.width),
+      math.min(_height, overlay.height),
     );
-    final position = place.listPosition(size, overlay.size);
-    return Stack(
-      children: <Widget>[
-        Positioned(
-          left: position.dx,
-          top: position.dy,
-          width: size.width,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: size.height),
-            // In the editor's tap group: a click on a row is not one outside the editor.
-            child: CodeEditorTapRegion(
-              child: Focus(
-                focusNode: _menuFocus,
-                child: CodeActionsMenu(
-                  controller: widget.controller,
-                  onChoose: widget.onChoose,
-                  onName: widget.onName,
-                  onClose: _close,
-                ),
-              ),
-            ),
+    final position = place.listPosition(size, overlay);
+    return Positioned(
+      left: position.dx,
+      top: position.dy,
+      width: size.width,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: size.height),
+        child: region(
+          CodeActionsMenu(
+            controller: widget.controller,
+            onChoose: widget.onChoose,
+            onName: widget.onName,
+            onClose: close,
           ),
         ),
-      ],
+      ),
     );
   }
 
   @override
-  Widget build(BuildContext context) => OverlayPortal(
-    controller: _overlay,
-    overlayChildBuilder: (context) => Positioned.fill(
-      child: ListenableBuilder(
-        listenable: widget.controller,
-        builder: (context, _) => _open
-            ? ListenableBuilder(
-                listenable: widget.moves,
-                builder: (context, _) => _buildMenu(context),
-              )
-            : const SizedBox.shrink(),
-      ),
-    ),
-    child: NotificationListener<UserScrollNotification>(
-      onNotification: _onScroll,
-      // Its own node: one node can be the parent of one overlay only, and the editor has overlays too.
-      child: Semantics(container: true, child: widget.child),
-    ),
+  Widget build(BuildContext context) => CodeFieldOverlay(
+    controller: widget.controller,
+    isOpen: () => widget.controller.open,
+    onDismiss: widget.controller.dismiss,
+    editorFocus: widget.editorFocus,
+    moves: widget.moves,
+    placeIn: widget.placeIn,
+    builder: _buildMenu,
+    child: widget.child,
   );
 }

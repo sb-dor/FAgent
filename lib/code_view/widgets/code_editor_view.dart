@@ -1,21 +1,27 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/analyzed_files.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_range.dart';
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_text.dart';
-import 'package:flutter_code_agent/_core/design/app_theme.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
 import 'package:flutter_code_agent/code_view/controller/code_actions_controller.dart';
 import 'package:flutter_code_agent/code_view/controller/code_document.dart';
 import 'package:flutter_code_agent/code_view/controller/code_navigation_controller.dart';
+import 'package:flutter_code_agent/code_view/controller/code_rename_controller.dart';
 import 'package:flutter_code_agent/code_view/controller/code_signature_controller.dart';
 import 'package:flutter_code_agent/code_view/controller/dart_analysis_controller.dart';
 import 'package:flutter_code_agent/code_view/controller/dart_completion_controller.dart';
+import 'package:flutter_code_agent/code_view/controller/project_changes.dart';
+import 'package:flutter_code_agent/code_view/models/project_change.dart';
+import 'package:flutter_code_agent/code_view/models/rename_plan.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_actions_menu.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_caret_place.dart';
+import 'package:flutter_code_agent/code_view/widgets/code_change_undo.dart';
+import 'package:flutter_code_agent/code_view/widgets/code_closing_labels.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_completion_list.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_diagnostic_spans.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_find_panel.dart';
@@ -24,8 +30,11 @@ import 'package:flutter_code_agent/code_view/widgets/code_hover_card.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_light_bulb.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_line_numbers.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_link_line.dart';
+import 'package:flutter_code_agent/code_view/widgets/code_message.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_pointer_position.dart';
+import 'package:flutter_code_agent/code_view/widgets/code_rename_overlay.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_signature_card.dart';
+import 'package:flutter_code_agent/code_view/widgets/code_when_action.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:re_editor/re_editor.dart';
 
@@ -33,10 +42,12 @@ import 'package:re_editor/re_editor.dart';
 /// The editor on one text [document]: line numbers, folding, highlighting in the app's colors and
 /// find (⌘F); for a Dart file with an [analysis], completion and parameter hints at the caret, the
 /// hover card, and through [onJump] the declaration of a name or, on the declaration, its uses
-/// (F12, ⌘-click), the class of its type (⇧⌘-click) and find references (⇧F12), and the menu of
-/// fixes and changes (⌘. or the light bulb left of the line numbers); for `pubspec.yaml` the same
-/// without parameter hints and that menu, and F12 and both clicks go to the definition. While ⌘ is
-/// held, the Dart name under the pointer looks like a link.
+/// (F12, ⌘-click), the class of its type (⇧⌘-click) and find references (⇧F12), the menu of
+/// fixes and changes (⌘. or the light bulb left of the line numbers), and through [onRename] a new
+/// name (F2); for `pubspec.yaml` the same without parameter hints, that menu and F2, and F12 and
+/// both clicks go to the definition. While ⌘ is held, the Dart name under the pointer looks like a
+/// link.
+/// After a closing bracket of a Dart file a gray label says what it closes.
 /// [find], [scroll] and [focus] belong to the document's tab, so they outlive this widget when
 /// another tab is shown.
 /// {@endtemplate}
@@ -50,7 +61,12 @@ class CodeEditorView extends StatefulWidget {
     required this.onSave,
     this.analysis,
     this.onJump,
+    this.onRename,
+    this.changes,
+    this.onUndo,
+    this.messageInset,
     this.autofocus = true,
+    this.revealCaret = true,
     super.key,
   });
 
@@ -76,8 +92,26 @@ class CodeEditorView extends StatefulWidget {
   /// gone), so the editor says nothing was found.
   final Future<bool> Function(CodeJump jump)? onJump;
 
+  /// Prepares the rename the field of F2 found, which shows as a search; gives what goes on with
+  /// it (a question, the change), `null` when nothing does.
+  final Future<VoidCallback?> Function(CodeRenameFound found)? onRename;
+
+  /// The changes of several files: ⌘Z and ⇧⌘Z are theirs while [document] is as one left it.
+  final ProjectChanges? changes;
+
+  /// Takes a change of [changes] back in all its files, or makes it again with `redo`; `false` when
+  /// that was refused.
+  final Future<bool> Function(ProjectChange change, {required bool redo})? onUndo;
+
+  /// The room at the bottom that messages of the whole Code view take: the editor's own go above
+  /// them.
+  final ValueListenable<double>? messageInset;
+
   /// Whether the editor takes the focus when it appears; a later change does nothing.
   final bool autofocus;
+
+  /// Whether an editor that appears scrolls to the caret when that is out of view.
+  final bool revealCaret;
 
   /// How long "No definition found" and the like stay; "Searching…" stays as long as the search.
   static const Duration messageDuration = Duration(seconds: 2);
@@ -90,6 +124,9 @@ class CodeEditorView extends StatefulWidget {
 
   /// The editor's padding, as re_editor's default.
   static const double padding = 5;
+
+  /// What a scrollbar takes at its edge: its width in re_editor and its margin.
+  static const double scrollbarStrip = 10;
 
   @override
   State<CodeEditorView> createState() => _CodeEditorViewState();
@@ -130,24 +167,6 @@ final class _DismissIntent extends Intent {
   const _DismissIntent();
 }
 
-/// A [CallbackAction] that takes its key only while [enabled] says so; otherwise the editor
-/// handles the key as always.
-final class _WhenAction<T extends Intent> extends CallbackAction<T> {
-  _WhenAction({required this.enabled, required super.onInvoke, this.consumes});
-
-  final bool Function() enabled;
-  final bool Function(T intent)? consumes;
-
-  @override
-  bool get isActionEnabled => enabled();
-
-  @override
-  bool isEnabled(T intent) => enabled() && (consumes?.call(intent) ?? true);
-
-  @override
-  bool consumesKey(T intent) => enabled() && (consumes?.call(intent) ?? true);
-}
-
 class _CodeEditorViewState extends State<CodeEditorView> {
   final GlobalKey _editorKey = GlobalKey();
   final GlobalKey _gutterKey = GlobalKey();
@@ -162,10 +181,15 @@ class _CodeEditorViewState extends State<CodeEditorView> {
       height: CodeEditorView.lineHeight,
     ),
   );
+
+  /// The lines the editor has laid out, for the closing labels.
+  final ValueNotifier<CodeIndicatorValueNotifier?> _lines =
+      ValueNotifier<CodeIndicatorValueNotifier?>(null);
   DartCompletionController? _completion;
   CodeSignatureController? _signature;
   CodeNavigationController? _navigation;
   CodeActionsController? _actions;
+  CodeRenameController? _rename;
 
   /// "No definition found" or the like at the bottom of the editor, for
   /// [CodeEditorView.messageDuration].
@@ -199,7 +223,7 @@ class _CodeEditorViewState extends State<CodeEditorView> {
     // After ⌘Tab the app does not hear that ⌘ was released.
     _lifecycle = AppLifecycleListener(onInactive: () => _navigation?.linkAt(null));
     _attach();
-    _revealCaret();
+    if (widget.revealCaret) _revealCaret();
   }
 
   @override
@@ -209,6 +233,7 @@ class _CodeEditorViewState extends State<CodeEditorView> {
     if (TickerMode.valuesOf(context).enabled) return;
     _navigation?.dropJump();
     _actions?.dismiss();
+    _rename?.dismiss();
   }
 
   @override
@@ -241,6 +266,7 @@ class _CodeEditorViewState extends State<CodeEditorView> {
     final primary = focus.primaryFocus;
     if (widget.focus.hasFocus || primary == null || primary == focus.rootScope) return;
     _navigation?.dropJump();
+    if (_rename?.asking ?? false) _rename?.dismiss();
   }
 
   void _attach() {
@@ -253,6 +279,7 @@ class _CodeEditorViewState extends State<CodeEditorView> {
       if (isDartFile(widget.document.path)) {
         _signature = analysis.signatureFor(widget.document)..addListener(_onSignature);
         _actions = analysis.actionsFor(widget.document)..addListener(_onActions);
+        _rename = analysis.renameFor(widget.document)..addListener(_onRename);
       }
       _completion = analysis.completionFor(widget.document)..addListener(_onCompletion);
     }
@@ -352,6 +379,14 @@ class _CodeEditorViewState extends State<CodeEditorView> {
     _navigation?.dismissHover();
   }
 
+  /// The field takes the place of everything else at the caret.
+  void _onRename() {
+    if (!(_rename?.open ?? false)) return;
+    _completion?.dismiss();
+    _signature?.dismiss();
+    _navigation?.dismissHover();
+  }
+
   /// Opens the menu of fixes and changes at the caret, or says why there is none.
   Future<void> _openActions() async {
     if (widget.document.readOnly) {
@@ -361,6 +396,7 @@ class _CodeEditorViewState extends State<CodeEditorView> {
     final actions = _actions;
     if (actions == null) return;
     _clearMessage();
+    _rename?.dismiss();
     widget.focus.requestFocus();
     widget.document.editing.makeCursorCenterIfInvisible();
     _showNotice(await actions.show());
@@ -472,7 +508,7 @@ class _CodeEditorViewState extends State<CodeEditorView> {
 
   /// The document position under a pointer at [global]; `null` when no text is there.
   LspPosition? _positionAt(Offset global) {
-    final editor = _editorKey.currentContext?.findRenderObject() as RenderBox?;
+    final editor = _editorBox;
     if (editor == null || !editor.attached) return null;
     final gutter = _gutterKey.currentContext?.findRenderObject() as RenderBox?;
     final vertical = widget.scroll.verticalScroller;
@@ -489,32 +525,72 @@ class _CodeEditorViewState extends State<CodeEditorView> {
     );
   }
 
-  /// Where the name [link] is in the editor now; `null` when a folded block hides it.
-  CodeLinkPlace? _placeOfLink(LspRange link) {
-    final gutter = _gutterKey.currentContext?.findRenderObject() as RenderBox?;
-    final gutterWidth = gutter?.size.width ?? 0;
+  RenderBox? get _editorBox => _editorKey.currentContext?.findRenderObject() as RenderBox?;
+
+  double get _gutterWidth =>
+      (_gutterKey.currentContext?.findRenderObject() as RenderBox?)?.size.width ?? 0;
+
+  /// Where [range] is in the editor's box now; `null` when a folded block hides it.
+  Rect? _rectOf(LspRange range) {
     final vertical = widget.scroll.verticalScroller;
     final horizontal = widget.scroll.horizontalScroller;
-    final name = codeRangeRect(
+    return codeRangeRect(
       widget.document.editing,
-      link,
-      gutterWidth: gutterWidth,
+      range,
+      gutterWidth: _gutterWidth,
       metrics: _metrics,
       padding: CodeEditorView.padding,
       scrollX: horizontal.hasClients ? horizontal.offset : 0,
       scrollY: vertical.hasClients ? vertical.offset : 0,
       topInset: _findHeight,
     );
-    return name == null ? null : (name: name, code: Offset(gutterWidth, _findHeight));
+  }
+
+  /// Where the code is in the editor's box now, for the closing labels.
+  CodeLinesPlace _placeOfLines() {
+    final CodeScrollController(horizontalScroller: horizontal, verticalScroller: vertical) =
+        widget.scroll;
+    final left = _gutterWidth;
+    final Size(:width, :height) = _editorBox?.size ?? Size.zero;
+    bool scrolls(ScrollController scroller) =>
+        scroller.hasClients && scroller.position.maxScrollExtent > 0;
+    return (
+      left: left,
+      right: scrolls(vertical) ? width - CodeEditorView.scrollbarStrip : width,
+      bottom: scrolls(horizontal) ? height - CodeEditorView.scrollbarStrip : height,
+      lineStart: left + CodeEditorView.padding - (horizontal.hasClients ? horizontal.offset : 0),
+      findPanel: codeFindPanelRect(widget.find.value, width, readOnly: widget.document.readOnly),
+    );
+  }
+
+  /// Where the name [link] is in the editor now; `null` when a folded block hides it.
+  CodeLinkPlace? _placeOfLink(LspRange link) {
+    final name = _rectOf(link);
+    return name == null ? null : (name: name, code: Offset(_gutterWidth, _findHeight));
+  }
+
+  /// Where [range] is in [overlay], the caret without one, and the part of the editor with code.
+  CodeCaretPlace? _placeOf(RenderBox overlay, LspRange? range) {
+    final caret = _placeIn(overlay);
+    if (caret == null) return null;
+    final code = Rect.fromLTRB(
+      caret.view.left + _gutterWidth,
+      caret.view.top,
+      caret.view.right,
+      caret.view.bottom,
+    );
+    if (range == null) return (caret: caret.caret, view: code);
+    final name = _rectOf(range)?.shift(caret.view.topLeft - Offset(0, _findHeight));
+    return name == null ? null : (caret: name, view: code);
   }
 
   /// The pointer moved over the editor: the hover card is about the name under it. None opens over
-  /// the parameter hints or beside the menu, nor while names are links.
+  /// the parameter hints or beside the menu or the rename field, nor while names are links.
   void _onPointerHover(PointerHoverEvent event) {
     _pointer = event.position;
     _linkPointer();
     final navigation = _navigation;
-    if (_hintsInView || (_actions?.open ?? false)) {
+    if (_hintsInView || (_actions?.open ?? false) || (_rename?.open ?? false)) {
       navigation?.dismissHover();
       return;
     }
@@ -571,6 +647,10 @@ class _CodeEditorViewState extends State<CodeEditorView> {
       ?..removeListener(_onActions)
       ..dispose();
     _actions = null;
+    _rename
+      ?..removeListener(_onRename)
+      ..dispose();
+    _rename = null;
     _navigation
       ?..removeListener(_onNavigation)
       ..dispose();
@@ -607,6 +687,7 @@ class _CodeEditorViewState extends State<CodeEditorView> {
     FocusManager.instance.removeListener(_onPrimaryFocus);
     _detach();
     _metrics.dispose();
+    _lines.dispose();
     super.dispose();
   }
 
@@ -616,7 +697,7 @@ class _CodeEditorViewState extends State<CodeEditorView> {
   CodeCaretPlace? _placeIn(RenderBox? overlay) => codeCaretPlace(
     widget.document,
     overlay: overlay,
-    editor: _editorKey.currentContext?.findRenderObject() as RenderBox?,
+    editor: _editorBox,
     gutter: _gutterKey.currentContext?.findRenderObject() as RenderBox?,
     metrics: _metrics,
     padding: CodeEditorView.padding,
@@ -692,7 +773,7 @@ class _CodeEditorViewState extends State<CodeEditorView> {
 
   Map<Type, Action<Intent>> _completionActions(DartCompletionController completion) =>
       <Type, Action<Intent>>{
-        CodeShortcutCursorMoveIntent: _WhenAction<CodeShortcutCursorMoveIntent>(
+        CodeShortcutCursorMoveIntent: CodeWhenAction<CodeShortcutCursorMoveIntent>(
           enabled: () => completion.open,
           consumes: (intent) =>
               intent.direction == AxisDirection.up || intent.direction == AxisDirection.down,
@@ -701,21 +782,21 @@ class _CodeEditorViewState extends State<CodeEditorView> {
             return null;
           },
         ),
-        CodeShortcutNewLineIntent: _WhenAction<CodeShortcutNewLineIntent>(
+        CodeShortcutNewLineIntent: CodeWhenAction<CodeShortcutNewLineIntent>(
           enabled: () => completion.open,
           onInvoke: (_) {
             _insert(completion.accept()).ignore();
             return null;
           },
         ),
-        CodeShortcutIndentIntent: _WhenAction<CodeShortcutIndentIntent>(
+        CodeShortcutIndentIntent: CodeWhenAction<CodeShortcutIndentIntent>(
           enabled: () => completion.open || completion.snippet != null,
           onInvoke: (_) {
             completion.open ? _insert(completion.accept()).ignore() : completion.nextStop();
             return null;
           },
         ),
-        CodeShortcutOutdentIntent: _WhenAction<CodeShortcutOutdentIntent>(
+        CodeShortcutOutdentIntent: CodeWhenAction<CodeShortcutOutdentIntent>(
           enabled: () => completion.snippet != null,
           onInvoke: (_) {
             completion.previousStop();
@@ -725,9 +806,10 @@ class _CodeEditorViewState extends State<CodeEditorView> {
       };
 
   /// Esc has something to close: the list, the parameter hints, one of the two that is about to
-  /// open, what ⌘. started, a snippet or the hover card.
+  /// open, what ⌘. or F2 started, a snippet or the hover card.
   bool _dismissible(DartCompletionController? completion) =>
       (_actions?.asking ?? false) ||
+      (_rename?.asking ?? false) ||
       (completion?.open ?? false) ||
       (completion?.asking ?? false) ||
       _hintsInView ||
@@ -735,12 +817,15 @@ class _CodeEditorViewState extends State<CodeEditorView> {
       completion?.snippet != null ||
       _navigation?.hover != null;
 
-  /// Closes one thing: the list, else what ⌘. started, else the parameter hints in view, else the
-  /// snippet, else the hover card. What ⌘. started never goes on after it. Past the list, hints out
-  /// of view close too, and nothing that is about to open does.
+  /// Closes one thing: the list, else what ⌘. or F2 started, else the parameter hints in view, else
+  /// the snippet, else the hover card. What ⌘. or F2 started never goes on after it. Past the list,
+  /// hints out of view close too, and nothing that is about to open does.
   void _dismiss(DartCompletionController? completion) {
-    final asking = _actions?.asking ?? false;
-    if (asking) _actions?.dismiss();
+    final asking = (_actions?.asking ?? false) || (_rename?.asking ?? false);
+    if (asking) {
+      _actions?.dismiss();
+      _rename?.dismiss();
+    }
     if (completion != null && completion.open) {
       completion.dismiss();
       return;
@@ -756,6 +841,12 @@ class _CodeEditorViewState extends State<CodeEditorView> {
       _navigation?.dismissHover();
     }
   }
+
+  /// The open field says it itself.
+  bool get _isRenameSearching => switch (_rename) {
+    CodeRenameController(:final asking, :final searching) => asking && searching,
+    null => false,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -789,28 +880,31 @@ class _CodeEditorViewState extends State<CodeEditorView> {
         codeTheme: codeHighlightTheme(colors, widget.document.path),
       ),
       // A layer of its own, as the code has: what changes around the editor does not paint it.
-      indicatorBuilder: (context, editing, chunks, notifier) => RepaintBoundary(
-        child: Row(
-          key: _gutterKey,
-          children: <Widget>[
-            if (_actions case final actions?)
-              CodeLightBulb(
-                editing: editing,
+      indicatorBuilder: (context, editing, chunks, notifier) {
+        _lines.value = notifier;
+        return RepaintBoundary(
+          child: Row(
+            key: _gutterKey,
+            children: <Widget>[
+              if (_actions case final actions?)
+                CodeLightBulb(
+                  editing: editing,
+                  notifier: notifier,
+                  bulb: actions.bulb,
+                  color: colors.warn,
+                  onTap: _onBulb,
+                ),
+              CodeLineNumbers(
+                controller: editing,
                 notifier: notifier,
-                bulb: actions.bulb,
-                color: colors.warn,
-                onTap: _onBulb,
+                textStyle: muted,
+                focusedTextStyle: muted.copyWith(color: colors.text),
               ),
-            CodeLineNumbers(
-              controller: editing,
-              notifier: notifier,
-              textStyle: muted,
-              focusedTextStyle: muted.copyWith(color: colors.text),
-            ),
-            DefaultCodeChunkIndicator(width: 18, controller: chunks, notifier: notifier),
-          ],
-        ),
-      ),
+              DefaultCodeChunkIndicator(width: 18, controller: chunks, notifier: notifier),
+            ],
+          ),
+        );
+      },
       findBuilder: (context, find, readOnly) => CodeFindPanel(controller: find, readOnly: readOnly),
       shortcutOverrideActions: <Type, Action<Intent>>{
         CodeShortcutSaveIntent: CallbackAction<CodeShortcutSaveIntent>(
@@ -826,197 +920,215 @@ class _CodeEditorViewState extends State<CodeEditorView> {
     if (navigation == null || moves == null) return KeyedSubtree(key: _editorKey, child: editor);
     // The editor asks the nearest `Actions` above it before its own handling, so these take ↑↓,
     // Enter, Tab, ⇧Tab and Esc only while the list or a snippet is there.
-    final code = Shortcuts(
-      shortcuts: const <ShortcutActivator, Intent>{
-        SingleActivator(LogicalKeyboardKey.space, control: true): _CompleteIntent(),
-        SingleActivator(LogicalKeyboardKey.space, shift: true, meta: true): _SignatureIntent(),
-        SingleActivator(LogicalKeyboardKey.escape): _DismissIntent(),
-        SingleActivator(LogicalKeyboardKey.f12): _DefinitionIntent(),
-        SingleActivator(LogicalKeyboardKey.f12, shift: true): _ReferencesIntent(),
-        SingleActivator(LogicalKeyboardKey.keyF, shift: true, alt: true): _FormatIntent(),
-        SingleActivator(LogicalKeyboardKey.period, meta: true): _ActionsIntent(),
-      },
-      child: Actions(
-        actions: <Type, Action<Intent>>{
-          if (completion != null) ...<Type, Action<Intent>>{
-            ..._completionActions(completion),
-            _CompleteIntent: CallbackAction<_CompleteIntent>(
+    final code = CodeChangeUndo(
+      document: widget.document,
+      changes: widget.changes,
+      onUndo: widget.onUndo,
+      child: Shortcuts(
+        shortcuts: const <ShortcutActivator, Intent>{
+          SingleActivator(LogicalKeyboardKey.space, control: true): _CompleteIntent(),
+          SingleActivator(LogicalKeyboardKey.space, shift: true, meta: true): _SignatureIntent(),
+          SingleActivator(LogicalKeyboardKey.escape): _DismissIntent(),
+          SingleActivator(LogicalKeyboardKey.f12): _DefinitionIntent(),
+          SingleActivator(LogicalKeyboardKey.f12, shift: true): _ReferencesIntent(),
+          SingleActivator(LogicalKeyboardKey.keyF, shift: true, alt: true): _FormatIntent(),
+          SingleActivator(LogicalKeyboardKey.period, meta: true): _ActionsIntent(),
+        },
+        child: Actions(
+          actions: <Type, Action<Intent>>{
+            if (completion != null) ...<Type, Action<Intent>>{
+              ..._completionActions(completion),
+              _CompleteIntent: CallbackAction<_CompleteIntent>(
+                onInvoke: (_) {
+                  completion.trigger();
+                  return null;
+                },
+              ),
+            },
+            if (_signature case final signature?)
+              _SignatureIntent: CallbackAction<_SignatureIntent>(
+                onInvoke: (_) {
+                  signature.trigger();
+                  return null;
+                },
+              ),
+            CodeShortcutEscIntent: CodeWhenAction<CodeShortcutEscIntent>(
+              enabled: () => _dismissible(completion),
               onInvoke: (_) {
-                completion.trigger();
+                _dismiss(completion);
+                return null;
+              },
+            ),
+            if (isDartFile(widget.document.path))
+              _ActionsIntent: CallbackAction<_ActionsIntent>(
+                onInvoke: (_) {
+                  _openActions().ignore();
+                  return null;
+                },
+              ),
+            _FormatIntent: CallbackAction<_FormatIntent>(
+              onInvoke: (_) {
+                if (widget.analysis case final analysis?) {
+                  analysis.format(widget.document).ignore();
+                }
+                return null;
+              },
+            ),
+            _DefinitionIntent: CallbackAction<_DefinitionIntent>(
+              onInvoke: (_) {
+                _jump((navigation) => navigation.jumpFromCaret()).ignore();
+                return null;
+              },
+            ),
+            _ReferencesIntent: CallbackAction<_ReferencesIntent>(
+              onInvoke: (_) {
+                _jump((navigation) => navigation.referencesAtCaret()).ignore();
+                return null;
+              },
+            ),
+            _DismissIntent: CodeWhenAction<_DismissIntent>(
+              enabled: () => _dismissible(completion),
+              onInvoke: (_) {
+                _dismiss(completion);
                 return null;
               },
             ),
           },
-          if (_signature case final signature?)
-            _SignatureIntent: CallbackAction<_SignatureIntent>(
-              onInvoke: (_) {
-                signature.trigger();
-                return null;
-              },
-            ),
-          CodeShortcutEscIntent: _WhenAction<CodeShortcutEscIntent>(
-            enabled: () => _dismissible(completion),
-            onInvoke: (_) {
-              _dismiss(completion);
-              return null;
-            },
-          ),
-          if (isDartFile(widget.document.path))
-            _ActionsIntent: CallbackAction<_ActionsIntent>(
-              onInvoke: (_) {
-                _openActions().ignore();
-                return null;
-              },
-            ),
-          _FormatIntent: CallbackAction<_FormatIntent>(
-            onInvoke: (_) {
-              if (widget.analysis case final analysis?) {
-                analysis.format(widget.document).ignore();
-              }
-              return null;
-            },
-          ),
-          _DefinitionIntent: CallbackAction<_DefinitionIntent>(
-            onInvoke: (_) {
-              _jump((navigation) => navigation.jumpFromCaret()).ignore();
-              return null;
-            },
-          ),
-          _ReferencesIntent: CallbackAction<_ReferencesIntent>(
-            onInvoke: (_) {
-              _jump((navigation) => navigation.referencesAtCaret()).ignore();
-              return null;
-            },
-          ),
-          _DismissIntent: _WhenAction<_DismissIntent>(
-            enabled: () => _dismissible(completion),
-            onInvoke: (_) {
-              _dismiss(completion);
-              return null;
-            },
-          ),
-        },
-        child: OverlayPortal(
-          controller: _overlay,
-          overlayChildBuilder: (overlayContext) => Positioned.fill(
-            child: ListenableBuilder(
-              listenable: Listenable.merge(<Listenable?>[completion]),
-              builder: (context, _) =>
-                  Stack(children: <Widget>[_buildList(Overlay.of(overlayContext).context)]),
-            ),
-          ),
           child: OverlayPortal(
-            controller: _hoverOverlay,
-            overlayChildBuilder: (overlayContext) =>
-                Positioned.fill(child: Stack(children: <Widget>[_buildHover(overlayContext)])),
+            controller: _overlay,
+            overlayChildBuilder: (overlayContext) => Positioned.fill(
+              child: ListenableBuilder(
+                listenable: Listenable.merge(<Listenable?>[completion]),
+                builder: (context, _) =>
+                    Stack(children: <Widget>[_buildList(Overlay.of(overlayContext).context)]),
+              ),
+            ),
             child: OverlayPortal(
-              controller: _signatureOverlay,
-              overlayChildBuilder: _buildSignature,
-              child: Stack(
-                children: <Widget>[
-                  Positioned.fill(
-                    child: MouseRegion(
-                      onEnter: (event) {
-                        _pointer = event.position;
-                        _linkPointer();
-                      },
-                      onHover: _onPointerHover,
-                      onExit: _onPointerExit,
-                      child: KeyedSubtree(key: _editorKey, child: editor),
+              controller: _hoverOverlay,
+              overlayChildBuilder: (overlayContext) =>
+                  Positioned.fill(child: Stack(children: <Widget>[_buildHover(overlayContext)])),
+              child: OverlayPortal(
+                controller: _signatureOverlay,
+                overlayChildBuilder: _buildSignature,
+                child: Stack(
+                  children: <Widget>[
+                    Positioned.fill(
+                      child: MouseRegion(
+                        onEnter: (event) {
+                          _pointer = event.position;
+                          _linkPointer();
+                        },
+                        onHover: _onPointerHover,
+                        onExit: _onPointerExit,
+                        child: KeyedSubtree(key: _editorKey, child: editor),
+                      ),
                     ),
-                  ),
-                  Positioned.fill(
-                    child: RepaintBoundary(
-                      child: CustomPaint(
-                        painter: CodeLinkLine(
-                          link: navigation.link,
-                          placeOf: _placeOfLink,
-                          baseline: _metrics.baseline,
-                          color: colors.accent,
-                          moves: moves,
+                    if (isDartFile(widget.document.path) && !widget.document.readOnly)
+                      Positioned.fill(
+                        child: RepaintBoundary(
+                          child: CodeClosingLabels(
+                            labels: widget.document.labels,
+                            editing: widget.document.editing,
+                            lines: _lines,
+                            placeOf: _placeOfLines,
+                            moves: moves,
+                            // As high as the code, not as the line numbers.
+                            textStyle: muted.copyWith(height: CodeEditorView.lineHeight),
+                          ),
+                        ),
+                      ),
+                    Positioned.fill(
+                      child: RepaintBoundary(
+                        child: CustomPaint(
+                          painter: CodeLinkLine(
+                            link: navigation.link,
+                            placeOf: _placeOfLink,
+                            baseline: _metrics.baseline,
+                            color: colors.accent,
+                            moves: moves,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  // Over the editor, not around it: so it gets a press before the editor does, and
-                  // passes it on. The hand is here too: the first cursor that is not deferred wins,
-                  // and the editor has its own.
-                  Positioned.fill(
-                    child: ValueListenableBuilder<LspRange?>(
-                      valueListenable: navigation.link,
-                      builder: (context, link, child) => MouseRegion(
-                        opaque: false,
-                        hitTestBehavior: HitTestBehavior.translucent,
-                        cursor: link == null ? MouseCursor.defer : SystemMouseCursors.click,
-                        child: child,
-                      ),
-                      child: Listener(
-                        behavior: HitTestBehavior.translucent,
-                        onPointerDown: _onPointerDown,
-                        onPointerMove: _onPointerMove,
-                        onPointerUp: _onPointerUp,
-                        onPointerCancel: (_) => _press = null,
+                    // Over the editor, not around it: so it gets a press before the editor does, and
+                    // passes it on. The hand is here too: the first cursor that is not deferred wins,
+                    // and the editor has its own.
+                    Positioned.fill(
+                      child: ValueListenableBuilder<LspRange?>(
+                        valueListenable: navigation.link,
+                        builder: (context, link, child) => MouseRegion(
+                          opaque: false,
+                          hitTestBehavior: HitTestBehavior.translucent,
+                          cursor: link == null ? MouseCursor.defer : SystemMouseCursors.click,
+                          child: child,
+                        ),
+                        child: Listener(
+                          behavior: HitTestBehavior.translucent,
+                          onPointerDown: _onPointerDown,
+                          onPointerMove: _onPointerMove,
+                          onPointerUp: _onPointerUp,
+                          onPointerCancel: (_) => _press = null,
+                        ),
                       ),
                     ),
-                  ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 12,
-                    child: ValueListenableBuilder<bool>(
-                      valueListenable: navigation.searching,
-                      builder: (context, searching, _) =>
-                          switch (searching ? Localization.of(context).codeSearching : _message) {
-                            final message? => Center(child: _EditorMessage(message: message)),
-                            null => const SizedBox.shrink(),
-                          },
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 12,
+                      child: ListenableBuilder(
+                        listenable: Listenable.merge(<Listenable?>[
+                          navigation.searching,
+                          _rename,
+                          widget.messageInset,
+                        ]),
+                        builder: (context, _) =>
+                            switch (navigation.searching.value || _isRenameSearching
+                            ? Localization.of(context).codeSearching
+                            : _message) {
+                              final message? => Padding(
+                                padding: EdgeInsets.only(bottom: widget.messageInset?.value ?? 0),
+                                child: Center(child: CodeMessage(text: message)),
+                              ),
+                              null => const SizedBox.shrink(),
+                            },
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
         ),
       ),
     );
+    if (!isDartFile(widget.document.path)) return code;
     final actions = _actions;
-    if (actions == null) return code;
-    return CodeActionsOverlay(
-      controller: actions,
+    // Around the menu of fixes: F2 works in it too.
+    return CodeRenameOverlay(
+      controller: _rename,
       editorFocus: widget.focus,
+      scroll: widget.scroll,
       moves: moves,
-      placeIn: _placeIn,
-      onChoose: (row) => _change(actions.choose(row)).ignore(),
-      onName: (name) => _change(actions.submitName(name)).ignore(),
-      child: code,
-    );
-  }
-}
-
-class _EditorMessage extends StatelessWidget {
-  const _EditorMessage({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return IgnorePointer(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.surface,
-          border: Border.all(color: colors.border),
-          borderRadius: BorderRadius.circular(AppRadius.small),
-          boxShadow: <BoxShadow>[BoxShadow(color: colors.shadow, blurRadius: 6)],
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          child: Text(
-            message,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.text),
-          ),
-        ),
-      ),
+      metrics: _metrics,
+      placeOf: _placeOf,
+      isBusy: () => widget.changes?.busy ?? false,
+      onOpen: () {
+        _clearMessage();
+        actions?.dismiss();
+      },
+      onMessage: _showMessage,
+      onRename: widget.onRename,
+      child: actions == null
+          ? code
+          : CodeActionsOverlay(
+              controller: actions,
+              editorFocus: widget.focus,
+              moves: moves,
+              placeIn: _placeIn,
+              onChoose: (row) => _change(actions.choose(row)).ignore(),
+              onName: (name) => _change(actions.submitName(name)).ignore(),
+              child: code,
+            ),
     );
   }
 }

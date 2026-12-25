@@ -41,6 +41,15 @@ final class CodeNavigationHistory extends ChangeNotifier {
   /// when there is none.
   CodePlace? forward(CodePlace? current) => _move(_forward, _back, current);
 
+  /// The file [from] is called [to] now; its places stay.
+  void renameFile(String from, String to) {
+    for (final places in <List<CodePlace>>[_back, _forward]) {
+      for (final (index, (:path, :position)) in places.indexed) {
+        if (path == from) places[index] = (path: to, position: position);
+      }
+    }
+  }
+
   CodePlace? _move(List<CodePlace> from, List<CodePlace> to, CodePlace? current) {
     if (from.isEmpty) return null;
     final place = from.removeLast();

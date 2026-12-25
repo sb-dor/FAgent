@@ -47,7 +47,18 @@ final class MemoryCodeFilesRepository implements ICodeFilesRepository {
   /// What [write] throws next, once.
   Exception? writeError;
 
-  /// Awaited by [read] before it answers, with the path: a test can hold a read back.
+  /// Awaited by [write] before it looks at the file, with the path: a test can fail it, or change
+  /// something meanwhile.
+  FutureOr<void> Function(String path)? onWrite;
+
+  /// Awaited by [rename] before it looks at the files, like [onWrite].
+  FutureOr<void> Function(String from, String to)? onRename;
+
+  /// Where links lead that [realPath] follows, by the link's path (a file or a folder).
+  final Map<String, String> links = <String, String>{};
+
+  /// Awaited by [read] between the stamp and the text, with the path: a test can hold a read back,
+  /// and what is written meanwhile is read with the older stamp.
   Future<void>? Function(String path)? onRead;
 
   /// Folders [list] was asked for, in order.
@@ -56,7 +67,11 @@ final class MemoryCodeFilesRepository implements ICodeFilesRepository {
   /// Every write through [write], in order.
   final List<(String, String)> writes = <(String, String)>[];
 
-  final StreamController<FileChange> _changes = StreamController<FileChange>.broadcast();
+  /// Every file renamed through [rename], in order.
+  final List<(String, String)> renames = <(String, String)>[];
+
+  final StreamController<({FileChange change, bool? isDirectory})> _changes =
+      StreamController<({FileChange change, bool? isDirectory})>.broadcast();
 
   /// Whether anyone listens to [watch].
   bool get watched => _changes.hasListener;
@@ -82,7 +97,7 @@ final class MemoryCodeFilesRepository implements ICodeFilesRepository {
   /// Creates the folder [path] from outside and reports it.
   void putFolder(String path, {bool notify = true}) {
     folders.add(path);
-    if (notify) emit(path, FileChangeKind.created);
+    if (notify) emit(path, FileChangeKind.created, isDirectory: true);
   }
 
   /// Deletes [path] (a file or a folder with everything in it) and reports it.
@@ -90,11 +105,12 @@ final class MemoryCodeFilesRepository implements ICodeFilesRepository {
     files.removeWhere((file, _) => file == path || p.isWithin(path, file));
     stamps.removeWhere((file, _) => file == path || p.isWithin(path, file));
     folders.removeWhere((folder) => folder == path || p.isWithin(path, folder));
-    if (notify) emit(path, FileChangeKind.deleted);
+    if (notify) emit(path, FileChangeKind.deleted, isDirectory: null);
   }
 
-  /// Reports a change on [watch].
-  void emit(String path, FileChangeKind kind) => _changes.add(FileChange(path: path, kind: kind));
+  /// Reports a change on [watch]; its `onEvent` hears of [isDirectory] too.
+  void emit(String path, FileChangeKind kind, {bool? isDirectory = false}) =>
+      _changes.add((change: FileChange(path: path, kind: kind), isDirectory: isDirectory));
 
   @override
   Future<List<FileNode>> list(String root, String dir) async {
@@ -118,19 +134,24 @@ final class MemoryCodeFilesRepository implements ICodeFilesRepository {
   }
 
   @override
-  Stream<FileChange> watch(String root) =>
-      _changes.stream.where((change) => p.isWithin(root, change.path));
+  Stream<FileChange> watch(String root, {OnFileEvent? onEvent}) =>
+      _changes.stream.where((event) => p.isWithin(root, event.change.path)).map((event) {
+        final (:change, :isDirectory) = event;
+        onEvent?.call(change.path, isDirectory: isDirectory);
+        return change;
+      });
 
   @override
   Future<FileContent> read(String path) async {
+    final stamp = stamps[path];
     if (onRead?.call(path) case final held?) await held;
     if (notText.contains(path)) throw FileNotTextException(path);
     if (tooLarge.contains(path)) throw FileTooLargeException(path, 6 * 1024 * 1024);
     final text = files[path];
-    if (text == null) {
+    if (text == null || stamp == null) {
       throw io.PathNotFoundException(path, const io.OSError('No such file or directory', 2));
     }
-    return FileContent(text: text, stamp: stamps[path]!);
+    return FileContent(text: text, stamp: stamp);
   }
 
   @override
@@ -142,6 +163,7 @@ final class MemoryCodeFilesRepository implements ICodeFilesRepository {
       writeError = null;
       throw error;
     }
+    await onWrite?.call(path);
     if (expected != null && stamps[path] != expected) {
       throw FileChangedOnDiskException(path, stamps[path]);
     }
@@ -152,6 +174,32 @@ final class MemoryCodeFilesRepository implements ICodeFilesRepository {
     // The real watch reports the app's own writes too.
     emit(path, created ? FileChangeKind.created : FileChangeKind.modified);
     return stamp;
+  }
+
+  @override
+  Future<void> rename(String from, String to) async {
+    await onRename?.call(from, to);
+    if (files.containsKey(to)) {
+      throw io.PathExistsException(to, const io.OSError('File exists', 17));
+    }
+    final text = files.remove(from);
+    if (text == null) {
+      throw io.PathNotFoundException(from, const io.OSError('No such file or directory', 2));
+    }
+    files[to] = text;
+    stamps[to] = stamps.remove(from)!;
+    renames.add((from, to));
+    emit(from, FileChangeKind.deleted, isDirectory: null);
+    emit(to, FileChangeKind.created);
+  }
+
+  @override
+  Future<String> realPath(String path) async {
+    for (final MapEntry(key: link, value: target) in links.entries) {
+      if (path == link) return target;
+      if (p.isWithin(link, path)) return p.join(target, p.relative(path, from: link));
+    }
+    return path;
   }
 
   /// Closes [watch].

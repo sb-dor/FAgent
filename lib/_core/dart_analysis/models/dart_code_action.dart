@@ -1,3 +1,4 @@
+import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_location.dart' show lspFilePath;
 import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_range.dart';
 import 'package:meta/meta.dart';
 
@@ -82,20 +83,9 @@ final class DartWorkspaceEdit {
   List<DartActionEdit>? editsOf(String path) {
     if (_changes.isEmpty) return const <DartActionEdit>[];
     if (_changes case [(:final uri?, :final edits)]) {
-      if (_pathOf(uri) == path) return edits;
+      if (lspFilePath(uri) == path) return edits;
     }
     return null;
-  }
-
-  static String? _pathOf(String uri) {
-    final parsed = Uri.tryParse(uri);
-    if (parsed == null || !parsed.isScheme('file')) return null;
-    try {
-      return parsed.toFilePath();
-    } on Object {
-      // A host, a fragment or bytes that are not UTF-8: no file of this machine.
-      return null;
-    }
   }
 }
 

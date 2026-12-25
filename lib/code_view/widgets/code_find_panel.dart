@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
@@ -10,6 +12,18 @@ import 'package:re_editor/re_editor.dart';
 double codeFindPanelHeight(CodeFindValue? value, {bool readOnly = false}) => value == null
     ? 0
     : (value.replaceMode && !readOnly ? CodeFindPanel.rowHeight * 2 : CodeFindPanel.rowHeight) + 8;
+
+/// What the find panel covers of an editor as wide as [width]; `null` while closed. Left of it
+/// scrolled code can be seen.
+Rect? codeFindPanelRect(CodeFindValue? value, double width, {bool readOnly = false}) =>
+    value == null
+    ? null
+    : Rect.fromLTRB(
+        math.max(0, width - CodeFindPanel.rightMargin - CodeFindPanel.width),
+        0,
+        width,
+        codeFindPanelHeight(value, readOnly: readOnly),
+      );
 
 /// {@template code_find_panel}
 /// Find (⌘F) and replace in the open file, in the editor's top right corner.
@@ -26,6 +40,12 @@ class CodeFindPanel extends StatelessWidget implements PreferredSizeWidget {
 
   /// Height of one row of the panel.
   static const double rowHeight = 36;
+
+  /// Width of the panel, where the editor has room for it.
+  static const double width = 380;
+
+  /// The room right of the panel.
+  static const double rightMargin = 12;
 
   @override
   Size get preferredSize =>
@@ -46,7 +66,7 @@ class CodeFindPanel extends StatelessWidget implements PreferredSizeWidget {
       child: Align(
         alignment: Alignment.topRight,
         child: Padding(
-          padding: const EdgeInsets.only(top: 4, right: 12),
+          padding: const EdgeInsets.only(top: 4, right: rightMargin),
           child: DecoratedBox(
             key: const ValueKey<String>('code-find-panel'),
             decoration: BoxDecoration(
@@ -56,7 +76,7 @@ class CodeFindPanel extends StatelessWidget implements PreferredSizeWidget {
               boxShadow: <BoxShadow>[BoxShadow(color: colors.shadow, blurRadius: 8)],
             ),
             child: SizedBox(
-              width: 380,
+              width: width,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[

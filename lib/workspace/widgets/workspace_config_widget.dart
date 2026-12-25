@@ -247,13 +247,19 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     _followSelectedProject();
     _followSkills();
     _followRules();
+    settingsController.addListener(_followClosingLabels);
+    _followClosingLabels();
     dependencies.codeViews
       ..formatOnSave = (() => settingsController.settings.formatOnSave)
       ..builtinSnippets = () => settingsController.settings.flutterSnippets;
   }
 
+  void _followClosingLabels() => Dependencies.of(context).codeViews.closingLabels.value =
+      settingsController.settings.closingLabels;
+
   @override
   void dispose() {
+    settingsController.removeListener(_followClosingLabels);
     runLink.dispose();
     projectsController
       ..removeListener(_followCodeWorkspace)

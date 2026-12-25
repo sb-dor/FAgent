@@ -10,7 +10,37 @@ import 'package:re_editor/re_editor.dart';
 /// {@endtemplate}
 final class CodeEditing extends CodeLineEditingControllerDelegate {
   /// {@macro code_editing}
-  CodeEditing({required super.delegate});
+  CodeEditing({required super.delegate}) {
+    _counted = codeLines;
+    addListener(_count);
+  }
+
+  /// How often the text changed (a fold counts too), undoing and redoing left out: as long as this
+  /// stays the same, what was undone can be redone.
+  int get edits => _edits;
+  int _edits = 0;
+  late CodeLines _counted;
+
+  /// An undo or a redo is running.
+  bool _stepping = false;
+
+  void _count() {
+    if (identical(codeLines, _counted)) return;
+    _counted = codeLines;
+    if (!_stepping) _edits++;
+  }
+
+  @override
+  void undo() => _step(super.undo);
+
+  @override
+  void redo() => _step(super.redo);
+
+  void _step(VoidCallback step) {
+    _stepping = true;
+    step();
+    _stepping = false;
+  }
 
   /// The last step is a change of the app: the next typing begins a new one.
   bool _stepEnded = false;

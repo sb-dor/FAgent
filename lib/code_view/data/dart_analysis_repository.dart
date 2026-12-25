@@ -3,11 +3,14 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/analyzed_files.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/dart_analysis_server.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/lsp_connection.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/lsp_process.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_closing_label.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_code_action.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_completion.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_hover.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_rename.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_signature.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_symbol.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_location.dart';
@@ -56,6 +59,26 @@ abstract interface class IDartAnalysisRepository {
   /// server, `null` when the search failed or did not finish within a minute.
   Future<List<LspLocation>?> references(String path, String text, LspPosition position);
 
+  /// The name at [position] of [path] (whose text is [text] now) that can be changed, or why it
+  /// cannot; both `null` without a server, `null` on an error or a timeout.
+  Future<DartRenameStart?> prepareRename(String path, String text, LspPosition position);
+
+  /// What changes when the name at [position] of [path] (whose text is [text] now) becomes
+  /// [newName], or why it cannot; both `null` without a server or for code it cannot read, `null`
+  /// on an error or when it did not finish within a minute. When the project changes while the
+  /// server searches, it is asked again, [DartAnalysisRepositoryImpl.maxTries] times in all; so are
+  /// [prepareRename] and [definition].
+  Future<DartRenameAnswer?> rename(String path, String text, LspPosition position, String newName);
+
+  /// The imports to correct when the file [from] becomes [to]; an edit without files when there are
+  /// none, `null` when that is not known: without a server, on an error or a timeout.
+  Future<DartProjectEdit?> importsFor({required String from, required String to});
+
+  /// The member the one declared at [position] of [path] overrides, or that there is none; `path`
+  /// need not be open. `null` when that is not known: without a server, on an error or a timeout.
+  /// Asked again like [rename] when the project changes meanwhile.
+  Future<DartOverridden?> overridden(String path, LspPosition position);
+
   /// The declarations of [path] (whose text is [text] now), nested as in the source; empty without
   /// a server.
   Future<List<DartSymbol>> documentSymbols(String path, String text);
@@ -79,6 +102,11 @@ abstract interface class IDartAnalysisRepository {
 
   /// The server's errors and warnings, a file at a time.
   Stream<DartFileDiagnostics> get diagnostics;
+
+  /// The closing labels of the open files, a file at a time. None come for a file while an edit
+  /// of it was not sent yet: their lines are those of the older text. An event can still belong to
+  /// the text sent just before (a request sends an edit at once); newer ones follow it.
+  Stream<DartFileLabels> get labels;
 
   /// The files a server reported on (errors or none) by the end of its first analysis: one event
   /// for every started server.
@@ -121,12 +149,20 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
   /// How long edits must pause before the text is sent.
   static const Duration changeDelay = Duration(milliseconds: 300);
 
+  /// How often [prepareRename], [definition], [rename] and [overridden] ask a server that says that
+  /// the project changed meanwhile.
+  static const int maxTries = 3;
+
+  /// How long they wait before they ask again.
+  static const Duration retryPause = Duration(milliseconds: 200);
+
   final ValueNotifier<DartAnalysisStatus> _status = ValueNotifier<DartAnalysisStatus>(
     const DartAnalysisStatus.idle(),
   );
   final StreamController<DartFileDiagnostics> _diagnostics =
       StreamController<DartFileDiagnostics>.broadcast();
   final StreamController<Set<String>> _analyzed = StreamController<Set<String>>.broadcast();
+  final StreamController<DartFileLabels> _labels = StreamController<DartFileLabels>.broadcast();
 
   /// The open files: their text as the server has it, and its version.
   final Map<String, ({String text, int version})> _open = <String, ({String text, int version})>{};
@@ -134,6 +170,9 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
   /// Text not sent yet, by file.
   final Map<String, String> _pending = <String, String>{};
   final Map<String, Timer> _timers = <String, Timer>{};
+
+  /// The last labels held back because an edit of their file was not sent yet, by file.
+  final Map<String, DartFileLabels> _heldLabels = <String, DartFileLabels>{};
 
   DartAnalysisServer? _server;
 
@@ -154,6 +193,9 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
 
   @override
   Stream<DartFileDiagnostics> get diagnostics => _diagnostics.stream;
+
+  @override
+  Stream<DartFileLabels> get labels => _labels.stream;
 
   @override
   Stream<Set<String>> get analyzed => _analyzed.stream;
@@ -276,6 +318,17 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
         }),
       )
       ..add(
+        server.labels.listen((labels) {
+          // Held back: [_flush] drops them when it sends the newer text, for which the server
+          // publishes again, and passes them on when there is nothing to send.
+          if (_pending.containsKey(labels.path)) {
+            _heldLabels[labels.path] = labels;
+          } else {
+            _publish(labels);
+          }
+        }),
+      )
+      ..add(
         server.analyzing.listen((now) {
           if (analyzing && !now && !analyzedOnce) {
             analyzedOnce = true;
@@ -293,6 +346,10 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
         _setStatus(const DartAnalysisStatus.unavailable(reason: 'the server stopped'));
       }),
     );
+  }
+
+  void _publish(DartFileLabels labels) {
+    if (!_labels.isClosed) _labels.add(labels);
   }
 
   /// Opens every open file on the new [server], with its current text at version 1.
@@ -319,7 +376,13 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
     final pending = text ?? _pending.remove(path);
     _pending.remove(path);
     final file = _open[path];
-    if (pending == null || file == null || pending == file.text) return;
+    if (pending == null || file == null) return;
+    final held = _heldLabels.remove(path);
+    if (pending == file.text) {
+      // The edit was taken back before it was sent: the server will not publish them again.
+      if (held != null) _publish(held);
+      return;
+    }
     final version = file.version + 1;
     _open[path] = (text: pending, version: version);
     _server?.change(path, pending, version);
@@ -329,6 +392,7 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
   void close(String path) {
     _timers.remove(path)?.cancel();
     _pending.remove(path);
+    _heldLabels.remove(path);
     if (_open.remove(path) != null) _server?.close(path);
   }
 
@@ -363,11 +427,24 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
     final server = _server;
     if (server == null || !_open.containsKey(path)) return fallback;
     _flush(path, text);
+    return _attempt(fallback, () => request(server));
+  }
+
+  /// The answer of [request]; [fallback] on an error.
+  Future<T> _attempt<T>(T fallback, Future<T> Function() request) async {
     try {
-      return await request(server);
+      return await request();
     } on Object catch (error) {
       l.v('Dart analysis | request failed: $error');
       return fallback;
+    }
+  }
+
+  /// Sends what was not sent yet, of every file but [except]: for a request whose answer reaches
+  /// other files than the one asked about.
+  void _flushAll({String? except}) {
+    for (final path in _pending.keys.toList()) {
+      if (path != except) _flush(path);
     }
   }
 
@@ -398,7 +475,7 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
 
   @override
   Future<List<LspLocation>?> definition(String path, String text, LspPosition position) =>
-      _locate(path, text, (server) => server.definition(path, position));
+      _locate(path, text, (server) => _patiently(() => server.definition(path, position)));
 
   @override
   Future<List<LspLocation>?> typeDefinition(String path, String text, LspPosition position) =>
@@ -407,6 +484,56 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
   @override
   Future<List<LspLocation>?> references(String path, String text, LspPosition position) =>
       _locate(path, text, (server) => server.references(path, position));
+
+  @override
+  Future<DartRenameStart?> prepareRename(String path, String text, LspPosition position) =>
+      _search<DartRenameStart>(path, text, (
+        target: null,
+        message: null,
+      ), (server) => _patiently(() => server.prepareRename(path, position)));
+
+  @override
+  Future<DartRenameAnswer?> rename(String path, String text, LspPosition position, String newName) {
+    _flushAll(except: path);
+    return _search<DartRenameAnswer>(path, text, (
+      edit: null,
+      message: null,
+    ), (server) => _patiently(() => server.rename(path, position, newName)));
+  }
+
+  /// The answer to [request], asked for again after a pause while the server says that the project
+  /// changed meanwhile.
+  Future<T> _patiently<T>(Future<T> Function() request) async {
+    for (var asked = 1; ; asked++) {
+      try {
+        return await request();
+      } on LspRequestException catch (error) {
+        if (error.code != DartAnalysisServer.contentModified || asked == maxTries) rethrow;
+      }
+      await Future<void>.delayed(retryPause);
+      _flushAll();
+    }
+  }
+
+  @override
+  Future<DartProjectEdit?> importsFor({required String from, required String to}) async {
+    final server = _server;
+    if (server == null) return null;
+    _flushAll();
+    return _attempt(null, () => server.renameFile(from: from, to: to));
+  }
+
+  @override
+  Future<DartOverridden?> overridden(String path, LspPosition position) async {
+    final server = _server;
+    if (server == null) return null;
+    // The answer is about another file as often as not.
+    _flushAll();
+    return _attempt<DartOverridden?>(
+      null,
+      () async => (place: await _patiently(() => server.overridden(path, position))),
+    );
+  }
 
   @override
   Future<List<DartSymbol>> documentSymbols(String path, String text) =>
@@ -442,6 +569,7 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
       subscription.cancel().ignore();
     }
     _subscriptions.clear();
+    _heldLabels.clear();
     _server = null;
   }
 
@@ -482,6 +610,7 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
     await _settle();
     await _diagnostics.close();
     await _analyzed.close();
+    await _labels.close();
     _status.dispose();
   }
 }

@@ -2,8 +2,9 @@ import 'dart:async';
 import 'dart:io' as io;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart' show FocusNode;
+import 'package:flutter/widgets.dart' show FocusManager, FocusNode, ScrollController;
 import 'package:flutter_code_agent/_core/dart_analysis/analyzed_files.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_closing_label.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_location.dart';
 import 'package:flutter_code_agent/_core/unsaved_files/unsaved_files.dart';
@@ -16,11 +17,16 @@ import 'package:flutter_code_agent/code_view/controller/code_navigation_history.
 import 'package:flutter_code_agent/code_view/controller/code_tabs_controller.dart';
 import 'package:flutter_code_agent/code_view/controller/dart_analysis_controller.dart';
 import 'package:flutter_code_agent/code_view/controller/file_tree_controller.dart';
+import 'package:flutter_code_agent/code_view/controller/project_changes.dart';
+import 'package:flutter_code_agent/code_view/controller/project_renames.dart';
+import 'package:flutter_code_agent/code_view/controller/rename_planner.dart';
 import 'package:flutter_code_agent/code_view/data/code_files_repository.dart';
 import 'package:flutter_code_agent/code_view/data/code_package_labels.dart';
 import 'package:flutter_code_agent/code_view/data/code_view_state_repository.dart';
 import 'package:flutter_code_agent/code_view/data/dart_analysis_repository.dart';
+import 'package:flutter_code_agent/code_view/data/disk_rest.dart';
 import 'package:flutter_code_agent/code_view/models/code_view_state.dart';
+import 'package:flutter_code_agent/code_view/models/rename_plan.dart';
 import 'package:flutter_code_agent/snippets/data/snippets_repository.dart';
 import 'package:path/path.dart' as p;
 import 'package:re_editor/re_editor.dart';
@@ -43,34 +49,43 @@ final class CodeWorkspace {
     ISnippetsRepository? snippets,
     bool Function()? formatOnSave,
     bool Function()? builtinSnippets,
-  }) : _files = files,
-       _analysis = analysis,
-       analysis = analysis == null
-           ? null
-           : DartAnalysisController(
-               repository: analysis,
-               snippets: snippets,
-               builtinSnippets: builtinSnippets,
-             ),
+    this._closingLabels,
+  }) : _analysis = analysis,
        _formatOnSave = formatOnSave ?? _always {
+    final noted = _files = DiskRestFiles(files, _disk);
+    this.analysis = analysis == null
+        ? null
+        : DartAnalysisController(
+            repository: analysis,
+            root: root,
+            disk: _disk,
+            textOf: (path) => changes.textOrNull(path),
+            snippets: snippets,
+            builtinSnippets: builtinSnippets,
+          );
     // One watch for both; it stops once both stopped listening.
-    final changes = files
+    final onDisk = noted
         .watch(root)
         .asBroadcastStream(onCancel: (subscription) => subscription.cancel());
-    tree = FileTreeController(files: files, root: root, changes: changes)..load();
+    tree = FileTreeController(files: noted, root: root, changes: onDisk)..load();
     tabs = CodeTabsController(
       projectId: projectId,
       root: root,
-      files: files,
+      files: noted,
       state: state,
-      changes: changes,
+      changes: onDisk,
     );
+    changes = ProjectChanges(files: noted, tabs: tabs, root: root)..onRenamed = _onRenamed;
+    renames = ProjectRenames(changes);
     _diagnostics = _analysis?.diagnostics.listen(_onDiagnostics);
     _firstAnalyses = _analysis?.analyzed.listen(_dropUnreported);
+    _labelled = _analysis?.labels.listen(_onLabels);
+    _closingLabels?.addListener(_showLabels);
     // Nothing is shown yet: the restored tabs start no server.
     _analysis?.sleep().ignore();
-    tabs.beforeSave = _formatBeforeSave;
     tabs
+      ..beforeSave = _formatBeforeSave
+      ..onReplaced = _onReplaced
       ..addListener(_dropClosedViews)
       ..addListener(_syncAnalysis)
       ..addListener(_followShown)
@@ -78,22 +93,40 @@ final class CodeWorkspace {
   }
 
   /// The Dart analysis of the project for the widgets; `null` without one (tests).
-  final DartAnalysisController? analysis;
+  late final DartAnalysisController? analysis;
 
   /// The repository behind [analysis]: the workspace tells it about open files and listens to its
   /// diagnostics.
   final IDartAnalysisRepository? _analysis;
 
-  final ICodeFilesRepository _files;
+  late final ICodeFilesRepository _files;
+
+  /// Whether the Dart files rest, for the renames.
+  final DiskRest _disk = DiskRest();
 
   /// Whether saving formats Dart files (the app setting).
   final bool Function() _formatOnSave;
 
   static bool _always() => true;
 
+  /// Whether the closing labels are shown (the app setting); they are when `null`.
+  final ValueListenable<bool>? _closingLabels;
+
+  void _showLabels() {
+    for (final document in tabs.tabs) {
+      document.labelsShown = _closingLabels?.value ?? true;
+    }
+  }
+
   Future<void> _formatBeforeSave(CodeDocument document) async {
     final analysis = this.analysis;
     if (analysis == null || !_formatOnSave()) return;
+    // An edit now would stop the rename whose files are written, and take it back.
+    while (changes.busy) {
+      await changes.idle;
+    }
+    // Its file has another name since, or the project was closed.
+    if (document.disposed) return;
     try {
       await analysis.format(document);
     } on Object catch (error, stackTrace) {
@@ -123,6 +156,7 @@ final class CodeWorkspace {
   final Map<String, List<DartDiagnostic>> _published = <String, List<DartDiagnostic>>{};
   StreamSubscription<DartFileDiagnostics>? _diagnostics;
   StreamSubscription<Set<String>>? _firstAnalyses;
+  StreamSubscription<DartFileLabels>? _labelled;
 
   /// The files the analysis reports errors in.
   ValueListenable<Set<String>> get filesWithErrors => _filesWithErrors;
@@ -133,6 +167,22 @@ final class CodeWorkspace {
     for (final document in tabs.tabs) {
       if (document.path == published.path) document.setDiagnostics(published.diagnostics);
     }
+    _updateFilesWithErrors();
+  }
+
+  /// Nothing is kept for a file that is opened again: the server sends its labels anew.
+  void _onLabels(DartFileLabels published) {
+    if (!isDartFile(published.path)) return;
+    for (final document in tabs.tabs) {
+      if (document.path == published.path) document.setLabels(published.labels);
+    }
+  }
+
+  /// The places left in the file [from] are in [to] now, and what the analysis said about [from] is
+  /// outdated: it says it again about [to].
+  void _onRenamed(String from, String to) {
+    history.renameFile(from, to);
+    _published.remove(from);
     _updateFilesWithErrors();
   }
 
@@ -179,6 +229,7 @@ final class CodeWorkspace {
 
       _analyzed[document] = (document.editing.codeLines, listener);
       document.editing.addListener(listener);
+      document.labelsShown = _closingLabels?.value ?? true;
       analysis.open(document.path, document.editing.text);
       // A file opened again shows what the analysis reported about it before.
       if (_published[document.path] case final diagnostics?) document.setDiagnostics(diagnostics);
@@ -237,6 +288,30 @@ final class CodeWorkspace {
 
   /// The open files.
   late final CodeTabsController tabs;
+
+  /// Changes of several files at once, and their undo.
+  late final ProjectChanges changes;
+
+  /// Makes the renames, and what there is to say about them.
+  late final ProjectRenames renames;
+
+  /// What [found], asked for in the file [caretPath], changes in the project, for [changes] to
+  /// apply; `null` when the code changed meanwhile (see [RenamePlanner.plan]) or without an analysis.
+  Future<RenamePlan?> planRename(CodeRenameFound found, {required String caretPath}) async {
+    final analysis = _analysis;
+    if (analysis == null) return null;
+    return RenamePlanner(
+      analysis: analysis,
+      tabs: tabs,
+      changes: changes,
+      root: root,
+      disk: _disk,
+    ).plan(found, caretPath: caretPath);
+  }
+
+  /// Whether no Dart file changed on disk since the server was asked for [found]. One that did can
+  /// have a new use of the old name, which the plan does not know.
+  bool isDiskAsAsked(CodeRenameFound found) => _disk.changes == found.diskChanges;
 
   /// The places jumps left: back and forward walk them.
   final CodeNavigationHistory history = CodeNavigationHistory();
@@ -371,6 +446,18 @@ final class CodeWorkspace {
   CodeTabView viewOf(CodeDocument document) =>
       _views.putIfAbsent(document, () => CodeTabView(document));
 
+  /// The tab of [old] shows [replacement] now, scrolled as it was, and with the keyboard only if the
+  /// editor of [old] had it: the user can be typing somewhere else.
+  void _onReplaced(CodeDocument old, CodeDocument replacement) {
+    final view = _views[old];
+    if (view == null) return;
+    final next = _views.putIfAbsent(replacement, () => CodeTabView(replacement, scrolledAs: view));
+    // Else its editor appears later, because the user goes to it.
+    if (identical(replacement, tabs.active) && view.scroll.verticalScroller.hasClients) {
+      next.takesFocus = view.hasKeyboard;
+    }
+  }
+
   /// Moves the keyboard to the editor of the active tab, which must be on screen; `false` when that
   /// tab has no editor or there is none.
   bool focusEditor() {
@@ -390,10 +477,12 @@ final class CodeWorkspace {
   /// Stops both and closes the files without saving; the analysis stops in the background.
   void dispose() => close().ignore();
 
-  /// [dispose], completing when the analysis server has stopped too.
+  /// [dispose], completing when the analysis server has stopped too and a change that is being made
+  /// has ended.
   Future<void> close() async {
     _closed = true;
     _sleepTimer?.cancel();
+    _closingLabels?.removeListener(_showLabels);
     tabs
       ..removeListener(_dropClosedViews)
       ..removeListener(_syncAnalysis)
@@ -404,14 +493,19 @@ final class CodeWorkspace {
     _analyzed.clear();
     await _diagnostics?.cancel();
     await _firstAnalyses?.cancel();
+    await _labelled?.cancel();
     _filesWithErrors.dispose();
     for (final view in _views.values) {
       view.dispose();
     }
     _views.clear();
     tree.dispose();
+    final changed = changes.idle;
+    changes.dispose();
+    renames.dispose();
     tabs.dispose();
     history.dispose();
+    await changed;
     await _analysis?.dispose();
   }
 }
@@ -422,10 +516,29 @@ final class CodeWorkspace {
 /// {@endtemplate}
 final class CodeTabView {
   /// {@macro code_tab_view}
-  CodeTabView(CodeDocument document)
+  ///
+  /// With [scrolledAs] the code begins where that view is scrolled to, also when the caret is
+  /// somewhere else.
+  CodeTabView(CodeDocument document, {CodeTabView? scrolledAs})
     : find = CodeFindController(document.editing),
-      scroll = CodeScrollController(),
-      focus = FocusNode();
+      scroll = CodeScrollController(
+        verticalScroller: _scrolledAs(scrolledAs?.scroll.verticalScroller),
+        horizontalScroller: _scrolledAs(scrolledAs?.scroll.horizontalScroller),
+      ),
+      focus = FocusNode(),
+      // A view that is not shown has forgotten where it was scrolled to.
+      keptPlace = scrolledAs != null && scrolledAs.scroll.verticalScroller.hasClients
+          ? document.editing.selection
+          : null;
+
+  static ScrollController _scrolledAs(ScrollController? other) => ScrollController(
+    initialScrollOffset: switch (other) {
+      null => 0,
+      ScrollController(hasClients: true, :final position) when position.hasPixels =>
+        position.pixels,
+      ScrollController(:final initialScrollOffset) => initialScrollOffset,
+    },
+  );
 
   /// The find panel's state.
   final CodeFindController find;
@@ -435,6 +548,29 @@ final class CodeTabView {
 
   /// The editor's focus.
   final FocusNode focus;
+
+  /// While the caret is here, the next editor of this view does not scroll to it; `null` once there
+  /// was one.
+  CodeLineSelection? keptPlace;
+
+  /// Whether the next editor of this view takes the focus, when it appears in place of one that had
+  /// it or had not; `null` once there was one, and for an editor the user goes to.
+  bool? takesFocus;
+
+  /// Whether typing goes to the editor, or will once the window is active again: until then nothing
+  /// in it has the focus, but every scope remembers the way back.
+  bool get hasKeyboard {
+    if (focus.hasFocus) return true;
+    final root = FocusManager.instance.rootScope;
+    if (FocusManager.instance.primaryFocus != root) return false;
+    var node = focus;
+    while (node != root) {
+      final scope = node.enclosingScope;
+      if (scope == null || scope.focusedChild != node) return false;
+      node = scope;
+    }
+    return true;
+  }
 
   /// Frees them.
   void dispose() {
@@ -469,6 +605,9 @@ final class CodeViewRegistry extends ChangeNotifier implements IUnsavedFiles {
   /// Whether the built-in snippets are offered while typing; the workspace scope points it at the
   /// app's setting.
   bool Function() builtinSnippets = () => true;
+
+  /// Whether the Dart files show closing labels; the workspace scope sets it to the app's setting.
+  final ValueNotifier<bool> closingLabels = ValueNotifier<bool>(true);
   final Map<int, CodeWorkspace> _workspaces = <int, CodeWorkspace>{};
 
   /// The Code view of [projectId] if one was made in this run.
@@ -489,6 +628,7 @@ final class CodeViewRegistry extends ChangeNotifier implements IUnsavedFiles {
       snippets: _snippets,
       formatOnSave: () => formatOnSave(),
       builtinSnippets: () => builtinSnippets(),
+      closingLabels: closingLabels,
     );
     workspace.tabs.addListener(_onTabs);
     return _workspaces[projectId] = workspace;
@@ -548,6 +688,7 @@ final class CodeViewRegistry extends ChangeNotifier implements IUnsavedFiles {
   void dispose() {
     _workspaces.values.forEach(_close);
     _workspaces.clear();
+    closingLabels.dispose();
     super.dispose();
   }
 }

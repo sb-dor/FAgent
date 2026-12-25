@@ -4,44 +4,77 @@ library;
 import 'dart:async';
 import 'dart:io' as io;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_code_action.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_completion.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
 import 'package:flutter_code_agent/_core/flutter_daemon/flutter_executable.dart';
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
 import 'package:flutter_code_agent/code_view/controller/action_edit.dart';
+import 'package:flutter_code_agent/code_view/controller/closing_labels.dart';
 import 'package:flutter_code_agent/code_view/controller/code_actions_controller.dart';
 import 'package:flutter_code_agent/code_view/controller/code_creation.dart';
 import 'package:flutter_code_agent/code_view/controller/code_document.dart';
 import 'package:flutter_code_agent/code_view/controller/code_format.dart';
 import 'package:flutter_code_agent/code_view/controller/code_navigation_controller.dart';
+import 'package:flutter_code_agent/code_view/controller/code_rename_controller.dart';
+import 'package:flutter_code_agent/code_view/controller/code_workspace.dart';
 import 'package:flutter_code_agent/code_view/controller/dart_completion_controller.dart';
 import 'package:flutter_code_agent/code_view/controller/pubspec_word.dart';
+import 'package:flutter_code_agent/code_view/data/code_files_repository.dart';
 import 'package:flutter_code_agent/code_view/data/dart_analysis_repository.dart';
+import 'package:flutter_code_agent/code_view/models/code_view_state.dart';
 import 'package:flutter_code_agent/code_view/models/dart_analysis_status.dart';
+import 'package:flutter_code_agent/code_view/models/rename_message.dart';
+import 'package:flutter_code_agent/code_view/models/rename_plan.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:re_editor/re_editor.dart';
 
 import '../support/memory_code_files_repository.dart';
+import '../support/memory_code_view_state_repository.dart';
 
 /// Opt-in: `DART_LSP_TEST=1 flutter test --tags dart_analysis test/integration/dart_analysis_test.dart`.
 ///
 /// Starts the real `dart language-server` on this repository (a Flutter project) and talks to it
-/// about a file that exists only in the editor.
+/// about a file that exists only in the editor. The ⌘. menu, the renames and the closing labels have
+/// projects of their own in a temporary folder.
 void main() {
   final enabled = io.Platform.environment['DART_LSP_TEST'] == '1';
   final root = io.Directory.current.path;
   final file = p.join(root, 'lib', '_dart_analysis_probe.dart');
+  final environment = ShellEnvironment(Map<String, String>.of(io.Platform.environment));
   late DartAnalysisRepositoryImpl analysis;
 
   setUp(() {
-    analysis = DartAnalysisRepositoryImpl(
-      root: root,
-      environment: ShellEnvironment(Map<String, String>.of(io.Platform.environment)),
-    );
+    analysis = DartAnalysisRepositoryImpl(root: root, environment: environment);
     addTearDown(analysis.dispose);
   });
+
+  /// Makes the project `probe` in the folder [project], with Flutter from the pub cache. Returns why
+  /// that does not work; `null` when it does.
+  Future<String?> createProject(String project) async {
+    io.File(p.join(project, 'pubspec.yaml')).writeAsStringSync(
+      'name: probe\n'
+      'environment:\n'
+      '  sdk: ^3.12.0\n'
+      'dependencies:\n'
+      '  flutter:\n'
+      '    sdk: flutter\n',
+    );
+    io.File(p.join(project, 'analysis_options.yaml')).writeAsStringSync('analyzer:\n');
+    final flutter = flutterExecutableFor(null, which: environment.which);
+    if (flutter == null) return 'flutter is not on the PATH';
+    final got = await io.Process.run(
+      flutter,
+      const <String>['pub', 'get', '--offline'],
+      workingDirectory: project,
+      environment: environment.variables,
+    );
+    return got.exitCode == 0
+        ? null
+        : 'package:flutter cannot be resolved offline: ${got.stdout}${got.stderr}';
+  }
 
   /// Waits for the server to come up and finish its first analysis.
   Future<void> ready() async {
@@ -408,43 +441,15 @@ void main() {
       folder = io.Directory.systemTemp.createTempSync('dart_actions_test');
       project = folder.resolveSymbolicLinksSync();
       page = p.join(project, 'lib', 'page.dart');
-      void write(String path, String text) => io.File(p.join(project, path))
+      io.File(p.join(project, 'lib', 'kennel.dart'))
         ..createSync(recursive: true)
-        ..writeAsStringSync(text);
-      write(
-        'pubspec.yaml',
-        'name: probe\n'
-            'environment:\n'
-            '  sdk: ^3.12.0\n'
-            'dependencies:\n'
-            '  flutter:\n'
-            '    sdk: flutter\n',
-      );
-      write('analysis_options.yaml', 'analyzer:\n');
-      write('lib/kennel.dart', 'class Kennel {}\n');
-      final environment = ShellEnvironment(Map<String, String>.of(io.Platform.environment));
-      final flutter = flutterExecutableFor(null, which: environment.which);
-      if (flutter == null) {
-        unresolved = 'flutter is not on the PATH';
-        return;
-      }
-      final got = await io.Process.run(
-        flutter,
-        const <String>['pub', 'get', '--offline'],
-        workingDirectory: project,
-        environment: environment.variables,
-      );
-      if (got.exitCode != 0) {
-        unresolved = 'package:flutter cannot be resolved offline: ${got.stdout}${got.stderr}';
-      }
+        ..writeAsStringSync('class Kennel {}\n');
+      unresolved = await createProject(project);
     });
     tearDownAll(() => folder.deleteSync(recursive: true));
 
     setUp(() {
-      analysis = DartAnalysisRepositoryImpl(
-        root: project,
-        environment: ShellEnvironment(Map<String, String>.of(io.Platform.environment)),
-      );
+      analysis = DartAnalysisRepositoryImpl(root: project, environment: environment);
       addTearDown(analysis.dispose);
     });
 
@@ -692,6 +697,657 @@ void main() {
       expect(await bulb(), 1);
       expect(document.editing.selection, caret);
       expect(document.diagnostics.value, same(diagnostics));
+    });
+  }, skip: enabled ? false : 'Runs the real dart language-server; set DART_LSP_TEST=1');
+
+  group('the Code view of a project', () {
+    late io.Directory folder;
+    late String project;
+
+    /// A copy of the project for [errorsIn].
+    late String checked;
+    late CodeWorkspace workspace;
+
+    /// Why the tests cannot run; `null` when they can.
+    String? unresolved;
+
+    setUpAll(() async {
+      folder = io.Directory.systemTemp.createTempSync('dart_rename_test');
+      final real = folder.resolveSymbolicLinksSync();
+      project = p.join(real, 'project');
+      checked = p.join(real, 'checked');
+      for (final path in <String>[project, checked]) {
+        io.Directory(path).createSync();
+        unresolved ??= await createProject(path);
+      }
+    });
+    tearDownAll(() => folder.deleteSync(recursive: true));
+
+    void projectTest(String name, Future<void> Function() run) => test(name, () async {
+      if (unresolved case final reason?) return markTestSkipped(reason);
+      await run();
+    });
+
+    String pathOf(String name) => p.join(project, 'lib', name);
+
+    /// Writes [files], by their names in `lib`, which has nothing else then.
+    void writeLib(String project, Map<String, String> files) {
+      final lib = io.Directory(p.join(project, 'lib'));
+      if (lib.existsSync()) lib.deleteSync(recursive: true);
+      for (final MapEntry(key: name, value: text) in files.entries) {
+        io.File(p.join(lib.path, name))
+          ..createSync(recursive: true)
+          ..writeAsStringSync(text);
+      }
+    }
+
+    /// The Code view of a project with [files], those named in [open] in tabs, the last one in front.
+    /// Completes when the server has read the project.
+    Future<void> start(Map<String, String> files, {required List<String> open}) async {
+      writeLib(project, files);
+      analysis = DartAnalysisRepositoryImpl(root: project, environment: environment);
+      workspace = CodeWorkspace(
+        projectId: 1,
+        root: project,
+        files: CodeFilesRepositoryImpl(environment: environment),
+        state: MemoryCodeViewStateRepository(),
+        analysis: analysis,
+      );
+      addTearDown(workspace.close);
+      final analyzed = analysis.analyzed.first;
+      workspace
+        ..tabs.setMode(CodeViewMode.both)
+        ..selected = true;
+      for (final name in open) {
+        await workspace.tabs.open(pathOf(name));
+      }
+      await analyzed.timeout(const Duration(minutes: 2));
+    }
+
+    CodeDocument tab(String name) =>
+        workspace.tabs.tabs.singleWhere((tab) => tab.path == pathOf(name));
+
+    /// The text of every file on disk, by its name in `lib`.
+    Map<String, String> onDisk() => <String, String>{
+      for (final file in io.Directory(p.join(project, 'lib')).listSync(recursive: true))
+        if (file is io.File)
+          p.relative(file.path, from: p.join(project, 'lib')): file.readAsStringSync(),
+    };
+
+    /// [onDisk], but the open files as their tabs have them.
+    Future<Map<String, String>> texts() async => <String, String>{
+      for (final name in onDisk().keys) name: await workspace.changes.textOf(pathOf(name)),
+    };
+
+    /// The errors of a project with [files], from an analysis of its own.
+    Future<String?> errorsIn(Map<String, String> files) async {
+      writeLib(checked, files);
+      final dart = p.join(p.dirname(flutterExecutableFor(null, which: environment.which)!), 'dart');
+      final result = await io.Process.run(
+        dart,
+        const <String>['analyze', '--no-fatal-warnings'],
+        workingDirectory: checked,
+        environment: environment.variables,
+      );
+      return result.exitCode == 0 ? null : '${result.stdout}${result.stderr}';
+    }
+
+    /// The project reads [expected], every character of it, and has no errors.
+    ///
+    /// That is proven by an analysis of its own. The server that saw the project change is asked
+    /// after it, seconds after the change, and has to be done and without errors for a second on
+    /// end. It does not say which texts it analyzed, so an error that it finds later than that
+    /// would be missed here.
+    Future<void> expectProject(Map<String, String> expected) async {
+      expect(await texts(), expected);
+      expect(await errorsIn(expected), isNull);
+      final quiet = Stopwatch();
+      final errors = await eventually(() async {
+        final errors = workspace.filesWithErrors.value;
+        if (errors.isEmpty && workspace.analysis!.status.value is DartAnalysis$ReadyState) {
+          quiet.start();
+        } else {
+          quiet
+            ..stop()
+            ..reset();
+        }
+        return errors;
+      }, (_) => quiet.elapsedMilliseconds >= 1000);
+      expect(errors, isEmpty);
+      expect(quiet.isRunning, isTrue, reason: 'the server is not done');
+    }
+
+    /// Puts the caret where the `|` is in [code], which is in the text of [document] once.
+    void caretAt(CodeDocument document, String code) {
+      final text = document.editing.codeLines.asString(TextLineBreak.lf);
+      final written = code.replaceFirst('|', '');
+      expect(written.allMatches(text), hasLength(1), reason: written);
+      final above = text.substring(0, text.indexOf(written) + code.indexOf('|')).split('\n');
+      document.editing.selection = CodeLineSelection.collapsed(
+        index: above.length - 1,
+        offset: above.last.length,
+      );
+    }
+
+    /// Types [text] at the end of [document].
+    void typeAtEnd(CodeDocument document, String text) {
+      final lines = document.editing.codeLines;
+      document.editing
+        ..selection = CodeLineSelection.collapsed(
+          index: lines.length - 1,
+          offset: lines.last.length,
+        )
+        ..replaceSelection(text);
+    }
+
+    /// F2 with the caret at [code] (see [caretAt]) in the tab in front.
+    Future<(CodeRenameController, ({CodeRenameNotice? notice, String? message}))> pressF2(
+      String code,
+    ) async {
+      final document = workspace.tabs.active!;
+      caretAt(document, code);
+      final rename = workspace.analysis!.renameFor(document);
+      addTearDown(rename.dispose);
+      return (rename, await rename.show());
+    }
+
+    /// What F2 at [code] and Enter with [newName] would change.
+    Future<RenamePlan> planFor(String code, String newName) async {
+      final (rename, said) = await pressF2(code);
+      expect(said, (notice: null, message: null));
+      expect(rename.open, isTrue);
+      final answer = await rename.submit(newName);
+      expect((rename.error, answer?.notice), (null, null));
+      final path = workspace.tabs.active!.path;
+      final plan = await rename.prepare(
+        answer!.found!,
+        (found) => workspace.planRename(found, caretPath: path),
+      );
+      return plan!;
+    }
+
+    /// Makes the rename of [plan] and returns what is said about it.
+    Future<RenameMessage?> make(RenamePlan plan, {bool renameFile = false}) async {
+      await workspace.renames.make(
+        plan,
+        renameFile: renameFile,
+        shown: workspace.tabs.active!.path,
+      );
+      return workspace.renames.message;
+    }
+
+    /// ⌘Z in the tab in front, right after a rename of several files.
+    Future<void> undo({bool redo = false}) async {
+      final document = workspace.tabs.active!;
+      final change = redo
+          ? workspace.changes.redoable(document)
+          : workspace.changes.undoable(document);
+      expect(change, isNotNull);
+      expect(await workspace.renames.undo(change!, redo: redo, shown: document), isTrue);
+    }
+
+    List<(String, int)> placesOf(RenamePlan plan) => <(String, int)>[
+      for (final (:path, :places) in plan.files)
+        (p.relative(path, from: p.join(project, 'lib')), places),
+    ];
+
+    group('F2 renames', () {
+      projectTest('a local variable, without a list', () async {
+        Map<String, String> files(String name) => <String, String>{
+          'sum.dart':
+              'int sum(int a, int b) {\n'
+              '  final $name = a + b; // total\n'
+              "  return $name * '\$$name total'.length;\n"
+              '}\n',
+        };
+        await start(files('total'), open: <String>['sum.dart']);
+        final plan = await planFor('final |total =', 'result');
+
+        expect(plan.needsList, isFalse);
+        expect(placesOf(plan), <(String, int)>[('sum.dart', 3)]);
+        expect(await make(plan), isNull);
+        expect(onDisk(), files('result'));
+        await expectProject(files('result'));
+
+        // The editor's own step.
+        expect(workspace.changes.undoable(tab('sum.dart')), isNull);
+        tab('sum.dart').editing.undo();
+        await expectProject(files('total'));
+      });
+
+      /// A class over four files, one of them a part, one with mixed line breaks.
+      Map<String, String> classFiles(String name, String file) => <String, String>{
+        '$file.dart':
+            "import 'package:flutter/widgets.dart';\n"
+            '\n'
+            "part 'body.dart';\n"
+            '\n'
+            '/// The first [$name].\n'
+            'class $name extends StatefulWidget {\n'
+            '  const $name({super.key});\n'
+            '\n'
+            '  @override\n'
+            '  State<$name> createState() => _${name}State();\n'
+            '}\n'
+            '\n'
+            'class _${name}State extends State<$name> {\n'
+            '  @override\n'
+            '  Widget build(BuildContext context) => _body(widget);\n'
+            '}\n',
+        'body.dart':
+            "part of '$file.dart';\n"
+            '\n'
+            "Widget _body($name shown) => Text('Page \${shown.key}');\n",
+        'app/home.dart':
+            "import '../$file.dart';\r\n"
+            '\r\n'
+            '$name home() => const $name();\n',
+        'main.dart':
+            "import 'package:probe/$file.dart';\n\nfinal pages = <$name>[const $name()];\n",
+      };
+
+      projectTest('a class, its State, its file and the imports of it', () async {
+        await start(classFiles('Page', 'page'), open: <String>['main.dart', 'page.dart']);
+        const typed = 'final another = Page();\n';
+        typeAtEnd(tab('main.dart'), typed);
+        final before = classFiles('Page', 'page')..update('main.dart', (text) => '$text$typed');
+        final after = classFiles('Screen', 'screen')
+          ..update('main.dart', (text) => '$text${typed.replaceFirst('Page', 'Screen')}');
+        await expectProject(before);
+        final plan = await planFor('class |Page extends', 'Screen');
+
+        expect(plan.needsList, isTrue);
+        expect(plan.fileRename, (from: pathOf('page.dart'), to: pathOf('screen.dart')));
+        expect(plan.obstacle, isNull);
+        expect(plan.overrides, isFalse);
+        expect(placesOf(plan), <(String, int)>[
+          ('page.dart', 7),
+          ('app/home.dart', 2),
+          ('body.dart', 1),
+          ('main.dart', 3),
+        ]);
+        final said = await make(plan, renameFile: true);
+
+        expect(said, isA<RenameDone>());
+        final RenameDone(:places, files: count, :unsaved) = said! as RenameDone;
+        expect((places, count, unsaved), (13, 4, 1));
+        expect(workspace.tabs.active, tab('screen.dart'));
+        expect(tab('main.dart').unsaved, isTrue);
+        // The file with unsaved edits stays as it is on disk.
+        expect(onDisk(), <String, String>{
+          ...after,
+          'main.dart': classFiles('Page', 'page')['main.dart']!,
+        });
+        await expectProject(after);
+
+        await undo();
+        expect(workspace.tabs.active, tab('page.dart'));
+        expect(tab('main.dart').unsaved, isTrue);
+        expect(onDisk(), classFiles('Page', 'page'));
+        await expectProject(before);
+
+        await undo(redo: true);
+        await expectProject(after);
+      });
+
+      projectTest('a private field with the parameter made of it', () async {
+        Map<String, String> files(String name) => <String, String>{
+          'box.dart':
+              'class Box {\n'
+              '  const Box({required this._$name});\n'
+              '\n'
+              '  final int _$name;\n'
+              '\n'
+              '  int get doubled => _$name * 2;\n'
+              '}\n',
+          'use.dart': "import 'box.dart';\n\nfinal box = Box($name: 1);\n",
+        };
+        await start(files('size'), open: <String>['box.dart']);
+        final plan = await planFor('final int _|size', '_width');
+
+        expect(placesOf(plan), <(String, int)>[('box.dart', 3), ('use.dart', 1)]);
+        expect(await make(plan), isA<RenameDone>());
+        expect(onDisk(), files('width'));
+        await expectProject(files('width'));
+
+        await undo();
+        expect(onDisk(), files('size'));
+        await expectProject(files('size'));
+      });
+
+      projectTest('the class on a constructor without a name', () async {
+        Map<String, String> files(String name) => <String, String>{
+          'dogs.dart':
+              'class $name {\n'
+              '  $name(this.age);\n'
+              '  $name.old() : this(12);\n'
+              '\n'
+              '  final int age;\n'
+              '}\n',
+          'use.dart': "import 'dogs.dart';\n\nfinal dogs = <$name>[$name(1), $name.old()];\n",
+        };
+        await start(files('Dog'), open: <String>['dogs.dart']);
+        final plan = await planFor('  |Dog(this.age)', 'Hound');
+
+        expect(plan.overrides, isFalse);
+        expect(await make(plan), isA<RenameDone>());
+        await expectProject(files('Hound'));
+
+        await undo();
+        await expectProject(files('Dog'));
+      });
+
+      projectTest('a field that a pattern names', () async {
+        Map<String, String> files(String name, String pattern) => <String, String>{
+          'pet.dart':
+              'class Pet {\n'
+              '  const Pet(this.$name);\n'
+              '\n'
+              '  final String $name;\n'
+              '}\n',
+          'tell.dart':
+              "import 'pet.dart';\n"
+              '\n'
+              'String tell(Object pet) => switch (pet) {\n'
+              '  Pet($pattern) => title,\n'
+              "  _ => '',\n"
+              '};\n',
+        };
+        await start(files('title', ':final title'), open: <String>['pet.dart']);
+        final plan = await planFor('final String |title', 'heading');
+
+        expect(await make(plan), isA<RenameDone>());
+        // The server's edit as it is: a rename does not format.
+        await expectProject(files('heading', 'heading:final title'));
+
+        await undo();
+        await expectProject(files('title', ':final title'));
+      });
+
+      projectTest('an import prefix', () async {
+        Map<String, String> files(String name) => <String, String>{
+          'most.dart':
+              "import 'dart:math' as $name;\n"
+              '\n'
+              'int most(int a, int b) => $name.max(a, $name.min(b, 9));\n',
+        };
+        await start(files('math'), open: <String>['most.dart']);
+        final plan = await planFor('=> |math.max', 'numbers');
+
+        expect(plan.needsList, isFalse);
+        await make(plan);
+        await expectProject(files('numbers'));
+
+        tab('most.dart').editing.undo();
+        await expectProject(files('math'));
+      });
+
+      projectTest('a method that overrides one of Flutter, over one in the project', () async {
+        Map<String, String> files(String name) => <String, String>{
+          'base.dart':
+              "import 'package:flutter/widgets.dart';\n"
+              '\n'
+              'abstract class Base extends StatelessWidget {\n'
+              '  const Base({super.key});\n'
+              '\n'
+              '  @override\n'
+              "  String $name() => 'Base';\n"
+              '}\n',
+          'line.dart':
+              "import 'package:flutter/widgets.dart';\n"
+              "import 'base.dart';\n"
+              '\n'
+              'class Line extends Base {\n'
+              '  const Line({super.key});\n'
+              '\n'
+              '  @override\n'
+              "  String $name() => '\${super.$name()} Line';\n"
+              '\n'
+              '  @override\n'
+              '  Widget build(BuildContext context) => Text($name());\n'
+              '}\n',
+        };
+        await start(files('toStringShort'), open: <String>['line.dart']);
+        final plan = await planFor('String |toStringShort', 'describe');
+
+        expect(plan.overrides, isTrue);
+        expect(plan.needsList, isTrue);
+        expect(plan.superUse, (before: 'toStringShort()', after: 'describe()'));
+        expect(placesOf(plan), <(String, int)>[('line.dart', 3), ('base.dart', 1)]);
+        expect(await make(plan), isA<RenameDone>());
+        await expectProject(files('describe'));
+
+        await undo();
+        await expectProject(files('toStringShort'));
+      });
+
+      // The server renames the call of Flutter's own `dispose` too. The code has errors then: what
+      // the warning is for.
+      projectTest('dispose with a warning, and takes it back', () async {
+        const files = <String, String>{
+          'model.dart':
+              "import 'package:flutter/widgets.dart';\n"
+              '\n'
+              'class Model extends ChangeNotifier {\n'
+              '  @override\n'
+              '  void dispose() {\n'
+              '    super.dispose();\n'
+              '  }\n'
+              '}\n',
+          'use.dart': "import 'model.dart';\n\nvoid end(Model model) => model.dispose();\n",
+        };
+        await start(files, open: <String>['model.dart']);
+        final plan = await planFor('void |dispose()', 'close');
+
+        expect(plan.overrides, isTrue);
+        expect(plan.superUse, (before: 'dispose()', after: 'close()'));
+        expect(await make(plan), isA<RenameDone>());
+        final closed = <String, String>{
+          for (final MapEntry(key: name, value: text) in files.entries)
+            name: text.replaceAll('dispose', 'close'),
+        };
+        expect(onDisk(), closed);
+        expect(await errorsIn(closed), contains('model.dart'));
+        // The server that saw the change finds them too.
+        final model = pathOf('model.dart');
+        final errors = await eventually(
+          () async => workspace.filesWithErrors.value,
+          (errors) => errors.contains(model),
+        );
+        expect(errors, contains(model));
+
+        await undo();
+        await expectProject(files);
+      });
+
+      projectTest('what was typed right before it, in two files', () async {
+        Map<String, String> files(String name) => <String, String>{
+          'box.dart': 'class $name {}\n',
+          'use.dart': "import 'box.dart';\n\nfinal a = $name();\n",
+        };
+        Map<String, String> typed(String name) => <String, String>{
+          'box.dart': '${files(name)['box.dart']}$name make() => $name();\n',
+          'use.dart': '${files(name)['use.dart']}final b = $name();\n',
+        };
+        await start(files('Box'), open: <String>['use.dart', 'box.dart']);
+        typeAtEnd(tab('use.dart'), 'final b = Box();\n');
+        typeAtEnd(tab('box.dart'), 'Box make() => Box();\n');
+        final plan = await planFor('class |Box', 'Crate');
+
+        expect(placesOf(plan), <(String, int)>[('box.dart', 3), ('use.dart', 2)]);
+        expect(plan.obstacle, FileRenameObstacle.unsaved);
+        final said = await make(plan, renameFile: true);
+        expect((said! as RenameDone).unsaved, 2);
+        expect(onDisk(), files('Box'));
+        await expectProject(typed('Crate'));
+
+        await undo();
+        expect(onDisk(), files('Box'));
+        await expectProject(typed('Box'));
+      });
+
+      projectTest('and takes it back after the tab of another file was closed', () async {
+        await start(classFiles('Page', 'page'), open: <String>['main.dart', 'page.dart']);
+        final plan = await planFor('class |Page extends', 'Screen');
+        await make(plan, renameFile: true);
+        await expectProject(classFiles('Screen', 'screen'));
+        expect(workspace.tabs.close(pathOf('main.dart')), isTrue);
+
+        await undo();
+        expect(workspace.tabs.tabs, <CodeDocument>[tab('page.dart')]);
+        expect(onDisk(), classFiles('Page', 'page'));
+        await expectProject(classFiles('Page', 'page'));
+      });
+    });
+
+    group('F2 refuses', () {
+      const text =
+          "import 'package:flutter/widgets.dart';\n"
+          '\n'
+          'class Box extends StatelessWidget {\n'
+          '  const Box({required this.size, required this.color, super.key});\n'
+          '\n'
+          '  final double size;\n'
+          '  final Color color;\n'
+          '\n'
+          '  @override\n'
+          '  Widget build(BuildContext context) => SizedBox(width: size);\n'
+          '}\n';
+
+      projectTest('a name that cannot be used or is taken, with the reason', () async {
+        await start(<String, String>{'box.dart': text}, open: <String>['box.dart']);
+        final (rename, said) = await pressF2('final double |size');
+        expect(said, (notice: null, message: null));
+
+        expect(await rename.submit('my size'), isNull);
+        expect(rename.error, "Field name must not contain ' '.");
+        expect(await rename.submit('class'), isNull);
+        expect(rename.error, contains('keyword'));
+        expect(await rename.submit('color'), isNull);
+        expect(rename.error, "Class 'Box' already declares field with name 'color'.");
+        expect(rename.open, isTrue);
+        expect(await texts(), <String, String>{'box.dart': text});
+
+        // The next name can be used.
+        expect((await rename.submit('width'))?.found, isNotNull);
+        expect(rename.error, isNull);
+      });
+
+      projectTest('a name of Flutter, with the reason', () async {
+        await start(<String, String>{'box.dart': text}, open: <String>['box.dart']);
+        final (rename, (:notice, :message)) = await pressF2('extends |StatelessWidget');
+
+        expect(rename.open, isFalse);
+        expect(notice, isNull);
+        expect(message, contains("'StatelessWidget' is defined outside of the project"));
+      });
+    });
+
+    // The app does not tell the server that it asks before it renames a file (`fileOperations`).
+    projectTest('the imports of a file nobody imports are known to be none', () async {
+      await start(
+        <String, String>{
+          'alone.dart': 'class Alone {}\n',
+          'box.dart': 'class Box {}\n',
+          'use.dart': "import 'box.dart';\n\nfinal a = Box();\n",
+        },
+        open: <String>['alone.dart'],
+      );
+      final none = await analysis.importsFor(from: pathOf('alone.dart'), to: pathOf('one.dart'));
+      final one = await analysis.importsFor(from: pathOf('box.dart'), to: pathOf('crate.dart'));
+
+      expect(none, isNotNull);
+      expect(none!.files, isEmpty);
+      expect(one!.files.keys, <String>[pathOf('use.dart')]);
+    });
+
+    group('closing labels', () {
+      String panel(String name) =>
+          "import 'package:flutter/widgets.dart';\n"
+          '\n'
+          'class $name extends StatelessWidget {\n'
+          '  const $name({required this.child, super.key});\n'
+          '\n'
+          '  final Widget child;\n'
+          '\n'
+          '  @override\n'
+          '  Widget build(BuildContext context) => child;\n'
+          '}\n'
+          '\n'
+          'Widget demo() => $name(\n'
+          '  child: Column(\n'
+          '    children: <Widget>[\n'
+          "      Text('one'),\n"
+          '    ],\n'
+          '  ),\n'
+          '); // end\n';
+
+      /// The labels of [panel] with [above] lines more over it.
+      Map<int, String> labels(String name, {int above = 0}) => <int, String>{
+        above + 15: '// <Widget>[]',
+        above + 16: '// Column',
+        above + 17: '// $name',
+      };
+
+      /// The labels of the tab [name] once they are [wanted], or what they are after a minute.
+      Future<Map<int, String>> shown(String name, Map<int, String> wanted) =>
+          eventually(() async => tab(name).labels.value, (labels) => mapEquals(labels, wanted));
+
+      /// The next labels the server publishes for the file [name], as the editor shows them.
+      Future<Map<int, String>> published(String name) => analysis.labels
+          .firstWhere((labels) => labels.path == pathOf(name))
+          .timeout(const Duration(minutes: 1))
+          .then((labels) => labelTexts(labels.labels));
+
+      projectTest('come for an open file, after every edit and after a sleep', () async {
+        await start(<String, String>{'panel.dart': panel('Panel')}, open: <String>['panel.dart']);
+        expect(await shown('panel.dart', labels('Panel')), labels('Panel'));
+
+        // Moved at once, and the same from the server.
+        final document = tab('panel.dart');
+        caretAt(document, '|import');
+        final moved = published('panel.dart');
+        document.editing.replaceSelection('// A panel.\n');
+        expect(document.labels.value, labels('Panel', above: 1));
+        expect(await moved, labels('Panel', above: 1));
+
+        // An edit that leaves them the same: the app relies on being sent them again.
+        for (final letter in const <String>['a', 'b', 'c']) {
+          caretAt(document, '// |end');
+          final again = published('panel.dart');
+          document.editing.replaceSelection(letter);
+          document.editing.replaceSelection(' ');
+          expect(await again, labels('Panel', above: 1), reason: letter);
+          document.editing
+            ..undo()
+            ..undo();
+          expect(await published('panel.dart'), labels('Panel', above: 1), reason: 'undo $letter');
+        }
+        expect(document.labels.value, labels('Panel', above: 1));
+
+        await analysis.sleep();
+        caretAt(document, '|// A panel.');
+        document.editing.replaceSelection('// The first file.\n');
+        expect(document.labels.value, labels('Panel', above: 2));
+        final awake = published('panel.dart');
+        analysis.wake();
+        expect(await awake, labels('Panel', above: 2));
+        expect(document.labels.value, labels('Panel', above: 2));
+      });
+
+      projectTest('follow a rename that renames the file, and its undo', () async {
+        await start(<String, String>{'panel.dart': panel('Panel')}, open: <String>['panel.dart']);
+        expect(await shown('panel.dart', labels('Panel')), labels('Panel'));
+        final plan = await planFor('class |Panel', 'Board');
+        await make(plan, renameFile: true);
+
+        expect(await texts(), <String, String>{'board.dart': panel('Board')});
+        expect(await shown('board.dart', labels('Board')), labels('Board'));
+
+        await undo();
+        expect(await texts(), <String, String>{'panel.dart': panel('Panel')});
+        expect(await shown('panel.dart', labels('Panel')), labels('Panel'));
+      });
     });
   }, skip: enabled ? false : 'Runs the real dart language-server; set DART_LSP_TEST=1');
 

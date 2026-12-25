@@ -33,6 +33,20 @@ void main() {
     expect(history.back(place('d')), place('b', 3));
   });
 
+  test('the places of a renamed file stay, back and forward', () {
+    final history = CodeNavigationHistory()
+      ..record(place('a', 1))
+      ..record(place('b'))
+      ..record(place('a', 2))
+      ..back(place('a', 3))
+      ..renameFile('/p/a.dart', '/p/z.dart');
+
+    expect(history.forward(place('b')), place('z', 3));
+    expect(history.back(null), place('b'));
+    expect(history.back(null), place('b'));
+    expect(history.back(null), place('z', 1));
+  });
+
   test('the newest 50 places are kept', () {
     final history = CodeNavigationHistory();
     for (var i = 0; i <= CodeNavigationHistory.limit; i++) {

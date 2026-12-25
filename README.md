@@ -106,6 +106,11 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
   "Wrap with…", "Extract Widget" with a name of your choice, "Organize Imports". Type to filter, Enter
   applies, and one ⌘Z takes it back. It changes the open file only. A light bulb appears beside
   the caret's line when there is something to fix there.
+- **F2** renames a name in the whole project. When more than the open file changes, a list shows the
+  files and asks first; a file named after its class can get the new name too, and its imports are
+  corrected. One ⌘Z takes it back everywhere.
+- **Closing labels**: gray notes after the closing brackets say what they close (`// Column`). They are
+  only drawn, not in the file; a switch in Settings turns them off.
 - **Snippets**: 104 for Flutter (`stl`, `stf`, `initS`, `row`, …) besides the server's own (`stful`,
   `stless`), offered from the second letter. Tab goes from stop to stop, and a stop with a choice
   opens a list. They come from [Flutter Snippets](#thanks) and [Flutter Plus](#thanks), brought up to

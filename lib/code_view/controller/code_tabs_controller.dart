@@ -195,6 +195,79 @@ final class CodeTabsController extends ChangeNotifier {
     _changed();
   }
 
+  /// Told by [replaceFile] and [_openAgain] about the document that takes the place of `old`, which
+  /// is disposed right after.
+  void Function(CodeDocument old, CodeDocument replacement)? onReplaced;
+
+  /// The tab of [from] shows [to] now, at the same place among the tabs, active if it was, with the
+  /// caret where it was. The file [from] is gone; nothing happens without a tab of it, or when that
+  /// has unsaved edits: they stay in it.
+  ///
+  /// With the [content] of [to] given, the tab changes before this returns; else [to] is read
+  /// first. Throws [io.PathNotFoundException] when it does not exist.
+  Future<void> replaceFile(String from, String to, {FileContent? content}) async {
+    if (_tabOf(from) == null) return;
+    final read = content == null
+        ? await CodeDocument.open(to, files: _files)
+        : CodeDocument.read(to, content, files: _files);
+    final old = _tabOf(from);
+    if (old == null || old.unsaved) return read.dispose();
+    // It can have been opened under its new name already.
+    final other = _tabOf(to);
+    final replacement = other ?? read;
+    if (other == null) {
+      read.addListener(notifyListeners);
+      _copyCaret(old, read);
+    } else {
+      read.dispose();
+      _tabs.remove(other);
+    }
+    _replace(old, replacement);
+  }
+
+  /// Puts [replacement], which is listened to already, in the place of [old] and disposes that.
+  void _replace(CodeDocument old, CodeDocument replacement) {
+    _tabs[_tabs.indexOf(old)] = replacement;
+    if (identical(old, _active)) _active = replacement;
+    onReplaced?.call(old, replacement);
+    old
+      ..removeListener(notifyListeners)
+      ..dispose();
+    _changed();
+  }
+
+  /// The file of [old], which could not be shown as text, changed: its tab shows the text if there
+  /// is one now. An agent can have been halfway through writing it when it was opened.
+  Future<void> _openAgain(CodeDocument old) async {
+    final CodeDocument read;
+    try {
+      read = await CodeDocument.open(old.path, files: _files);
+    } on io.PathNotFoundException {
+      return;
+    }
+    if (read.kind != CodeDocumentKind.text || !_tabs.contains(old)) return read.dispose();
+    read.addListener(notifyListeners);
+    _replace(old, read);
+    // A change during the read was told to [old].
+    await read.onDiskChange(FileChangeKind.modified);
+  }
+
+  /// Puts the caret of [to] where that of [from] is, as far as the text goes.
+  void _copyCaret(CodeDocument from, CodeDocument to) {
+    final editing = to.editing;
+    int line(int index) => index.clamp(0, editing.codeLines.length - 1);
+    int column(int index, int offset) =>
+        offset.clamp(0, editing.codeLines[line(index)].text.length);
+    // In lines of the document: [from] can have folded blocks.
+    final selection = from.editing.unfoldLineSelection;
+    editing.selection = selection.copyWith(
+      baseIndex: line(selection.baseIndex),
+      baseOffset: column(selection.baseIndex, selection.baseOffset),
+      extentIndex: line(selection.extentIndex),
+      extentOffset: column(selection.extentIndex, selection.extentOffset),
+    );
+  }
+
   /// Closes the tab of [path]; a tab with unsaved edits stays (and `false` is returned) unless
   /// [discard].
   bool close(String path, {bool discard = false}) {
@@ -263,7 +336,12 @@ final class CodeTabsController extends ChangeNotifier {
     for (final document in List<CodeDocument>.of(_tabs)) {
       if (document.path == change.path ||
           (change.kind == FileChangeKind.deleted && p.isWithin(change.path, document.path))) {
-        document.onDiskChange(change.kind).ignore();
+        switch (document.kind) {
+          case CodeDocumentKind.text || CodeDocumentKind.image:
+            document.onDiskChange(change.kind).ignore();
+          case CodeDocumentKind.notText || CodeDocumentKind.tooLarge || CodeDocumentKind.unreadable:
+            _openAgain(document).ignore();
+        }
       }
     }
   }

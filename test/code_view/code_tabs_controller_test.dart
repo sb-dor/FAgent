@@ -118,6 +118,111 @@ void main() {
     expect(dirty.changedOnDisk, isTrue);
   });
 
+  test('a tab with only a fold counts as saved and closes without a question', () async {
+    final tabs = create();
+    final document = await tabs.open(main);
+
+    document.editing.collapseChunk(0, 3);
+
+    expect(tabs.unsavedCount, 0);
+    expect(tabs.close(main), isTrue);
+  });
+
+  test('two quick writes of the agent are no conflict', () async {
+    final tabs = create();
+    final document = await tabs.open(main);
+    final reads = <Completer<void>>[];
+    files.onRead = (_) {
+      final read = Completer<void>();
+      reads.add(read);
+      return read.future;
+    };
+    for (final text in <String>['first\n', 'second\n']) {
+      files.put(main, text, notify: false);
+      changes.add(const FileChange(path: main, kind: FileChangeKind.modified));
+      await pumpEventQueue();
+    }
+    files.onRead = null;
+    for (final read in reads) {
+      read.complete();
+      await pumpEventQueue();
+    }
+
+    expect(document.editing.text, 'second\n');
+    expect((document.dirty, document.changedOnDisk), (false, false));
+  });
+
+  group('a file opened half-written', () {
+    const change = FileChange(path: main, kind: FileChangeKind.modified);
+
+    test('shows its text once it is whole, at its place and active', () async {
+      files.notText.add(main);
+      final tabs = create();
+      final half = await tabs.open(main);
+      await tabs.open(pubspec);
+      tabs.activate(main);
+      expect(half.kind, CodeDocumentKind.notText);
+
+      files
+        ..notText.clear()
+        ..put(main, 'whole\n', notify: false);
+      changes.add(change);
+      await pumpEventQueue();
+
+      expect(tabs.tabs.map((tab) => tab.path), <String>[main, pubspec]);
+      expect(tabs.active, same(tabs.tabs.first));
+      expect(tabs.active!.editing.text, 'whole\n');
+      expect(half.disposed, isTrue);
+    });
+
+    test('shows the last version when it was written again during that read', () async {
+      files.notText.add(main);
+      final tabs = create();
+      await tabs.open(main);
+      final read = Completer<void>();
+      files
+        ..notText.clear()
+        ..onRead = ((_) => read.future);
+      changes.add(change);
+      await pumpEventQueue();
+      files
+        ..onRead = null
+        ..put(main, 'last\n', notify: false);
+      changes.add(change);
+      read.complete();
+      await pumpEventQueue();
+
+      final document = tabs.tabs.single;
+      expect(document.editing.text, 'last\n');
+      expect(document.stamp, files.stamps[main]);
+      expect(document.changedOnDisk, isFalse);
+    });
+
+    test('keeps its tab while it is not text, or is closed or deleted meanwhile', () async {
+      files.notText.add(main);
+      final tabs = create();
+      final binary = await tabs.open(main);
+
+      changes.add(change);
+      await pumpEventQueue();
+      expect(tabs.tabs, <CodeDocument>[binary]);
+      expect(binary.disposed, isFalse);
+
+      files.remove(main, notify: false);
+      changes.add(change);
+      await pumpEventQueue();
+      expect(tabs.tabs, <CodeDocument>[binary]);
+
+      files
+        ..notText.clear()
+        ..put(main, 'whole\n', notify: false);
+      changes.add(change);
+      tabs.close(main);
+      await pumpEventQueue();
+      expect(tabs.tabs, isEmpty);
+    });
+  });
+
   test('a watch error keeps the tabs', () async {
     final tabs = create();
     await tabs.open(main);
@@ -301,6 +406,118 @@ void main() {
     document.editing.replaceSelection('x');
 
     expect(notified, greaterThan(0));
+  });
+
+  group('replaceFile', () {
+    const app = '$root/lib/app.dart';
+
+    test('the tab shows the new file at its place, active, with its caret', () async {
+      files.put('$root/last.dart', 'x\n', notify: false);
+      final tabs = create();
+      await tabs.open(pubspec);
+      final old = await tabs.open(main, line: 3, column: 1);
+      await tabs.open('$root/last.dart');
+      tabs.activate(main);
+      await files.rename(main, app);
+      var notified = 0;
+      tabs.addListener(() => notified++);
+
+      await tabs.replaceFile(main, app);
+
+      expect(tabs.tabs.map((tab) => tab.path), <String>[pubspec, app, '$root/last.dart']);
+      expect(tabs.active, same(tabs.tabs[1]));
+      expect(tabs.active!.editing.text, 'a\nb\nc\nd\n');
+      expect(
+        tabs.active!.editing.selection,
+        const CodeLineSelection.collapsed(index: 2, offset: 1),
+      );
+      expect(old.disposed, isTrue);
+      expect(notified, 1);
+      await Future<void>.delayed(CodeTabsController.saveDelay * 1.2);
+      expect(state.states[1]!.tabs, <String>['pubspec.yaml', 'lib/app.dart', 'last.dart']);
+      expect(state.states[1]!.activeTab, 'lib/app.dart');
+    });
+
+    test('a tab that is not active does not become it', () async {
+      final tabs = create();
+      await tabs.open(main);
+      await tabs.open(pubspec);
+      await files.rename(main, app);
+
+      await tabs.replaceFile(main, app);
+
+      expect(tabs.active?.path, pubspec);
+    });
+
+    test('the caret stays on its line when a block above it is folded', () async {
+      final tabs = create();
+      final document = await tabs.open(main, line: 4);
+      document.editing.collapseChunk(0, 3);
+      await files.rename(main, app);
+
+      await tabs.replaceFile(main, app);
+
+      expect(tabs.active!.editing.selection.extentIndex, 3);
+    });
+
+    test('a fold does not keep the old tab when the new file has another text', () async {
+      final tabs = create();
+      (await tabs.open(main)).editing.collapseChunk(0, 3);
+      await files.rename(main, app);
+      files.put(app, 'new\n', notify: false);
+
+      await tabs.replaceFile(main, app);
+
+      expect(tabs.tabs.single.path, app);
+      expect(tabs.active!.editing.text, 'new\n');
+    });
+
+    test('with the content given the tab changes before the call returns', () async {
+      final tabs = create();
+      await tabs.open(main);
+      await files.rename(main, app);
+
+      final replaced = tabs.replaceFile(main, app, content: await files.read(app));
+
+      expect(tabs.tabs.single.path, app);
+      await replaced;
+    });
+
+    test('typing while the new file is read is kept in the old tab', () async {
+      final tabs = create();
+      final document = await tabs.open(main);
+      await files.rename(main, app);
+
+      final replaced = tabs.replaceFile(main, app);
+      document.editing.replaceSelection('x');
+      await replaced;
+
+      expect(tabs.tabs, <CodeDocument>[document]);
+      expect(document.editing.text, startsWith('x'));
+    });
+
+    test('a file that got its own tab meanwhile has one tab, at the place of the old', () async {
+      final tabs = create();
+      await tabs.open(main);
+      await tabs.open(pubspec);
+      await files.rename(main, app);
+      final other = await tabs.open(app);
+
+      await tabs.replaceFile(main, app);
+
+      expect(tabs.tabs, <Object>[same(other), same(tabs.tabs.last)]);
+      expect(tabs.tabs.map((tab) => tab.path), <String>[app, pubspec]);
+      expect(tabs.active, same(other));
+    });
+
+    test('a file without a tab gets none', () async {
+      final tabs = create();
+      await files.rename(main, app);
+
+      await tabs.replaceFile(main, app);
+
+      expect(tabs.tabs, isEmpty);
+    });
   });
 
   group('openAll', () {

@@ -121,6 +121,14 @@ class GeneralSettingsSection extends StatelessWidget {
                 onChanged: (value) => controller.update((s) => s.copyWith(formatOnSave: value)),
               ),
             ),
+            SettingsRow(
+              label: localization.settingsClosingLabels,
+              hint: localization.settingsClosingLabelsHint,
+              control: Switch(
+                value: settings.closingLabels,
+                onChanged: (value) => controller.update((s) => s.copyWith(closingLabels: value)),
+              ),
+            ),
             const BuiltinSnippetsRow(),
             const UserSnippetsRow(),
             SettingsRow(

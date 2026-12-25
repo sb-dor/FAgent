@@ -26,6 +26,12 @@ const Set<String> _contextual = <String>{
 /// What comes after a name, and hardly ever after a [_contextual] keyword.
 const String _followsName = '.,;)]}:?!+-*/%&|=<>[';
 
+/// Whether the name at [position] of the Dart [text], which begins there, is that of a parameter in
+/// `{super.name}` of a constructor; also at its `super`. A member in a map or a set, as in
+/// `f({super.name})`, is none.
+bool isNamedSuperParameter(String text, LspPosition position) =>
+    DartNames._withMarks(text)._isNamedSuperParameter(position);
+
 /// {@template dart_names}
 /// The names in a Dart text whose lines end with `\n`: identifiers in code and in the
 /// interpolations of strings, without the keywords. It is a lexer, not a parser: one pass over the
@@ -36,7 +42,11 @@ const String _followsName = '.,;)]}:?!+-*/%&|=<>[';
 /// {@endtemplate}
 final class DartNames {
   /// {@macro dart_names}
-  DartNames(this._text) {
+  DartNames(this._text) : _marks = null {
+    _read();
+  }
+
+  DartNames._withMarks(this._text) : _marks = <int>[] {
     _read();
   }
 
@@ -48,6 +58,10 @@ final class DartNames {
   /// Where each word starts and ends, in order; keywords are told apart in [at].
   final List<int> _starts = <int>[];
   final List<int> _ends = <int>[];
+
+  /// Where the brackets and the other signs of the code are, in order, without `.`, `@`, `<` and
+  /// `>`; `null` when they are not asked for.
+  final List<int>? _marks;
 
   /// The name that holds the character at [position]; `null` when there is none.
   LspRange? at(LspPosition position) {
@@ -76,6 +90,66 @@ final class DartNames {
       end: LspPosition(line: line, character: end - _lines[line]),
     );
   }
+
+  /// See [isNamedSuperParameter].
+  bool _isNamedSuperParameter(LspPosition position) {
+    final LspPosition(:line, :character) = position;
+    if (line >= _lines.length) return false;
+    final word = _starts.indexOf(_lines[line] + character);
+    if (word < 0) return false;
+    final int parameter;
+    if (_wordAt(word) == 'super') {
+      parameter = _starts[word];
+    } else if (word > 0 &&
+        _wordAt(word - 1) == 'super' &&
+        _text.substring(_ends[word - 1], _starts[word]).trim() == '.') {
+      parameter = _starts[word - 1];
+    } else {
+      return false;
+    }
+
+    final marks = _marks!;
+    var i = marks.lastIndexWhere((mark) => mark < parameter);
+    String at(int index) => _text[marks[index]];
+
+    /// The innermost bracket open at [i], which goes before it; empty when there is none.
+    String opening() {
+      var closed = 0;
+      while (i >= 0) {
+        final mark = at(i--);
+        if (')]}'.contains(mark)) closed++;
+        if ('([{'.contains(mark) && --closed < 0) return mark;
+      }
+      return '';
+    }
+
+    if (opening() != '{' || opening() != '(') return false;
+    var before = i;
+    final body = opening();
+    // In the header of a class; no other code outside of one can say `super`.
+    if (body.isEmpty) return true;
+    if (body != '{' || opening().isNotEmpty) return false;
+    // In the body of a class: a member begins with the name before the `(`, or this is a call.
+    for (var closed = 0; before >= 0; before--) {
+      switch (at(before)) {
+        // An annotation has arguments.
+        case ')':
+          closed++;
+        case '(' when closed > 0:
+          closed--;
+        case _ when closed > 0:
+          break;
+        case '{' || '}' || ';':
+          return true;
+        case _:
+          return false;
+      }
+    }
+    // The brackets do not match.
+    return false;
+  }
+
+  String _wordAt(int index) => _text.substring(_starts[index], _ends[index]);
 
   /// Whether the word at [index] is not a keyword.
   bool _isName(int index) {
@@ -172,6 +246,7 @@ final class DartNames {
           i += at(i + 1) == _newline ? 1 : 2;
         } else if (unit == _dollar && at(i + 1) == _openBrace) {
           braces.add(0);
+          _marks?.add(i + 1);
           i += 2;
         } else if (unit == _dollar && _isWord(at(i + 1)) && !_isDigit(at(i + 1))) {
           _starts.add(++i);
@@ -210,6 +285,7 @@ final class DartNames {
             braces.removeLast();
           }
         }
+        if (_marks case final marks? when !_unmarked.contains(text[i])) marks.add(i);
         i++;
       }
     }
@@ -236,6 +312,8 @@ final class DartNames {
     }
     return i;
   }
+
+  static const String _unmarked = ' \t\r.@<>';
 
   static const int _newline = 0x0A;
   static const int _dollar = 0x24;

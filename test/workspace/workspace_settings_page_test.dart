@@ -123,13 +123,14 @@ void main() {
       await disposeTestApp(tester, dependencies);
     });
 
-    testWidgets('snippets and licences come below format on save', (tester) async {
+    testWidgets('what helps in the editor comes below format on save', (tester) async {
       await openSettings(tester, 'general');
       final rows = tester.widgetList<SettingsRow>(find.byType(SettingsRow));
       expect(
         rows.map((row) => row.label).skipWhile((label) => !label.startsWith('Format')),
         <String>[
           'Format Dart files on save',
+          'Closing labels',
           'Flutter snippets',
           'My snippets',
           'Open-source licences',
@@ -139,7 +140,9 @@ void main() {
     });
   });
 
-  testWidgets('the Code view follows the settings for formatting and snippets', (tester) async {
+  testWidgets('the Code view follows the settings for formatting, snippets and labels', (
+    tester,
+  ) async {
     await openSettings(tester, 'general');
     final codeViews = dependencies.codeViews;
     expect((codeViews.formatOnSave(), codeViews.builtinSnippets()), (true, true));
@@ -151,6 +154,11 @@ void main() {
     _settings(tester).update((s) => s.copyWith(formatOnSave: false, flutterSnippets: true));
     await _settle(tester);
     expect((codeViews.formatOnSave(), codeViews.builtinSnippets()), (false, true));
+
+    expect(codeViews.closingLabels.value, isTrue);
+    _settings(tester).update((s) => s.copyWith(closingLabels: false));
+    await _settle(tester);
+    expect(codeViews.closingLabels.value, isFalse);
     await disposeTestApp(tester, dependencies);
   });
 

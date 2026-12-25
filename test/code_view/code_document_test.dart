@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' as io;
 
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
@@ -134,6 +135,115 @@ void main() {
 
       document.editing.undo();
       expect(document.dirty, isFalse);
+    });
+
+    test('a fold is no unsaved text, an edit is, folded or not', () async {
+      files.put(path, 'a {\nb\n}\nc', notify: false);
+      final document = await CodeDocument.open(path, files: files);
+      expect(document.unsaved, isFalse);
+
+      document.editing.collapseChunk(0, 2);
+      expect(document.unsaved, isFalse);
+
+      type(document, 'x');
+      expect(document.unsaved, isTrue);
+      document.unfoldAll();
+      expect(document.unsaved, isTrue);
+      await document.save();
+      expect(document.unsaved, isFalse);
+    });
+
+    test('folding and unfolding a block of a long file is no edit', () async {
+      final long = <String>[
+        for (var i = 0; i < 1250; i++) ...<String>['void f$i() {', '  a;', '  b;', '}'],
+      ].join('\n');
+      files.put(path, long, notify: false);
+      final document = await CodeDocument.open(path, files: files);
+      var notified = 0;
+      document.addListener(() => notified++);
+
+      for (final line in <int>[4, 300, 4000]) {
+        document.editing.collapseChunk(line, line + 3);
+        expect(document.dirty, isFalse, reason: 'folded at $line');
+      }
+      document.unfoldAll();
+
+      expect(document.dirty, isFalse);
+      expect(notified, 0);
+    });
+
+    test('an edit is dirty inside, above and below a fold, and taken back it is not', () async {
+      files.put(path, 'a {\nb {\nc\n}\n}\nd', notify: false);
+      final document = await CodeDocument.open(path, files: files);
+      document.editing
+        ..collapseChunk(1, 3)
+        ..collapseChunk(0, 3);
+
+      for (final line in <int>[0, 1, 2]) {
+        document.editing.selection = CodeLineSelection.collapsed(index: line, offset: 0);
+        type(document, 'x');
+        expect(document.dirty, isTrue, reason: 'typed in the visible line $line');
+        document.editing.deleteBackward();
+        expect(document.dirty, isFalse, reason: 'deleted in the visible line $line');
+      }
+
+      document.unfoldAll();
+      document.editing.selection = const CodeLineSelection.collapsed(index: 2, offset: 0);
+      type(document, 'x');
+      document.editing.collapseChunk(1, 3);
+      expect(document.dirty, isTrue, reason: 'the edit is in the folded block');
+    });
+
+    test('a character typed and deleted in a long file leaves it clean', () async {
+      files.put(path, List<String>.generate(5000, (i) => 'line $i').join('\n'), notify: false);
+      final document = await CodeDocument.open(path, files: files);
+      document.editing.selection = const CodeLineSelection.collapsed(index: 4000, offset: 0);
+
+      type(document, 'x');
+      expect(document.dirty, isTrue);
+      document.editing.deleteBackward();
+
+      expect(document.dirty, isFalse);
+    });
+
+    test('a save waits until nothing holds the document, however often it is held', () async {
+      final document = await CodeDocument.open(path, files: files);
+      type(document, 'x');
+      await document.hold();
+      final saving = document.save();
+
+      document.letGo();
+      await document.hold();
+      await pumpEventQueue();
+      expect(files.writes, isEmpty);
+
+      document.letGo();
+      await saving;
+      expect(files.writes, hasLength(1));
+    });
+
+    test('after a hold only a document with the restored text has its stamp', () async {
+      final same = await CodeDocument.open(path, files: files);
+      final other = await CodeDocument.open(path, files: files);
+      type(other, 'typed');
+      files.put(path, 'changed', notify: false);
+      final changed = await CodeDocument.open(path, files: files);
+      final documents = <CodeDocument>[same, other, changed];
+      for (final document in documents) {
+        await document.hold();
+      }
+      files.put(path, 'one\r\ntwo\n', notify: false);
+      final restored = await files.read(path);
+      final old = changed.stamp;
+
+      for (final document in documents) {
+        document.letGo(restored: restored);
+      }
+
+      expect(same.stamp, restored.stamp);
+      // What was typed is on top of the restored text.
+      expect(other.stamp, restored.stamp);
+      expect(changed.stamp, old);
     });
 
     test('moving the caret is not an edit', () async {
@@ -299,6 +409,112 @@ void main() {
       expect(files.files[path], 'xtheirs\n');
     });
 
+    test('two reloads at once are no conflict', () async {
+      final document = await CodeDocument.open(path, files: files);
+      files.put(path, 'theirs\n', notify: false);
+
+      await Future.wait(<Future<void>>[
+        document.onDiskChange(FileChangeKind.modified),
+        document.onDiskChange(FileChangeKind.modified),
+      ]);
+
+      expect(document.editing.text, 'theirs\n');
+      expect(document.dirty, isFalse);
+      expect(document.changedOnDisk, isFalse);
+    });
+
+    test('two reloads of different versions show the last one and are no conflict', () async {
+      final document = await CodeDocument.open(path, files: files);
+      // Each read waits, and the answers are let go in the order given.
+      for (final order in <List<int>>[
+        <int>[0, 1],
+        <int>[1, 0],
+      ]) {
+        final reads = <Completer<void>>[];
+        files
+          ..onRead = (_) {
+            final read = Completer<void>();
+            reads.add(read);
+            return read.future;
+          }
+          ..put(path, 'first $order\n', notify: false);
+        final first = document.onDiskChange(FileChangeKind.modified);
+        await pumpEventQueue();
+        files.put(path, 'second $order\n', notify: false);
+        final second = document.onDiskChange(FileChangeKind.modified);
+        await pumpEventQueue();
+        for (final read in order) {
+          if (read < reads.length) reads[read].complete();
+          await pumpEventQueue();
+        }
+        files.onRead = null;
+        for (final read in reads) {
+          if (!read.isCompleted) read.complete();
+        }
+        await Future.wait(<Future<void>>[first, second]);
+
+        expect(document.editing.text, 'second $order\n');
+        expect(document.stamp, files.stamps[path]);
+        expect((document.dirty, document.changedOnDisk), (false, false));
+      }
+    });
+
+    test('a fold during a reload is no conflict', () async {
+      files.put(path, 'a {\nb\n}\nc', notify: false);
+      final slow = _SlowFiles(files, readDelay: const Duration(milliseconds: 20));
+      final document = await CodeDocument.open(path, files: slow);
+      files.put(path, 'agent\n', notify: false);
+
+      final reloading = document.onDiskChange(FileChangeKind.modified);
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      document.editing.collapseChunk(0, 2);
+      await reloading;
+
+      expect(document.editing.text, 'agent\n');
+      expect(document.changedOnDisk, isFalse);
+    });
+
+    test('a save during a reload is not undone by what was read before it', () async {
+      final document = await CodeDocument.open(path, files: files);
+      final read = Completer<void>();
+      files
+        ..onRead = ((_) => read.future)
+        ..put(path, 'agent\n', notify: false);
+      final reloading = document.onDiskChange(FileChangeKind.modified);
+      await pumpEventQueue();
+      type(document, 'mine ');
+      files.onRead = null;
+      await document.save(overwrite: true);
+      read.complete();
+      await reloading;
+
+      expect(document.editing.text, 'mine one\ntwo\n');
+      expect((document.dirty, document.changedOnDisk), (false, false));
+      expect(document.stamp, files.stamps[path]);
+    });
+
+    test('a file read half-written is read again when it is whole', () async {
+      final document = await CodeDocument.open(path, files: files);
+      final half = Completer<void>();
+      files
+        ..onRead = ((_) => half.future)
+        ..put(path, 'half', notify: false);
+      final first = document.onDiskChange(FileChangeKind.modified);
+      await pumpEventQueue();
+      // The rest is written, and told of, while the first half is read.
+      files
+        ..onRead = null
+        ..put(path, 'whole\n', notify: false);
+      final second = document.onDiskChange(FileChangeKind.modified);
+      await pumpEventQueue();
+      half.completeError(const FileNotTextException(path));
+      await Future.wait(<Future<void>>[first, second]);
+
+      expect(document.editing.text, 'whole\n');
+      expect(document.error, isNull);
+      expect(document.dirty, isFalse);
+    });
+
     test('a reload of the same text is clean', () async {
       final document = await CodeDocument.open(path, files: files);
       files.put(path, 'one\ntwo\n', notify: false);
@@ -325,6 +541,27 @@ void main() {
       expect(document.editing.text, 'theirs\n');
       expect(document.dirty, isFalse);
       expect(document.changedOnDisk, isFalse);
+    });
+
+    test('theirs, written again while it is read, is the last version', () async {
+      final document = await CodeDocument.open(path, files: files);
+      type(document, 'mine ');
+      final read = Completer<void>();
+      files
+        ..onRead = ((_) => read.future)
+        ..put(path, 'theirs\n', notify: false);
+      final reloading = document.reloadFromDisk();
+      await pumpEventQueue();
+      files
+        ..onRead = null
+        ..put(path, 'theirs again\n', notify: false);
+      await document.onDiskChange(FileChangeKind.modified);
+      read.complete();
+      await reloading;
+
+      expect(document.editing.text, 'theirs again\n');
+      expect(document.stamp, files.stamps[path]);
+      expect((document.dirty, document.changedOnDisk), (false, false));
     });
 
     test('keepMine then save overwrites', () async {
@@ -412,7 +649,8 @@ final class _UnreadableFiles implements ICodeFilesRepository {
   Future<List<FileNode>> list(String root, String dir) => _files.list(root, dir);
 
   @override
-  Stream<FileChange> watch(String root) => _files.watch(root);
+  Stream<FileChange> watch(String root, {OnFileEvent? onEvent}) =>
+      _files.watch(root, onEvent: onEvent);
 
   @override
   Future<FileContent> read(String path) async => throw io.FileSystemException(
@@ -429,6 +667,12 @@ final class _UnreadableFiles implements ICodeFilesRepository {
     writes++;
     return _files.write(path, text, expected: expected);
   }
+
+  @override
+  Future<void> rename(String from, String to) => _files.rename(from, to);
+
+  @override
+  Future<String> realPath(String path) => _files.realPath(path);
 }
 
 /// [MemoryCodeFilesRepository] whose writes wait a little, so a change can arrive during one.
@@ -444,7 +688,8 @@ final class _SlowFiles implements ICodeFilesRepository {
   Future<List<FileNode>> list(String root, String dir) => _files.list(root, dir);
 
   @override
-  Stream<FileChange> watch(String root) => _files.watch(root);
+  Stream<FileChange> watch(String root, {OnFileEvent? onEvent}) =>
+      _files.watch(root, onEvent: onEvent);
 
   @override
   Future<FileContent> read(String path) async {
@@ -461,4 +706,10 @@ final class _SlowFiles implements ICodeFilesRepository {
     await Future<void>.delayed(const Duration(milliseconds: 20));
     return _files.write(path, text, expected: expected);
   }
+
+  @override
+  Future<void> rename(String from, String to) => _files.rename(from, to);
+
+  @override
+  Future<String> realPath(String path) => _files.realPath(path);
 }

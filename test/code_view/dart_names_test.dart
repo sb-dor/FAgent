@@ -209,4 +209,91 @@ void main() {
       expect(_words('a } b'), <String>['a', 'b']);
     });
   });
+
+  group('a named super parameter', () {
+    /// Whether each name after `super.` in [text], or the word `super` with [atSuper], is one.
+    List<String> namedIn(String text, {bool atSuper = false}) => <String>[
+      for (final match in RegExp(r'super\s*\.\s*(\w+)').allMatches(text))
+        if (isNamedSuperParameter(text, () {
+          final offset = atSuper ? match.start : match.end - match.group(1)!.length;
+          final above = text.substring(0, offset).split('\n');
+          return LspPosition(line: above.length - 1, character: above.last.length);
+        }()))
+          match.group(1)!,
+    ];
+
+    String inClass(String members) => 'class Sub<T> extends Base with M {\n$members\n}\n';
+
+    test('is in the braces of the parameters of a constructor', () {
+      for (final MapEntry(key: member, value: names) in <String, List<String>>{
+        'const Wid({super.key, required super.title, super.count = 1});': <String>[
+          'key',
+          'title',
+          'count',
+        ],
+        'Sub(super.a, [super.b]);': <String>[],
+        'Sub(super.a, {super.b});': <String>['b'],
+        'Sub.of({int? super.onTap(int x)?, super.key});': <String>['onTap', 'key'],
+        'Sub({super.onTap({int? x}), super.key});': <String>['onTap', 'key'],
+        'Sub({void Function({int x})? cb, this.m = const {1: "}"}, super.key});': <String>['key'],
+        'Sub({@Old("super.") super . key});': <String>['key'],
+        '/// It\'s (one.\n  @old\n  @Old("x", y: <int>[1])\n  external const factory Sub({super.key});':
+            <String>['key'],
+        'final a = 1;\n  Sub({\n    // (a\n    super.key, /* { */\n  }) : b = {1}, super() {}':
+            <String>['key'],
+        'Sub.a() : b = 1 {}\n  Sub.b({super.key});': <String>['key'],
+        'void f() {}\n  Sub({super.key});': <String>['key'],
+        "final a = '\${{1}}';\n  Sub({super.key});": <String>['key'],
+      }.entries) {
+        expect(namedIn(inClass(member)), names, reason: member);
+      }
+    });
+
+    test('is in the header of a class', () {
+      expect(namedIn('class const Pri<T>(super.a, {super.key}) extends B;'), <String>['key']);
+      // The server says that the parameter is declared at `super`.
+      expect(namedIn('class const Pri(super.a, {super.key});', atSuper: true), <String>['key']);
+    });
+
+    test('is not a member in a map or a set', () {
+      for (final code in <String>[
+        "g({...super.toJson(), 'id': id})",
+        "g({'a': x ?? super.name()})",
+        'g({if (x) super.name()})',
+        'g({super.name})',
+        'Sub({super.name})',
+        'g(1, {super.name: 1})',
+      ]) {
+        for (final member in <String>[
+          'void f() { $code; }',
+          'f() => $code;',
+          'late final f = $code;',
+          'late final f = x ? {1} : $code;',
+          'late final f = h(1) + $code;',
+          "late final f = '\${$code}';",
+          'Sub(super.a) { $code; }',
+          "final a = '\${1}';\n  void f() { $code; }",
+        ]) {
+          expect(namedIn(inClass(member)), isEmpty, reason: member);
+        }
+      }
+    });
+
+    test('is looked for in unfinished code too', () {
+      expect(namedIn('class A { [ ) Sub({super.x'), isEmpty);
+      expect(namedIn('class A {\n  Sub({super.x'), <String>['x']);
+      expect(namedIn(')]} super.x'), isEmpty);
+    });
+
+    test('is not another name, nor in a string, a comment or past the end', () {
+      const text = 'class A {\n  A({this.a, int b, xsuper.c}); // ({super.d\n}';
+      for (final name in <String>['a,', 'b,', 'c}', 'd']) {
+        final above = text.substring(0, text.lastIndexOf(name)).split('\n');
+        final position = LspPosition(line: above.length - 1, character: above.last.length);
+        expect(isNamedSuperParameter(text, position), isFalse, reason: name);
+      }
+      expect(isNamedSuperParameter(text, const LspPosition(line: 9, character: 0)), isFalse);
+      expect(isNamedSuperParameter('', const LspPosition(line: 0, character: 5)), isFalse);
+    });
+  });
 }

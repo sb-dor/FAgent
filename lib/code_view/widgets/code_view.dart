@@ -11,11 +11,15 @@ import 'package:flutter_code_agent/code_view/controller/code_document.dart';
 import 'package:flutter_code_agent/code_view/controller/code_navigation_controller.dart';
 import 'package:flutter_code_agent/code_view/controller/code_workspace.dart';
 import 'package:flutter_code_agent/code_view/models/code_file.dart';
+import 'package:flutter_code_agent/code_view/models/rename_plan.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_analysis_footer.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_editor_view.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_explorer.dart';
+import 'package:flutter_code_agent/code_view/widgets/code_field_overlay.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_file_bars.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_references_dialog.dart';
+import 'package:flutter_code_agent/code_view/widgets/code_rename_dialog.dart';
+import 'package:flutter_code_agent/code_view/widgets/code_rename_notice.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_tab_bar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -68,6 +72,9 @@ class _CodeViewState extends State<CodeView> {
   /// Whether an editor that appears takes the focus (see [CodeView.autofocus]).
   late bool _autofocus = widget.autofocus;
 
+  /// The room the messages of renames take at the bottom.
+  final ValueNotifier<double> _noticesRoom = ValueNotifier<double>(0);
+
   @override
   void initState() {
     super.initState();
@@ -81,6 +88,12 @@ class _CodeViewState extends State<CodeView> {
       _packageLabel = null;
       _loadLabels();
     }
+  }
+
+  @override
+  void dispose() {
+    _noticesRoom.dispose();
+    super.dispose();
   }
 
   void _loadLabels() {
@@ -178,6 +191,44 @@ class _CodeViewState extends State<CodeView> {
     return chosen == null || await workspace.openAll(chosen);
   }
 
+  /// Prepares the rename [found] in the tab [document]; gives what goes on with it.
+  Future<VoidCallback?> _planRename(CodeDocument document, CodeRenameFound found) async {
+    final workspace = _workspace;
+    final plan = await workspace.planRename(found, caretPath: document.path);
+    if (!mounted || !_isUserIn(workspace, document) || !found.isCurrent()) return null;
+    if (plan == null) return workspace.renames.sayOutdated;
+    return () => _rename(workspace, document, found, plan).ignore();
+  }
+
+  /// Makes the rename of [plan]. When more than the text of [document] changes, or there is a
+  /// warning, the list asks first.
+  Future<void> _rename(
+    CodeWorkspace workspace,
+    CodeDocument document,
+    CodeRenameFound found,
+    RenamePlan plan,
+  ) async {
+    if (!mounted) return;
+    var renameFile = false;
+    if (plan.needsList) {
+      final answer = await showRenameList(context, plan, root: workspace.root);
+      if (answer == null || !mounted || !identical(workspace, _workspace)) return;
+      // An agent wrote meanwhile.
+      if (!found.isCurrent() || !workspace.isDiskAsAsked(found)) {
+        return workspace.renames.sayOutdated();
+      }
+      renameFile = answer.renameFile;
+    }
+    await workspace.renames.make(plan, renameFile: renameFile, shown: document.path);
+  }
+
+  /// Whether the code of [document] is still shown and nothing else in the app has the focus. When
+  /// the window loses it, the user can come back to the answer.
+  bool _isUserIn(CodeWorkspace workspace, CodeDocument document) =>
+      identical(workspace, _workspace) &&
+      identical(document, workspace.tabs.active) &&
+      (workspace.viewOf(document).focus.hasFocus || isFocusNowhere);
+
   /// A question with [answers] as buttons, the last one the default.
   Future<T?> _ask<T>({required String title, required List<(T?, String)> answers}) => showDialog<T>(
     context: context,
@@ -247,15 +298,19 @@ class _CodeViewState extends State<CodeView> {
     final active = tabs.active;
     if (active == null) {
       final localization = Localization.of(context);
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        excludeFromSemantics: true,
-        // With no editor to click into, a click gives the keyboard to the pane.
-        onTap: () => FocusScope.of(context, createDependency: false).requestFocus(),
-        child: Center(
-          child: Text(
-            widget.showExplorer ? localization.codeEmptyHint : localization.codeEmptyHintNoExplorer,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: context.colors.muted),
+      return _withNotices(
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          // With no editor to click into, a click gives the keyboard to the pane.
+          onTap: () => FocusScope.of(context, createDependency: false).requestFocus(),
+          child: Center(
+            child: Text(
+              widget.showExplorer
+                  ? localization.codeEmptyHint
+                  : localization.codeEmptyHintNoExplorer,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: context.colors.muted),
+            ),
           ),
         ),
       );
@@ -263,6 +318,13 @@ class _CodeViewState extends State<CodeView> {
     // The first file is on screen after this frame: the next one was opened by the user.
     if (!_autofocus) WidgetsBinding.instance.addPostFrameCallback((_) => _autofocus = true);
     final view = _workspace.viewOf(active);
+    if (view.keptPlace != null || view.takesFocus != null) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => view
+          ..keptPlace = null
+          ..takesFocus = null,
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -281,17 +343,23 @@ class _CodeViewState extends State<CodeView> {
         if (active.kind == CodeDocumentKind.text && active.error != null)
           CodeErrorLine(message: active.error!),
         Expanded(
-          child: switch (active.kind) {
+          child: _withNotices(switch (active.kind) {
             CodeDocumentKind.text => CodeEditorView(
               key: ObjectKey(active),
               document: active,
               find: view.find,
               scroll: view.scroll,
               focus: view.focus,
-              autofocus: _autofocus,
+              autofocus: view.takesFocus ?? _autofocus,
+              revealCaret: view.keptPlace != active.editing.selection,
               onSave: () => _save(active).ignore(),
               analysis: _workspace.analysis,
               onJump: _jump,
+              onRename: (found) => _planRename(active, found),
+              changes: _workspace.changes,
+              onUndo: (change, {required redo}) =>
+                  _workspace.renames.undo(change, redo: redo, shown: active),
+              messageInset: _noticesRoom,
             ),
             CodeDocumentKind.image => CodeImageView(path: active.path),
             CodeDocumentKind.notText ||
@@ -300,13 +368,33 @@ class _CodeViewState extends State<CodeView> {
               document: active,
               onOpenExternally: () => widget.onOpenExternally(active.path),
             ),
-          },
+          }),
         ),
         if (_workspace.analysis case final analysis? when isAnalyzedFile(active.path))
           CodeAnalysisFooter(status: analysis.status, onRestart: () => analysis.restart().ignore()),
       ],
     );
   }
+
+  /// [content] with the messages of renames over its bottom.
+  Widget _withNotices(Widget content) => Stack(
+    fit: StackFit.expand,
+    children: <Widget>[
+      content,
+      Positioned(
+        left: 0,
+        right: 0,
+        bottom: 12,
+        child: CodeRenameNoticeView(
+          renames: _workspace.renames,
+          root: _workspace.root,
+          room: _noticesRoom,
+          onUndo: (change) =>
+              _workspace.renames.undo(change, redo: false, shown: _workspace.tabs.active).ignore(),
+        ),
+      ),
+    ],
+  );
 }
 
 enum _CloseAnswer { save, discard }

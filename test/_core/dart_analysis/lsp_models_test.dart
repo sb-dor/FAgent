@@ -1,6 +1,8 @@
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_closing_label.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_code_action.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_completion.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_rename.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_signature.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_symbol.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -398,6 +400,14 @@ void main() {
           <String, Object?>{'kind': 'create', 'uri': 'file:///work/app/lib/new.dart'},
           document(path),
         ],
+        <Object?>[
+          document(path),
+          <String, Object?>{
+            'kind': 'rename',
+            'oldUri': 'file://$path',
+            'newUri': 'file:///work/app/lib/new.dart',
+          },
+        ],
         <Object?>[document(path), document('/work/app/lib/other.dart')],
         // The ranges of the second are those of the text the first one made.
         <Object?>[document(path), document(path)],
@@ -447,6 +457,120 @@ void main() {
       })!;
 
       expect(edit.editsOf(path)!.single.edit.newText, 'x');
+    });
+  });
+
+  group('DartProjectEdit.fromJson', () {
+    const range = <String, Object?>{
+      'start': <String, Object?>{'line': 1, 'character': 2},
+      'end': <String, Object?>{'line': 1, 'character': 5},
+    };
+    Map<String, Object?> document(String uri) => <String, Object?>{
+      'textDocument': <String, Object?>{'uri': uri, 'version': null},
+      'edits': <Object?>[
+        <String, Object?>{'range': range, 'newText': 'Crate'},
+      ],
+    };
+    Map<String, Object?> operation(String kind, {String to = 'file:///w/crate.dart'}) =>
+        <String, Object?>{'kind': kind, 'oldUri': 'file:///w/box.dart', 'newUri': to};
+    DartProjectEdit? parse(List<Object?> entries) =>
+        DartProjectEdit.fromJson(<String, Object?>{'documentChanges': entries});
+
+    test('reads the edits of each file by its path', () {
+      final edit = parse(<Object?>[
+        document('file:///w/box.dart'),
+        document('file:///w/my%20app/other.dart'),
+      ])!;
+
+      expect(edit.files.keys, <String>['/w/box.dart', '/w/my app/other.dart']);
+      expect(edit.files['/w/box.dart'], <LspTextEdit>[
+        const LspTextEdit(
+          range: LspRange(
+            start: LspPosition(line: 1, character: 2),
+            end: LspPosition(line: 1, character: 5),
+          ),
+          newText: 'Crate',
+        ),
+      ]);
+      expect(edit.fileRename, isNull);
+    });
+
+    test('reads the file that gets another name', () {
+      final edit = parse(<Object?>[document('file:///w/box.dart'), operation('rename')])!;
+
+      expect(edit.files.keys, <String>['/w/box.dart']);
+      expect(edit.fileRename, (from: '/w/box.dart', to: '/w/crate.dart'));
+    });
+
+    test('an empty answer has no files', () {
+      final edit = parse(<Object?>[])!;
+
+      expect(edit.files, isEmpty);
+      expect(edit.fileRename, isNull);
+    });
+
+    test('is null for what it cannot do as a whole', () {
+      for (final entries in <List<Object?>>[
+        <Object?>[operation('create')],
+        <Object?>[operation('delete')],
+        <Object?>[operation('rename'), operation('rename')],
+        <Object?>[operation('rename', to: 'http://host/crate.dart')],
+        <Object?>[document('file:///w/box.dart'), document('file:///w/box.dart')],
+        <Object?>[document('http://host/box.dart')],
+        <Object?>[document('file:///w/%FF.dart')],
+        <Object?>[
+          <String, Object?>{
+            'textDocument': <String, Object?>{'uri': 'file:///w/box.dart'},
+            'edits': <Object?>[
+              <String, Object?>{'range': range},
+            ],
+          },
+        ],
+        <Object?>['x'],
+      ]) {
+        expect(parse(entries), isNull, reason: '$entries');
+      }
+      expect(DartProjectEdit.fromJson(null), isNull);
+      expect(DartProjectEdit.fromJson(<String, Object?>{'documentChanges': 1}), isNull);
+    });
+  });
+
+  group('DartFileLabels.fromJson', () {
+    Map<String, Object?> label(Object? text, {int line = 4}) => <String, Object?>{
+      'label': text,
+      'range': <String, Object?>{
+        'start': <String, Object?>{'line': 1, 'character': 2},
+        'end': <String, Object?>{'line': line, 'character': 3},
+      },
+    };
+
+    test('a label belongs to the line its range ends on; a malformed one is left out', () {
+      final labels = DartFileLabels.fromJson(<String, Object?>{
+        'uri': 'file:///w/a.dart',
+        'labels': <Object?>[
+          label('Column', line: 7),
+          label(1),
+          <String, Object?>{'label': 'Row'},
+          'x',
+          label('Center', line: 9),
+        ],
+      })!;
+
+      expect(labels.path, '/w/a.dart');
+      expect(labels.labels, <DartClosingLabel>[
+        (label: 'Column', line: 7),
+        (label: 'Center', line: 9),
+      ]);
+    });
+
+    test('is null without a local file or a list', () {
+      for (final params in <Object?>[
+        null,
+        <String, Object?>{'uri': 'untitled:a.dart', 'labels': <Object?>[]},
+        <String, Object?>{'uri': 'file:///w/a.dart'},
+      ]) {
+        expect(DartFileLabels.fromJson(params), isNull, reason: '$params');
+      }
     });
   });
 }

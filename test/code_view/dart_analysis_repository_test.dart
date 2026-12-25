@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/lsp_process.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_closing_label.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_code_action.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_location.dart';
@@ -106,6 +107,15 @@ void main() {
               },
             },
           ]);
+        case 'textDocument/prepareRename' ||
+            'textDocument/rename' ||
+            'workspace/willRenameFiles' ||
+            'dart/textDocument/super':
+          if (onPlace case final instead?) {
+            instead(process, message);
+            return;
+          }
+          process.reply(message, null);
         case 'textDocument/formatting':
           if (!silentFormat) process.reply(message, <Object?>[]);
         case 'textDocument/codeAction' || 'workspace/executeCommand':
@@ -596,6 +606,305 @@ void main() {
 
       expect(await repository.codeActions(file, 'x', range), isNull);
       expect(await repository.perform(file, 'x', command), isNull);
+    });
+  });
+
+  group('rename', () {
+    const position = LspPosition(line: 0, character: 0);
+
+    /// The file and new text of every `didChange`, and the other requests, in order.
+    List<String> told(ScriptedLspProcess process) => <String>[
+      for (final message in process.received)
+        if (message case {
+          'method': 'textDocument/didChange',
+          'params': {
+            'textDocument': {'uri': final String uri},
+            'contentChanges': [{'text': final String text}],
+          },
+        })
+          '${p.basename(uri)}=$text'
+        else if (message['method'] case final String method
+            when method != 'initialize' &&
+                method != 'initialized' &&
+                method != 'textDocument/didOpen')
+          method,
+    ];
+
+    /// Two open files with edits that were not sent yet.
+    Future<DartAnalysisRepositoryImpl> typed() async {
+      final repository = create()
+        ..open(file, 'a')
+        ..open(p.join(root, 'lib', 'other.dart'), 'b');
+      await settle();
+      return repository
+        ..change(p.join(root, 'lib', 'other.dart'), 'b2')
+        ..change(file, 'a2');
+    }
+
+    test('rename sends the unsent text of every open file first', () async {
+      final repository = await typed();
+
+      await repository.rename(file, 'a3', position, 'x');
+
+      expect(told(processes.single), <String>[
+        'other.dart=b2',
+        'main.dart=a3',
+        'textDocument/rename',
+      ]);
+      // Nothing is left to send.
+      await settle(400);
+      expect(told(processes.single), hasLength(3));
+    });
+
+    test('so does the search for imports', () async {
+      final repository = await typed();
+
+      await repository.importsFor(from: file, to: p.join(root, 'lib', 'start.dart'));
+
+      expect(told(processes.single), <String>[
+        'other.dart=b2',
+        'main.dart=a2',
+        'workspace/willRenameFiles',
+      ]);
+    });
+
+    test('prepareRename sends the text of the file first', () async {
+      final repository = create()..open(file, 'a');
+      await settle();
+
+      await repository.prepareRename(file, 'a2', position);
+
+      expect(told(processes.single), <String>['main.dart=a2', 'textDocument/prepareRename']);
+    });
+
+    test('overridden asks about a file that is not open, after all unsent text', () async {
+      final repository = await typed();
+
+      await repository.overridden(p.join(root, 'lib', 'closed.dart'), position);
+
+      expect(told(processes.single), <String>[
+        'other.dart=b2',
+        'main.dart=a2',
+        'dart/textDocument/super',
+      ]);
+    });
+
+    test('overridden tells no member above from an answer that cannot be read', () async {
+      Object? result;
+      onPlace = (process, message) => process.reply(message, result);
+      final repository = create()..open(file, 'x');
+      await settle();
+
+      expect(await repository.overridden(file, position), (place: null));
+      result = <String, Object?>{'uri': 'untitled:a'};
+      expect(await repository.overridden(file, position), isNull);
+      result = <String, Object?>{
+        'uri': Uri.file(file).toString(),
+        'range': <String, Object?>{
+          'start': <String, Object?>{'line': 0, 'character': 0},
+          'end': <String, Object?>{'line': 0, 'character': 1},
+        },
+      };
+      expect((await repository.overridden(file, position))!.place!.path, file);
+    });
+
+    test('an answer that cannot be read is no answer', () async {
+      onPlace = (process, message) => process.reply(message, <String, Object?>{
+        'documentChanges': <Object?>[
+          <String, Object?>{'kind': 'create', 'uri': Uri.file(file).toString()},
+        ],
+      });
+      final repository = create()..open(file, 'x');
+      await settle();
+
+      expect(await repository.prepareRename(file, 'x', position), isNull);
+      expect(await repository.rename(file, 'x', position, 'y'), isNull);
+    });
+
+    test('without a server there is nothing', () async {
+      final repository = create();
+
+      expect(await repository.prepareRename(file, 'x', position), (target: null, message: null));
+      expect(await repository.rename(file, 'x', position, 'y'), (edit: null, message: null));
+      // Not the same as no imports to correct.
+      expect(await repository.importsFor(from: file, to: '${file}2'), isNull);
+      // Not the same as no member above.
+      expect(await repository.overridden(file, position), isNull);
+      expect(processes, isEmpty);
+    });
+
+    test('after an error there is no answer', () async {
+      onPlace = (process, message) => process.send(<String, Object?>{
+        'jsonrpc': '2.0',
+        'id': message['id'],
+        'error': <String, Object?>{'code': -32603, 'message': 'boom'},
+      });
+      final repository = create()..open(file, 'x');
+      await settle();
+
+      expect(await repository.prepareRename(file, 'x', position), isNull);
+      expect(await repository.rename(file, 'x', position, 'y'), isNull);
+      expect(await repository.importsFor(from: file, to: '${file}2'), isNull);
+      expect(await repository.overridden(file, position), isNull);
+    });
+
+    group('of a project that changed meanwhile', () {
+      /// How many answers are the error -32801.
+      late int refused;
+      late int code;
+
+      setUp(() {
+        code = -32801;
+        onPlace = (process, message) => refused-- > 0
+            ? process.send(<String, Object?>{
+                'jsonrpc': '2.0',
+                'id': message['id'],
+                'error': <String, Object?>{'code': code, 'message': 'Document was modified'},
+              })
+            : process.reply(message, <String, Object?>{'documentChanges': <Object?>[]});
+      });
+
+      test('is asked for again, with the text by then', () async {
+        refused = 2;
+        final repository = await typed();
+        final answer = repository.rename(file, 'a3', position, 'x');
+        await settle(50);
+        repository.change(p.join(root, 'lib', 'other.dart'), 'b3');
+
+        expect((await answer)!.edit, isNotNull);
+        expect(told(processes.single), <String>[
+          'other.dart=b2',
+          'main.dart=a3',
+          'textDocument/rename',
+          'other.dart=b3',
+          'textDocument/rename',
+          'textDocument/rename',
+        ]);
+      });
+
+      test('the name, its declaration and what it overrides are asked for again too', () async {
+        for (final ask in <Future<Object?> Function(DartAnalysisRepositoryImpl)>[
+          (repository) => repository.prepareRename(file, 'a3', position),
+          (repository) => repository.definition(file, 'a3', position),
+          (repository) => repository.overridden(file, position),
+        ]) {
+          onPlace = (process, message) => refused-- > 0
+              ? process.send(<String, Object?>{
+                  'jsonrpc': '2.0',
+                  'id': message['id'],
+                  'error': <String, Object?>{'code': code, 'message': 'Document was modified'},
+                })
+              : process.reply(message, null);
+          final repository = await typed();
+          refused = 2;
+          expect(await ask(repository), isNotNull);
+          refused = 3;
+          expect(await ask(repository), isNull);
+          expect(refused, 0);
+        }
+      });
+
+      test('fails after three times', () async {
+        refused = 9;
+        final repository = await typed();
+
+        expect(await repository.rename(file, 'a3', position, 'x'), isNull);
+        expect(refused, 6);
+      });
+
+      test('is not asked for again after another error', () async {
+        code = -32603;
+        refused = 9;
+        final repository = await typed();
+
+        expect(await repository.rename(file, 'a3', position, 'x'), isNull);
+        expect(refused, 8);
+      });
+    });
+
+    test('labels are passed on, except while an edit of their file was not sent', () async {
+      final repository = create()..open(file, 'x');
+      final received = <DartFileLabels>[];
+      var ended = false;
+      repository.labels.listen(received.add, onDone: () => ended = true);
+      await settle();
+      Future<void> publish(String path) async {
+        processes.single.send(<String, Object?>{
+          'jsonrpc': '2.0',
+          'method': 'dart/textDocument/publishClosingLabels',
+          'params': <String, Object?>{'uri': Uri.file(path).toString(), 'labels': <Object?>[]},
+        });
+        await settle();
+      }
+
+      await publish(file);
+      expect(received, hasLength(1));
+
+      repository.change(file, 'y');
+      await publish(file);
+      expect(received, hasLength(1), reason: 'their lines are those of the older text');
+      final other = p.join(root, 'lib', 'other.dart');
+      await publish(other);
+      expect(received.last.path, other);
+
+      await settle(400);
+      await publish(file);
+      expect(received, hasLength(3));
+
+      await repository.dispose();
+      expect(ended, isTrue);
+    });
+
+    test('dropped labels are passed on when the edit is taken back before it is sent', () async {
+      final repository = create()..open(file, 'x');
+      final received = <String>[];
+      repository.labels.listen((labels) => received.add(labels.labels.single.label));
+      await settle();
+      Future<void> publish(String label) async {
+        processes.single.send(<String, Object?>{
+          'jsonrpc': '2.0',
+          'method': 'dart/textDocument/publishClosingLabels',
+          'params': <String, Object?>{
+            'uri': Uri.file(file).toString(),
+            'labels': <Object?>[
+              <String, Object?>{
+                'label': label,
+                'range': <String, Object?>{
+                  'start': <String, Object?>{'line': 0, 'character': 0},
+                  'end': <String, Object?>{'line': 1, 'character': 0},
+                },
+              },
+            ],
+          },
+        });
+        await settle();
+      }
+
+      repository.change(file, 'y');
+      await publish('Row');
+      await publish('Column');
+      repository.change(file, 'x');
+      expect(received, isEmpty);
+      await settle(400);
+      expect(received, <String>['Column'], reason: 'the last ones, as nothing is sent');
+
+      // Not again, and not the ones of a text that was replaced or a file that was closed.
+      repository.change(file, 'y');
+      await publish('Stack');
+      await settle(400);
+      repository
+        ..change(file, 'z')
+        ..change(file, 'y');
+      await settle(400);
+      repository.change(file, 'z');
+      await publish('Center');
+      repository
+        ..close(file)
+        ..open(file, 'y')
+        ..change(file, 'z')
+        ..change(file, 'y');
+      await settle(400);
+      expect(received, <String>['Column']);
     });
   });
 

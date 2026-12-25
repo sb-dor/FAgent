@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter_code_agent/_core/dart_analysis/analyzed_files.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/lsp_connection.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/lsp_process.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_closing_label.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_code_action.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_completion.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_hover.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_rename.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_signature.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_symbol.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_location.dart';
@@ -24,7 +26,7 @@ final class DartAnalysisStartCancelled implements Exception {
 
 /// {@template dart_analysis_server}
 /// The Dart analysis server of one project over LSP (`dart language-server`): open files and
-/// their text, completion, code actions, and the errors it publishes.
+/// their text, completion, code actions, rename, and the errors and closing labels it publishes.
 /// {@endtemplate}
 final class DartAnalysisServer {
   DartAnalysisServer._(this._process, this._connection) {
@@ -61,6 +63,7 @@ final class DartAnalysisServer {
         'processId': null,
         'clientInfo': <String, Object?>{'name': 'flutter_code_agent'},
         'rootUri': rootUri,
+        'initializationOptions': <String, Object?>{'closingLabels': true},
         'workspaceFolders': <Object?>[
           <String, Object?>{'uri': rootUri, 'name': p.basename(root)},
         ],
@@ -69,7 +72,11 @@ final class DartAnalysisServer {
             'configuration': true,
             'workspaceFolders': true,
             'applyEdit': true,
-            'workspaceEdit': <String, Object?>{'documentChanges': true},
+            'workspaceEdit': <String, Object?>{
+              'documentChanges': true,
+              // No `create`: an action that needs a new file is not offered then.
+              'resourceOperations': <String>['rename'],
+            },
           },
           'window': <String, Object?>{'workDoneProgress': false},
           'textDocument': <String, Object?>{
@@ -91,6 +98,7 @@ final class DartAnalysisServer {
             'definition': <String, Object?>{'linkSupport': true},
             'typeDefinition': <String, Object?>{'linkSupport': true},
             'references': <String, Object?>{},
+            'rename': <String, Object?>{'prepareSupport': true},
             'documentSymbol': <String, Object?>{'hierarchicalDocumentSymbolSupport': true},
             'signatureHelp': <String, Object?>{
               'signatureInformation': <String, Object?>{
@@ -127,13 +135,13 @@ final class DartAnalysisServer {
 
   Object? _answerServer(String method, Object? params) => switch (method) {
     'workspace/applyEdit' => <String, Object?>{'applied': _takeEdit(params)},
-    // One (empty: the defaults) settings object per asked item.
+    // One settings object per asked item; whatever it does not name keeps its default.
     'workspace/configuration' => <Object?>[
       for (final _ in switch (params) {
         {'items': final List<Object?> items} => items,
         _ => const <Object?>[],
       })
-        <String, Object?>{},
+        <String, Object?>{'renameFilesWithClasses': 'always'},
     ],
     _ => null,
   };
@@ -161,6 +169,7 @@ final class DartAnalysisServer {
   final StreamController<DartFileDiagnostics> _diagnostics =
       StreamController<DartFileDiagnostics>.broadcast();
   final StreamController<bool> _analyzing = StreamController<bool>.broadcast();
+  final StreamController<DartFileLabels> _labels = StreamController<DartFileLabels>.broadcast();
   bool _disposed = false;
 
   /// What the command that runs has got from the server; `null` while none runs.
@@ -171,6 +180,9 @@ final class DartAnalysisServer {
 
   /// The errors and warnings the server publishes, a file at a time.
   Stream<DartFileDiagnostics> get diagnostics => _diagnostics.stream;
+
+  /// The closing labels of the open files, a file at a time.
+  Stream<DartFileLabels> get labels => _labels.stream;
 
   /// `true` while the server analyzes, `false` when it is done.
   Stream<bool> get analyzing => _analyzing.stream;
@@ -258,8 +270,9 @@ final class DartAnalysisServer {
         await _connection.request('textDocument/typeDefinition', _at(path, position)),
       );
 
-  /// How long [references] may take: in a large project the first search of a name reads much of it.
-  static const Duration referencesTimeout = Duration(seconds: 60);
+  /// How long [references], [rename] and [renameFile] may take: in a large project the first search
+  /// of a name reads much of it.
+  static const Duration searchTimeout = Duration(seconds: 60);
 
   /// Every use of the name at [position] of [path], its declaration included.
   Future<List<LspLocation>> references(String path, LspPosition position) async =>
@@ -267,8 +280,79 @@ final class DartAnalysisServer {
         await _connection.request('textDocument/references', <String, Object?>{
           ..._at(path, position),
           'context': <String, Object?>{'includeDeclaration': true},
-        }, timeout: referencesTimeout),
+        }, timeout: searchTimeout),
       );
+
+  /// The code of an error for an answer that was still made when the code changed (LSP
+  /// `ContentModified`).
+  static const int contentModified = -32801;
+
+  /// The code of an error whose message says why the server refuses to rename.
+  static const int _renameRefused = -32010;
+
+  /// The name at [position] of the open [path] that can be changed, or why it cannot.
+  ///
+  /// Throws [FormatException] for an answer it cannot read.
+  Future<DartRenameStart> prepareRename(String path, LspPosition position) async {
+    try {
+      final result = await _connection.request('textDocument/prepareRename', _at(path, position));
+      if (result == null) return (target: null, message: null);
+      if (result case {'range': final Object? range, 'placeholder': final String name}) {
+        if (LspRange.fromJson(range) case final range?) {
+          return (target: (range: range, name: name), message: null);
+        }
+      }
+      throw const FormatException('Unreadable answer to textDocument/prepareRename');
+    } on LspRequestException catch (error) {
+      if (error.code != _renameRefused) rethrow;
+      return (target: null, message: error.message);
+    }
+  }
+
+  /// What changes when the name at [position] of the open [path] becomes [newName], or why it
+  /// cannot.
+  ///
+  /// Throws [FormatException] for an answer it cannot read.
+  Future<DartRenameAnswer> rename(String path, LspPosition position, String newName) async {
+    try {
+      final result = await _connection.request('textDocument/rename', <String, Object?>{
+        ..._at(path, position),
+        'newName': newName,
+      }, timeout: searchTimeout);
+      final edit = DartProjectEdit.fromJson(result);
+      // Not the same as `null`, the answer for code the server cannot read.
+      if (result != null && edit == null) {
+        throw const FormatException('Unreadable answer to textDocument/rename');
+      }
+      return (edit: edit, message: null);
+    } on LspRequestException catch (error) {
+      if (error.code != _renameRefused) rethrow;
+      return (edit: null, message: error.message);
+    }
+  }
+
+  /// The imports and `part of` to correct when the file [from] becomes [to].
+  Future<DartProjectEdit?> renameFile({required String from, required String to}) async =>
+      DartProjectEdit.fromJson(
+        await _connection.request('workspace/willRenameFiles', <String, Object?>{
+          'files': <Object?>[
+            <String, Object?>{'oldUri': _uri(from), 'newUri': _uri(to)},
+          ],
+        }, timeout: searchTimeout),
+      );
+
+  /// The member the one declared at [position] of [path] overrides (for a class its superclass);
+  /// `null` when there is none. [path] need not be open.
+  ///
+  /// Throws [FormatException] for an answer it cannot read.
+  Future<LspLocation?> overridden(String path, LspPosition position) async {
+    final result = await _connection.request('dart/textDocument/super', _at(path, position));
+    final place = LspLocation.fromJson(result);
+    if (result != null && place == null) {
+      throw const FormatException('Unreadable answer to dart/textDocument/super');
+    }
+    return place;
+  }
 
   /// The declarations of the open [path], nested as in the source.
   Future<List<DartSymbol>> documentSymbols(String path) async => DartSymbol.listFromJson(
@@ -353,14 +437,16 @@ final class DartAnalysisServer {
     final params = notification.params;
     switch (notification.method) {
       case 'textDocument/publishDiagnostics' when params is Map:
-        final uri = Uri.tryParse('${params['uri']}');
-        if (uri == null || !uri.isScheme('file')) return;
+        final path = lspFilePath('${params['uri']}');
+        if (path == null) return;
         _diagnostics.add(
-          DartFileDiagnostics(uri.toFilePath(), <DartDiagnostic>[
+          DartFileDiagnostics(path, <DartDiagnostic>[
             if (params['diagnostics'] case final List<Object?> entries)
               for (final entry in entries) ?DartDiagnostic.fromJson(entry),
           ]),
         );
+      case 'dart/textDocument/publishClosingLabels':
+        if (DartFileLabels.fromJson(params) case final labels?) _labels.add(labels);
       case r'$/analyzerStatus' when params is Map:
         if (params['isAnalyzing'] case final bool analyzing) _analyzing.add(analyzing);
     }
@@ -380,6 +466,7 @@ final class DartAnalysisServer {
     await _process.stop();
     await _diagnostics.close();
     await _analyzing.close();
+    await _labels.close();
   }
 }
 

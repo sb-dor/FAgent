@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_closing_label.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_code_action.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_completion.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_hover.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_rename.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_signature.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_symbol.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/lsp_location.dart';
@@ -12,7 +14,7 @@ import 'package:flutter_code_agent/code_view/data/dart_analysis_repository.dart'
 import 'package:flutter_code_agent/code_view/models/dart_analysis_status.dart';
 
 /// [IDartAnalysisRepository] in memory: every call lands in [calls], completions come from
-/// [onComplete], and the test pushes [push] diagnostics and sets [status].
+/// [onComplete], and the test pushes [push] diagnostics and [pushLabels] labels, and sets [status].
 final class MemoryDartAnalysisRepository implements IDartAnalysisRepository {
   /// Creates the repository.
   MemoryDartAnalysisRepository({this.onComplete, this.onResolve});
@@ -44,6 +46,29 @@ final class MemoryDartAnalysisRepository implements IDartAnalysisRepository {
   /// Answers [references]; empty when not set, `null` for a search that did not finish.
   FutureOr<List<LspLocation>?> Function(String path, String text, LspPosition position)?
   onReferences;
+
+  /// Answers [prepareRename]; no name and no reason when not set, `null` for a request that failed.
+  FutureOr<DartRenameStart?> Function(String path, String text, LspPosition position)?
+  onPrepareRename;
+
+  /// Answers [rename]; neither edit nor reason when not set, `null` for a search that did not
+  /// finish.
+  FutureOr<DartRenameAnswer?> Function(
+    String path,
+    String text,
+    LspPosition position,
+    String newName,
+  )?
+  onRename;
+
+  /// Answers [importsFor]; `null`, as without a server or for a request that failed, when not set.
+  FutureOr<DartProjectEdit?> Function(String from, String to)? onImportsFor;
+
+  /// Answers [overridden]; nothing above when not set or for `null`.
+  FutureOr<LspLocation?> Function(String path, LspPosition position)? onOverridden;
+
+  /// Whether [overridden] fails from its next answer on.
+  bool overriddenFails = false;
 
   /// Answers [documentSymbols]; empty when not set.
   FutureOr<List<DartSymbol>> Function(String path, String text)? onDocumentSymbols;
@@ -85,6 +110,8 @@ final class MemoryDartAnalysisRepository implements IDartAnalysisRepository {
 
   final StreamController<Set<String>> _analyzed = StreamController<Set<String>>.broadcast();
 
+  final StreamController<DartFileLabels> _labels = StreamController<DartFileLabels>.broadcast();
+
   @override
   final ValueNotifier<DartAnalysisStatus> status = ValueNotifier<DartAnalysisStatus>(
     const DartAnalysisStatus.ready(),
@@ -92,6 +119,9 @@ final class MemoryDartAnalysisRepository implements IDartAnalysisRepository {
 
   /// Publishes [diagnostics] as the server would.
   void push(DartFileDiagnostics diagnostics) => _diagnostics.add(diagnostics);
+
+  /// Publishes [labels] as the server would.
+  void pushLabels(DartFileLabels labels) => _labels.add(labels);
 
   /// Ends the first analysis of a server that reported on [paths].
   void endFirstAnalysis(Set<String> paths) => _analyzed.add(paths);
@@ -147,6 +177,32 @@ final class MemoryDartAnalysisRepository implements IDartAnalysisRepository {
   ) async => answer == null ? const <LspLocation>[] : await answer(path, text, position);
 
   @override
+  Future<DartRenameStart?> prepareRename(String path, String text, LspPosition position) async =>
+      onPrepareRename == null
+      ? (target: null, message: null)
+      : await onPrepareRename!(path, text, position);
+
+  @override
+  Future<DartRenameAnswer?> rename(
+    String path,
+    String text,
+    LspPosition position,
+    String newName,
+  ) async => onRename == null
+      ? (edit: null, message: null)
+      : await onRename!(path, text, position, newName);
+
+  @override
+  Future<DartProjectEdit?> importsFor({required String from, required String to}) async =>
+      await onImportsFor?.call(from, to);
+
+  @override
+  Future<DartOverridden?> overridden(String path, LspPosition position) async {
+    final place = await onOverridden?.call(path, position);
+    return overriddenFails ? null : (place: place);
+  }
+
+  @override
   Future<List<DartSymbol>> documentSymbols(String path, String text) async =>
       await onDocumentSymbols?.call(path, text) ?? const <DartSymbol>[];
 
@@ -172,6 +228,9 @@ final class MemoryDartAnalysisRepository implements IDartAnalysisRepository {
   Stream<DartFileDiagnostics> get diagnostics => _diagnostics.stream;
 
   @override
+  Stream<DartFileLabels> get labels => _labels.stream;
+
+  @override
   Stream<Set<String>> get analyzed => _analyzed.stream;
 
   @override
@@ -188,5 +247,6 @@ final class MemoryDartAnalysisRepository implements IDartAnalysisRepository {
     disposed = true;
     await _diagnostics.close();
     await _analyzed.close();
+    await _labels.close();
   }
 }

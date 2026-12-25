@@ -9,6 +9,10 @@ import 'package:flutter_code_agent/code_view/models/code_file.dart';
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
+/// Something happened to [path] on disk just now. `isDirectory` is `null` when it is gone: then
+/// nobody knows what it was.
+typedef OnFileEvent = void Function(String path, {required bool? isDirectory});
+
 /// The files of a project for the Code view: folders, text files and changes on disk.
 abstract interface class ICodeFilesRepository {
   /// The entries of [dir] under the project [root]: folders first, then files, each by name
@@ -19,7 +23,10 @@ abstract interface class ICodeFilesRepository {
   /// Changes under [root], without the folders [list] leaves out; changes to one path within
   /// [CodeFilesRepositoryImpl.mergeWindow] come as one. A change is [FileChangeKind.deleted] exactly
   /// when the path is gone; macOS may report a write to a new file as [FileChangeKind.created].
-  Stream<FileChange> watch(String root);
+  ///
+  /// While writes follow each other closer than that window nothing comes, whatever they are to.
+  /// [onEvent] hears of each at once, of the same paths.
+  Stream<FileChange> watch(String root, {OnFileEvent? onEvent});
 
   /// The text of [path] and its stamp.
   ///
@@ -35,6 +42,15 @@ abstract interface class ICodeFilesRepository {
   /// With [expected] set, throws [FileChangedOnDiskException] when the file on disk has another
   /// stamp (or is gone); `null` writes whatever is there. Returns the new stamp.
   Future<FileStamp> write(String path, String text, {required FileStamp? expected});
+
+  /// Gives the file [from] the name [to]; its content, stamp and mode stay.
+  ///
+  /// Throws [io.FileSystemException] when [to] exists. On a disk that ignores letter case the name
+  /// can change in that alone.
+  Future<void> rename(String from, String to);
+
+  /// Where [path] is once every link in it is followed; the end of it need not exist.
+  Future<String> realPath(String path);
 }
 
 /// `dart:io` and `git check-ignore` backed [ICodeFilesRepository].
@@ -49,6 +65,9 @@ final class CodeFilesRepositoryImpl implements ICodeFilesRepository {
 
   /// A NUL byte in this many first bytes makes a file binary.
   static const int binaryProbeBytes = 8192;
+
+  /// How often [read] reads a file that is written meanwhile.
+  static const int maxReads = 3;
 
   /// Changes to one path closer than this come as one.
   static const Duration mergeWindow = Duration(milliseconds: 100);
@@ -125,7 +144,7 @@ final class CodeFilesRepositoryImpl implements ICodeFilesRepository {
   }
 
   @override
-  Stream<FileChange> watch(String root) {
+  Stream<FileChange> watch(String root, {OnFileEvent? onEvent}) {
     final controller = StreamController<FileChange>();
     StreamSubscription<io.FileSystemEvent>? subscription;
     Timer? timer;
@@ -174,8 +193,22 @@ final class CodeFilesRepositoryImpl implements ICodeFilesRepository {
       }
     }
 
-    void record(String path, FileChangeKind kind) {
+    void record(String path, FileChangeKind kind, {bool isDirectory = false}) {
       if (p.equals(path, root) || !p.isWithin(root, path) || skipped(path)) return;
+      if (onEvent != null) {
+        // The system calls everything that was deleted a file. It can be there again.
+        final type = kind == FileChangeKind.deleted
+            ? io.FileSystemEntity.typeSync(path, followLinks: false)
+            : null;
+        onEvent(
+          path,
+          isDirectory: switch (type) {
+            null => isDirectory,
+            io.FileSystemEntityType.notFound => null,
+            _ => type == io.FileSystemEntityType.directory,
+          },
+        );
+      }
       pending[path] = mergeKinds(pending[path], kind);
       timer?.cancel();
       timer = Timer(mergeWindow, flush);
@@ -189,14 +222,16 @@ final class CodeFilesRepositoryImpl implements ICodeFilesRepository {
               (event) {
                 switch (event) {
                   case io.FileSystemCreateEvent():
-                    record(event.path, FileChangeKind.created);
+                    record(event.path, FileChangeKind.created, isDirectory: event.isDirectory);
                   case io.FileSystemModifyEvent():
-                    record(event.path, FileChangeKind.modified);
+                    record(event.path, FileChangeKind.modified, isDirectory: event.isDirectory);
                   case io.FileSystemDeleteEvent():
                     record(event.path, FileChangeKind.deleted);
                   case io.FileSystemMoveEvent(:final destination):
                     record(event.path, FileChangeKind.deleted);
-                    if (destination != null) record(destination, FileChangeKind.created);
+                    if (destination != null) {
+                      record(destination, FileChangeKind.created, isDirectory: event.isDirectory);
+                    }
                 }
               },
               onError: (Object error, StackTrace stackTrace) {
@@ -230,13 +265,28 @@ final class CodeFilesRepositoryImpl implements ICodeFilesRepository {
 
   @override
   Future<FileContent> read(String path) async {
-    final stat = io.FileStat.statSync(path);
-    if (stat.type == io.FileSystemEntityType.notFound) {
-      throw io.PathNotFoundException(path, const io.OSError('No such file or directory', 2));
+    for (var reads = 1; ; reads++) {
+      final stat = io.FileStat.statSync(path);
+      if (stat.type == io.FileSystemEntityType.notFound) {
+        throw io.PathNotFoundException(path, const io.OSError('No such file or directory', 2));
+      }
+      if (stat.size > maxBytes) throw FileTooLargeException(path, stat.size);
+      final stamp = _stampOf(stat);
+      final String text;
+      try {
+        text = await Isolate.run(() => decode(path, io.File(path).readAsBytesSync()));
+      } on FileNotTextException {
+        // Written since the stamp was taken: it can have been half of a character, or of the file.
+        if (reads < maxReads && await this.stamp(path) != stamp) continue;
+        rethrow;
+      }
+      // Written since the stamp was taken: the text can be the newer one, so read it again. A file
+      // that never rests gets the stamp from BEFORE its text. A save expects that stamp and is
+      // refused; with the one from after it, it could overwrite a text that was never read.
+      if (reads == maxReads || await this.stamp(path) == stamp) {
+        return FileContent(text: text, stamp: stamp);
+      }
     }
-    if (stat.size > maxBytes) throw FileTooLargeException(path, stat.size);
-    final text = await Isolate.run(() => decode(path, io.File(path).readAsBytesSync()));
-    return FileContent(text: text, stamp: _stampOf(stat));
   }
 
   /// The text of [bytes] read from [path], or [FileNotTextException].
@@ -265,12 +315,17 @@ final class CodeFilesRepositoryImpl implements ICodeFilesRepository {
   @override
   Future<FileStamp> write(String path, String text, {required FileStamp? expected}) async {
     final target = await _target(path);
-    final stat = io.FileStat.statSync(target);
-    final exists = stat.type != io.FileSystemEntityType.notFound;
-    if (expected != null) {
-      final actual = exists ? _stampOf(stat) : null;
-      if (actual != expected) throw FileChangedOnDiskException(path, actual);
+    io.FileStat checked() {
+      final stat = io.FileStat.statSync(target);
+      if (expected != null) {
+        final actual = stat.type == io.FileSystemEntityType.notFound ? null : _stampOf(stat);
+        if (actual != expected) throw FileChangedOnDiskException(path, actual);
+      }
+      return stat;
     }
+
+    final stat = checked();
+    final exists = stat.type != io.FileSystemEntityType.notFound;
     final temp = io.File(p.join(p.dirname(target), '.${p.basename(target)}.${io.pid}.fagent-tmp'));
     try {
       await temp.writeAsString(text, flush: true);
@@ -284,12 +339,39 @@ final class CodeFilesRepositoryImpl implements ICodeFilesRepository {
           throw io.FileSystemException('chmod failed: ${chmod.stderr}', temp.path);
         }
       }
-      await temp.rename(target);
+      // Someone else can have written the file while the temporary one was. Nothing may come
+      // between this check, the rename and the stamp, which must be that of [text].
+      checked();
+      final written = _stampOf(temp.statSync());
+      temp.renameSync(target);
+      return written;
     } on Object {
       if (temp.existsSync()) await temp.delete();
       rethrow;
     }
-    return (await stamp(target))!;
+  }
+
+  @override
+  Future<void> rename(String from, String to) async {
+    final taken =
+        io.FileSystemEntity.typeSync(to, followLinks: false) != io.FileSystemEntityType.notFound;
+    // Where letter case is ignored, the file itself answers to its new name.
+    final itself =
+        from.toLowerCase() == to.toLowerCase() && io.FileSystemEntity.identicalSync(from, to);
+    if (taken && !itself) {
+      throw io.PathExistsException(to, const io.OSError('File exists', 17));
+    }
+    io.File(from).renameSync(to);
+  }
+
+  @override
+  Future<String> realPath(String path) async {
+    try {
+      return io.File(path).resolveSymbolicLinksSync();
+    } on io.FileSystemException {
+      final parent = p.dirname(path);
+      return parent == path ? path : p.join(await realPath(parent), p.basename(path));
+    }
   }
 
   /// The file a write to [path] changes: a link's target, or [path] itself.
