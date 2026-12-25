@@ -10,6 +10,7 @@ import 'package:flutter_code_agent/code_view/widgets/code_editor_view.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_rename_dialog.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_rename_field.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_view.dart';
+import 'package:flutter_code_agent/snippets/data/snippets_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -135,7 +136,9 @@ final Size codeCharacter = (TextPainter(
 /// {@endtemplate}
 final class CodeRenameBench {
   /// {@macro code_rename_bench}
-  CodeRenameBench([Map<String, String>? more])
+  ///
+  /// The project has the files [more] too.
+  CodeRenameBench([Map<String, String>? more, this._snippets])
     : files = MemoryCodeFilesRepository(
         files: <String, String>{box: boxText, page: pageText, app: appText, ...?more},
       ) {
@@ -178,6 +181,9 @@ class Box {
 
   /// What [app] reads.
   static const String appText = "import 'box.dart';\n\nfinal it = Box().twice();\n";
+
+  /// The snippets the completion list offers; none when `null`.
+  final ISnippetsRepository? _snippets;
 
   /// The project's files.
   final MemoryCodeFilesRepository files;
@@ -309,6 +315,7 @@ class Box {
       files: files,
       state: MemoryCodeViewStateRepository(),
       analysis: analysis,
+      snippets: _snippets,
     );
     await tester.pumpWidget(
       testApp(

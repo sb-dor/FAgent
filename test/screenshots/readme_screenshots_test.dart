@@ -6,8 +6,11 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_code_agent/_core/acp/agent_definition.dart';
 import 'package:flutter_code_agent/_core/acp/session_event.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_closing_label.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_code_action.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_completion.dart';
 import 'package:flutter_code_agent/_core/dart_analysis/models/dart_diagnostic.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/models/dart_rename.dart';
 import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/_core/design/app_text.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
@@ -26,6 +29,8 @@ import 'package:flutter_code_agent/code_view/data/dart_analysis_repository.dart'
 import 'package:flutter_code_agent/flutter_sdk/data/flutter_sdk_repository_impl.dart';
 import 'package:flutter_code_agent/initialization/models/dependencies.dart';
 import 'package:flutter_code_agent/skills/models/knowledge_item.dart';
+import 'package:flutter_code_agent/snippets/models/snippet_file_reader.dart';
+import 'package:flutter_code_agent/snippets/models/snippet_library.dart';
 import 'package:flutter_code_agent/workspace/widgets/controllers/workspace_data_controller.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_chat_area.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_config_widget.dart';
@@ -33,14 +38,17 @@ import 'package:flutter_code_agent/workspace/widgets/workspace_right_pane.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_widget.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 import 'package:re_editor/re_editor.dart';
 
+import '../support/code_rename_bench.dart';
 import '../support/memory_agents_repository.dart';
 import '../support/memory_code_files_repository.dart';
 import '../support/memory_dart_analysis_repository.dart';
 import '../support/memory_devices_repository.dart';
 import '../support/memory_project_creation_repository.dart';
 import '../support/memory_skills_repository.dart';
+import '../support/memory_snippets_repository.dart';
 import '../support/scripted_app_run_repository.dart';
 import '../support/scripted_widget_picker_repository.dart';
 import '../support/test_app.dart';
@@ -64,6 +72,34 @@ void main() {
         addTearDown(tester.view.reset);
         await body(tester);
       }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  /// A small picture of the editor alone, with [files] of `lib/` in tabs, the last one in front;
+  /// its name is the beginning of [description].
+  void editorScreenshot(
+    String description,
+    Map<String, String> files,
+    Future<void> Function(WidgetTester tester, CodeRenameBench bench) body,
+  ) => screenshot(description, (tester) async {
+    final project = <String, String>{
+      for (final MapEntry(:key, :value) in files.entries)
+        p.normalize('${CodeRenameBench.root}/lib/$key'): value,
+    };
+    final snippets = io.File('assets/snippets/dart.json').readAsStringSync();
+    final bench = CodeRenameBench(
+      project,
+      MemorySnippetsRepository(SnippetLibrary(builtin: readSnippetFile(snippets))),
+    );
+    await bench.pump(
+      tester,
+      open: project.keys.toList(),
+      size: _editorSize,
+      theme: _withFonts(AppTheme.light()),
+    );
+    await body(tester, bench);
+    await _settle(tester);
+    await _captureView(tester, description.split('.png').first);
+    await bench.close(tester);
+  });
 
   group('README screenshots', skip: enabled ? false : 'Run with FLUTTER_SCREENSHOTS=1', () {
     for (final dark in <bool>[false, true]) {
@@ -177,6 +213,118 @@ void main() {
       await disposeTestApp(tester, dependencies);
     });
 
+    editorScreenshot(
+      'editor-snippets.png: the snippets for `stf`',
+      const <String, String>{
+        'order_badge.dart': "import 'package:material_ui/material_ui.dart';\n\n",
+      },
+      (tester, bench) async {
+        bench.analysis.onComplete = (path, text, position) => const <DartCompletion>[
+          DartCompletion(
+            label: 'Flutter Stateful Widget',
+            kind: DartCompletionKind.snippet,
+            filterText: 'stful',
+            insertText: '',
+            isSnippet: true,
+          ),
+        ];
+        bench.workspace.tabs.active!.editing.selection = const CodeLineSelection.collapsed(
+          index: 2,
+          offset: 0,
+        );
+        await tester.pump();
+        await typeText(tester, 'stf');
+      },
+    );
+
+    editorScreenshot(
+      'editor-actions.png: the menu of ⌘. on a widget, and closing labels',
+      const <String, String>{
+        'order_badge.dart':
+            "final total = Card(\n  child: Text('Total'),\n);\nfinal badge = Icon(Icons.star);\n",
+      },
+      (tester, bench) async {
+        bench.analysis
+          ..onCodeActions = ((path, text, range, fixesOnly) => <DartCodeAction>[
+            if (!fixesOnly)
+              for (final title in const <String>[
+                'Wrap with widget...',
+                'Wrap with Center',
+                'Wrap with Padding',
+                'Extract Widget',
+              ])
+                DartCodeAction(
+                  title: title,
+                  group: DartActionGroup.change,
+                  edit: DartWorkspaceEdit.fromJson(const <String, Object?>{
+                    'changes': <String, Object?>{},
+                  }),
+                ),
+          ])
+          ..pushLabels(
+            const DartFileLabels('${CodeRenameBench.root}/lib/order_badge.dart', <DartClosingLabel>[
+              (label: 'Card', line: 2),
+            ]),
+          );
+        await bench.settle(tester);
+        await bench.caretOn(tester, 'Icon');
+        await pressKey(tester, LogicalKeyboardKey.period, meta: true);
+      },
+    );
+
+    editorScreenshot(
+      'editor-rename.png: the files a rename changes',
+      const <String, String>{
+        'orders_screen.dart': "import 'order_tile.dart';\n\nfinal first = OrderTile();\n",
+        'orders_list.dart':
+            "import 'order_tile.dart';\n\nfinal tiles = <OrderTile>[OrderTile(), OrderTile()];\n",
+        'order_tile.dart': _tileSource,
+      },
+      (tester, bench) async {
+        const lib = '${CodeRenameBench.root}/lib';
+        bench.analysis.onRename = (path, text, position, newName) => (
+          edit: DartProjectEdit(
+            <String, List<LspTextEdit>>{
+              for (final MapEntry(:key, :value) in bench.files.files.entries)
+                if (_editsOf(value, 'OrderTile', newName) case final edits when edits.isNotEmpty)
+                  key: edits,
+            },
+            fileRename: (from: '$lib/order_tile.dart', to: '$lib/order_card.dart'),
+          ),
+          message: null,
+        );
+        await bench.rename(tester, 'OrderTile', 'OrderCard');
+      },
+    );
+
+    editorScreenshot(
+      'editor-pubspec.png: the packages for `flutter_map`',
+      const <String, String>{'../pubspec.yaml': _pubspecSource},
+      (tester, bench) async {
+        bench.analysis.onComplete = (path, text, position) => <DartCompletion>[
+          for (final name in const <String>[
+            'flutter_map',
+            'flutter_map_marker_cluster',
+            'flutter_map_location_marker',
+            'flutter_map_cache',
+            'flutter_map_animations',
+          ])
+            DartCompletion(
+              label: '$name: ',
+              kind: DartCompletionKind.module,
+              filterText: '$name:',
+              insertText: '$name: ',
+            ),
+        ];
+        bench.workspace.tabs.active!.editing.selection = const CodeLineSelection.collapsed(
+          index: 6,
+          offset: 2,
+        );
+        await tester.pump();
+        await typeText(tester, 'flutter_map');
+      },
+    );
+
     screenshot('rules.png: the built-in rules with the link to the community chat', (tester) async {
       final dependencies = _dependencies();
       await _seedProjects(tester, dependencies);
@@ -224,6 +372,9 @@ void main() {
 
 /// The window in logical pixels.
 const Size _logicalSize = Size(1280, 800);
+
+/// The window of a small picture of the editor.
+const Size _editorSize = Size(460, 300);
 
 /// Pixels per logical pixel of the PNGs.
 const double _pixelRatio = 2;
@@ -324,17 +475,74 @@ Future<void> _capture(WidgetTester tester, String name) async {
   await tester.pump(const Duration(milliseconds: 600));
   final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(_boundary));
   await tester.runAsync(() async {
-    final image = await boundary.toImage(pixelRatio: _pixelRatio);
-    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    image.dispose();
-    final file = io.File('$_outputDirectory/$name.png');
-    await file.parent.create(recursive: true);
-    await file.writeAsBytes(bytes!.buffer.asUint8List());
+    await _write(await boundary.toImage(pixelRatio: _pixelRatio), name);
   });
+}
+
+/// Writes the whole window, dialogs included, to `docs/images/<name>.png`.
+Future<void> _captureView(WidgetTester tester, String name) async {
+  await tester.pump(const Duration(milliseconds: 600));
+  // ignore: invalid_use_of_protected_member
+  final layer = tester.binding.renderViews.single.layer! as OffsetLayer;
+  await tester.runAsync(() async {
+    final image = await layer.toImage(Offset.zero & _editorSize, pixelRatio: _pixelRatio);
+    await _write(image, name);
+  });
+}
+
+/// Writes [image] to `docs/images/<name>.png`.
+Future<void> _write(ui.Image image, String name) async {
+  final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+  image.dispose();
+  final file = io.File('$_outputDirectory/$name.png');
+  await file.parent.create(recursive: true);
+  await file.writeAsBytes(bytes!.buffer.asUint8List());
 }
 
 // ---------------------------------------------------------------------------------------------
 // Sample data
+
+/// The edits that make [name] in [text] to [newName].
+List<LspTextEdit> _editsOf(String text, String name, String newName) => <LspTextEdit>[
+  for (final (index, line) in text.split('\n').indexed)
+    for (final match in name.allMatches(line))
+      LspTextEdit(
+        range: LspRange(
+          start: LspPosition(line: index, character: match.start),
+          end: LspPosition(line: index, character: match.end),
+        ),
+        newText: newName,
+      ),
+];
+
+const String _tileSource = '''
+class OrderTile extends StatelessWidget {
+  const OrderTile({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      Card(
+        child: Row(
+          children: [
+            Icon(Icons.receipt_long),
+            Text('Order'),
+          ],
+        ),
+      );
+}
+''';
+
+const String _pubspecSource = '''
+name: shop_app
+
+environment:
+  sdk: ^3.12.0
+
+dependencies:
+\x20\x20
+  flutter:
+    sdk: flutter
+''';
 
 const String _shopRoot = '/Users/dev/StudioProjects/shop_app';
 const String _screenFile = 'lib/src/feature/orders/widgets/orders_screen.dart';

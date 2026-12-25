@@ -93,6 +93,17 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
 
 ![The Code view: explorer, editor with Dart analysis](docs/images/code.png)
 
+<table>
+  <tr>
+    <td align="center"><img width="380" alt="The completion list with the snippets for stf" src="docs/images/editor-snippets.png"><br>Snippets from the second letter</td>
+    <td align="center"><img width="380" alt="The menu with Wrap with widget, Wrap with Center, Wrap with Padding and Extract Widget" src="docs/images/editor-actions.png"><br>⌘. wraps and extracts widgets</td>
+  </tr>
+  <tr>
+    <td align="center"><img width="380" alt="The list of the files in which OrderTile becomes OrderCard" src="docs/images/editor-rename.png"><br>F2 renames in the whole project</td>
+    <td align="center"><img width="380" alt="Package names from pub.dev for flutter_map in pubspec.yaml" src="docs/images/editor-pubspec.png"><br>Packages from pub.dev in <code>pubspec.yaml</code></td>
+  </tr>
+</table>
+
 - **Chat | Both | Code** switch (⌘1, ⌘2, ⌘3): only the chat, only the code, or both side by side. The
   explorer, tabs and editor stay in sync with what the agent writes on disk.
 - One `dart language-server` per project, running only while its code is in use: completion with
