@@ -1117,7 +1117,7 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
       renamed: reporterFiles,
       transform: (text) => appPackageFile(text, package: package),
     );
-    await _ignoreSentryConfig(File(p.join(appPath, '.gitignore')));
+    await _ignorePrivateFiles(File(p.join(appPath, '.gitignore')));
     await _editPlatformFiles(run, index, appPath: appPath, crashReporter: crashReporter);
     final pubspec = File(p.join(appPath, 'pubspec.yaml'));
     final lines = (await pubspec.readAsString()).split('\n');
@@ -1180,12 +1180,12 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
     await edit(androidManifestFile, crashlyticsOffInManifest);
   }
 
-  /// Adds `config/sentry.local.json` (the Sentry DSN, see `docs/rules/configuration.md`) to
-  /// [gitignore], the one `flutter create` wrote, on a line of its own.
-  Future<void> _ignoreSentryConfig(File gitignore) async {
+  /// Adds `config/sentry.local.json` (the Sentry DSN, see `docs/rules/configuration.md`) and the
+  /// files that hold secrets to [gitignore], the one `flutter create` wrote, below its own lines.
+  Future<void> _ignorePrivateFiles(File gitignore) async {
     final text = gitignore.existsSync() ? await gitignore.readAsString() : '';
     final gap = text.isEmpty ? '' : (text.endsWith('\n') ? '\n' : '\n\n');
-    await gitignore.writeAsString('$text$gap$_sentryGitignore');
+    await gitignore.writeAsString('$text$gap$_privateGitignore');
   }
 
   /// Runs [executable] in [workingDirectory] with the shell environment, its stdout and stderr
@@ -1244,16 +1244,35 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
 
 /// The files of the repository that a monorepo's root keeps; the rest of
 /// [projectTemplateRepoFiles] (the Makefile and scripts of one app, the rename tool) is not for it.
-const List<String> _workspaceRepoFiles = <String>['analysis_options.yaml', 'CHANGELOG.md'];
+const List<String> _workspaceRepoFiles = <String>[
+  'analysis_options.yaml',
+  'CHANGELOG.md',
+  'tool/dart/check_release.dart',
+  'tool/dart/check_release_allowed.txt',
+];
 
 /// The lines [ProjectCreationRepositoryImpl] adds to the `.gitignore` of an app with the skeleton.
-const String _sentryGitignore = '''
+const String _privateGitignore = '''
 # The Sentry DSN (docs/rules/configuration.md)
 config/sentry.local.json
+
+# Secrets and signing keys (docs/rules/security.md, "Secrets in the project folder")
+.env
+.env.*
+!.env.example
+env.g.dart
+key.properties
+*.jks
+*.keystore
+*.p8
+*.p12
+*.mobileprovision
+serviceAccountKey.json
+*firebase-adminsdk*.json
 ''';
 
-/// The `.gitignore` of a monorepo's root, the Sentry DSN of `make run` included; each app and
-/// package has its own.
+/// The `.gitignore` of a monorepo's root, the Sentry DSN of `make run` and the files with secrets
+/// included; each app and package has its own.
 const String _workspaceGitignore = '''
 .dart_tool/
 build/
@@ -1261,7 +1280,7 @@ build/
 *.iml
 .DS_Store
 
-$_sentryGitignore''';
+$_privateGitignore''';
 
 /// The constraint `^<major>.<minor>.0` for [dartVersion] (`3.15.2`); `null` when it is not one.
 String? _constraintOf(String? dartVersion) {

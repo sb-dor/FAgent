@@ -17,8 +17,8 @@ void main() {
   );
   const section =
       '<!-- flutter_code_agent:rules -->\n'
-      'Before changing code, read the rules in `docs/rules/` that apply to the task. They are this '
-      "project's conventions:\n"
+      'Before writing or changing code, go through this whole list and read every rule in '
+      "`docs/rules/` that applies to the task. They are this project's conventions:\n"
       '\n'
       '- `docs/rules/architecture.md` — Project layout and layers.\n'
       '- `docs/rules/widgets.md` — Widget conventions.\n'
@@ -27,6 +27,28 @@ void main() {
   group('agentsMdWithRules', () {
     test('a new AGENTS.md is the section alone', () {
       expect(agentsMdWithRules(null, const <ProjectRule>[architecture, widgets]), section);
+    });
+
+    test('with the security rule, a release starts with its list', () {
+      const security = ProjectRule(
+        id: 'rule:builtin:security',
+        name: 'security',
+        description: 'Secrets.',
+        enabled: true,
+      );
+
+      final result = agentsMdWithRules(null, const <ProjectRule>[security, widgets]);
+
+      expect(
+        result,
+        endsWith(
+          '- `docs/rules/widgets.md` — Widget conventions.\n'
+          '\n'
+          'Before a release or a build for users, follow "Before a release" in '
+          '`docs/rules/security.md`.\n'
+          '<!-- /flutter_code_agent:rules -->\n',
+        ),
+      );
     });
 
     test('existing text stays and the section is appended once', () {

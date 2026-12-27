@@ -160,7 +160,32 @@ void main() {
       await run(flutter, const <String>['build', 'bundle']);
 
       // The web build takes the console-only `ErrorUtil`: the module (drift, `dart:io`) stays out.
-      await run(flutter, const <String>['build', 'web']);
+      await run('make', const <String>['build-web']);
+
+      // A new project is ready for a release: its sample keys are allowed, the source maps are out
+      // of build/web, and git holds nothing secret.
+      expect(
+        io.File(p.join(project, 'build', 'debug-info', 'web', 'main.dart.js.map')).existsSync(),
+        isTrue,
+      );
+      await run('git', const <String>['init', '-q']);
+      io.File(p.join(project, '.env')).writeAsStringSync('A=1');
+      await run('git', const <String>['add', '-A']);
+      await run('git', const <String>[
+        '-c',
+        'user.name=Test',
+        '-c',
+        'user.email=test@example.com',
+        '-c',
+        'commit.gpgsign=false',
+        'commit',
+        '-q',
+        '-m',
+        'first',
+      ]);
+      final checked = await run('make', const <String>['check-release']);
+      expect(checked, contains('build/web (built'));
+      expect(checked, contains('No secrets found.'));
 
       // `make analyze` checks the format: a fresh project passes it (nothing above changes a
       // source file).
@@ -589,10 +614,10 @@ ${block('Testing a bloc')}
       ], inFolder: p.join(request.path, 'apps', 'app'));
       // The web build of the app: `packages/telemetry` is reached through the conditional import
       // only, so drift and `dart:io` stay out of it.
-      await run(flutter, const <String>[
-        'build',
-        'web',
-      ], inFolder: p.join(request.path, 'apps', 'app'));
+      await run('make', const <String>['build-web', 'APP=app']);
+      final checked = await run('make', const <String>['check-release', 'APP=app']);
+      expect(checked, contains('apps/app/build/web (built'));
+      expect(checked, contains('No secrets found.'));
     },
     skip: enabled ? false : 'set FLUTTER_RUN_TEST=1 to run (needs the network)',
     timeout: const Timeout(Duration(minutes: 20)),

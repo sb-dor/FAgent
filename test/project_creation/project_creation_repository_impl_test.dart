@@ -868,7 +868,30 @@ void main() {
       await build().create(request(gitInit: false)).toList();
       expect(
         File(p.join(path(), '.gitignore')).readAsStringSync(),
-        '.dart_tool/\n\n# The Sentry DSN (docs/rules/configuration.md)\nconfig/sentry.local.json\n',
+        startsWith(
+          '.dart_tool/\n\n# The Sentry DSN (docs/rules/configuration.md)\nconfig/sentry.local.json\n',
+        ),
+      );
+    });
+
+    test('skeleton keeps files with secrets out of git', () async {
+      await build().create(request(gitInit: false)).toList();
+      expect(
+        File(p.join(path(), '.gitignore')).readAsStringSync().split('\n'),
+        containsAllInOrder(<String>[
+          '.env',
+          '.env.*',
+          '!.env.example',
+          'env.g.dart',
+          'key.properties',
+          '*.jks',
+          '*.keystore',
+          '*.p8',
+          '*.p12',
+          '*.mobileprovision',
+          'serviceAccountKey.json',
+          '*firebase-adminsdk*.json',
+        ]),
       );
     });
 
@@ -1307,6 +1330,8 @@ void main() {
       );
       expect(read('CHANGELOG.md'), contains('## [1.0.0] - 2026-11-06'));
       expect(exists('tool/dart/rename_project.dart'), isFalse);
+      expect(exists('tool/dart/check_release.dart'), isTrue);
+      expect(exists('tool/dart/check_release_allowed.txt'), isTrue);
       expect(exists('lib'), isFalse);
       expect(read('.gitignore'), contains('.dart_tool/'));
     });
@@ -1418,6 +1443,7 @@ void main() {
       expect(read('apps/app/.gitignore'), contains('config/sentry.local.json'));
       // `make run` passes the root's config/sentry.local.json.
       expect(read('.gitignore'), contains('\nconfig/sentry.local.json\n'));
+      expect(read('.gitignore'), contains('\n.env\n'));
       expect(exists('lib'), isFalse);
       expect(read('apps/app/lib/main.dart'), contains("import 'package:shop_app/"));
       for (final relative in projectTemplateUiFiles) {

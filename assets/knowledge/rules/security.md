@@ -1,6 +1,6 @@
 ---
 name: security
-description: "Client-side security: nothing in the app stays secret, obfuscation, token storage, refresh and sign-out, JWT and what the server checks, OAuth sign-in with PKCE, biometrics, logs, and the supply chain (pubspec.lock)."
+description: "Client-side security: nothing in the app stays secret, obfuscation, what to check before a release (keys, .env, git history), token storage, refresh and sign-out, JWT and what the server checks, OAuth sign-in with PKCE, biometrics, logs, and the supply chain (pubspec.lock)."
 ---
 
 # Security
@@ -13,6 +13,9 @@ description: "Client-side security: nothing in the app stays secret, obfuscation
 - Name the threat before adding protection: who attacks, with what access, to get what. A package
   with "secure" in its name, added without reading what it does, is not protection. Ask what
   changes if it is not there.
+- Before every release, go through "Before a release": the project, its git history and the finished
+  build are searched for secrets, every key the app holds is accounted for, and the build is
+  obfuscated. A key that got out is revoked first and removed second.
 - Checks that protect something (PIN attempts, paid features, roles, limits) are made by the
   server. The same check in the app is only for the UI.
 - Password rules for sign-up are checked by the server; the app's check only explains them early.
@@ -114,7 +117,8 @@ check the key's API restrictions in the Google Cloud Console.
   keys on the server.
 - Flutter's Android template already ignores `key.properties`, `*.jks`, `*.keystore` and
   `local.properties`; add what it does not: `serviceAccountKey.json`, `AuthKey_*.p8`, `*.p12`,
-  `*.mobileprovision`, `.env`, `.env.*` with `!.env.example`, `env.g.dart`.
+  `*.mobileprovision`, `.env`, `.env.*` with `!.env.example`, `env.g.dart`. A new project's
+  `.gitignore` has them all.
 - An agent's deny rules cover its own file tools, not every shell command it may run; do not
   auto-approve commands in a folder that holds secrets. The only sure protection is that the
   file is not there.
@@ -137,8 +141,68 @@ ones, and writes the mapping to `build/symbols`.
   release (outside git, with the build's version) and upload them to the crash reporter: Sentry
   with `sentry_dart_plugin`, Crashlytics with `firebase crashlytics:symbols:upload`. A trace by
   hand: `flutter symbolize -i trace.txt -d build/symbols/app.android-arm64.symbols`.
-- On the web there is no `--obfuscate`: a release build is minified; keep its source maps
-  (`--source-maps`) for the crash reporter.
+- On the web there is no `--obfuscate`: a release build is minified. Its source maps
+  (`--source-maps`) are for the crash reporter only: `main.dart.js.map` gives back the names of
+  files, classes and functions, and `flutter build web` writes it into `build/web`, the folder
+  that is deployed. Move it out first; `make build-web` of a new project moves it to
+  `build/debug-info/web`.
+
+## Before a release
+
+Do this for every build that leaves the team: a store, a web deploy, a file sent to a tester. Do
+not call a release ready with a step skipped; say which one and why.
+
+1. **Build it as it ships**: `make build-appbundle ENV=production` (`build-ipa`, `build-web`, ...)
+   or `flutter build ... --release --obfuscate --split-debug-info=build/debug-info`. The checks
+   below look into this build, not into a debug one.
+2. **Search for secrets**: `make check-release` (`dart tool/dart/check_release.dart`) in a project
+   that has it. It reads the project's files, every file in the git history and the inside of the
+   release builds, and reports keys by their format, files such as `.env`, `*.p8` or
+   `key.properties`, a build without `--obfuscate`, and source maps in `build/web`. It stops with
+   an error until each finding is fixed or, once settled, listed with a reason in
+   `tool/dart/check_release_allowed.txt`. Without it, do the same by hand:
+
+   ```bash
+   # The git history: files that were added at any time.
+   git log --all --diff-filter=A --name-only --format= | sort -u |
+     grep -E '(^|/)(\.env|key\.properties|serviceAccountKey)|\.(jks|keystore|p8|p12)$'
+   # The build: an .apk, .aab or .ipa is a zip archive.
+   unzip -o -q build/app/outputs/flutter-apk/app-release.apk -d build/inspect
+   find build/inspect -name '.env*' -o -name '*.p8' -o -name '*.jks' -o -name 'key.properties'
+   grep -raoE 'sk_live_|sk-ant-|sk-proj-|ghp_|github_pat_|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}' \
+     build/inspect
+   ```
+
+3. **Read what no search knows.** A key of your own backend or of a smaller service has no known
+   format. Open `config/<env>.json` and every `String.fromEnvironment`, the `assets:` of
+   `pubspec.yaml`, `AndroidManifest.xml`, `Info.plist` and `web/index.html`: every value in them
+   ships. Name each key you find and what it opens.
+4. **No key in the app costs money when it is copied.** A key that pays per call (an AI model, SMS,
+   e-mail, payments, a paid tier of a maps or a data API) belongs on your server, which calls the
+   service for the app and limits each user. When the service only works with a key in the app
+   (Google Maps), restrict it to the app's package name and signing certificate, bundle id or
+   domain and to the APIs it needs, and set a quota and a budget alert.
+5. **Obfuscation is on** for Android, iOS and desktop, and the symbols of this very build
+   (`build/debug-info`) are stored or uploaded with its version. The app was opened once as a
+   release build: code that depends on type names breaks only there (see "Obfuscation").
+6. **The build is a release build.** On Android, `flutter create` signs `release` with the debug key
+   (`signingConfigs.getByName("debug")` in `android/app/build.gradle.kts`): replace it with your
+   own. No debug menu, test account, `http://` address or staging URL is left in it, and nothing
+   private is logged (see "Rules").
+7. **Dependencies are the locked ones**: `flutter pub get --enforce-lockfile`, and no advisory from
+   `pub get` is left open (see "Dependencies").
+
+**A secret was found.** Removing the line is not enough: a key that was pushed, or shipped in one
+build, is known.
+
+1. Revoke it in the service's console and create a new one, first of all.
+2. Look at the service's log and bill for use that is not yours.
+3. Move it to the server or out of the project, and build again.
+4. Rewriting the git history (`git filter-repo`) comes last and only after the team agrees: it
+   changes every commit after it, and clones and forks keep the old one.
+
+Never print a found secret into the chat, a log or a commit message: name the file, the line and the
+kind of key.
 
 ## Crash reports
 

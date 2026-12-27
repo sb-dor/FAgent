@@ -156,7 +156,7 @@ them compiles.
 | `dart` | Errors and exceptions, waiting for several futures, class modifiers, patterns, records |
 | `localization` | gen-l10n, one function for every error message, styled parts of a sentence |
 | `analytics` | `packages/analytics`: one class per event, `IAnalyticsReporter` behind Firebase Analytics or the log, limits, consent, tests |
-| `security` | What an app cannot keep secret, tokens, refresh and sign-out, OAuth with PKCE, biometrics |
+| `security` | What an app cannot keep secret, the check before a release (keys, `.env`, git history, obfuscation), tokens, refresh and sign-out, OAuth with PKCE, biometrics |
 | `testing` | mocktail, fakes, data providers, widget tests, sharding, `fakeAsync` |
 | `isolates` | `Isolate.run`, typed workers, what can be sent, plugins and Android background work |
 | `tooling` | Dart scripts in `tool/`, CLIs, pub workspaces and Melos, CI with sharded tests and coverage |
@@ -184,6 +184,8 @@ the same every time:
   chosen in the wizard next to the crash reporter;
 - a strict `analysis_options.yaml`, `build.yaml`, a `Makefile`, `CHANGELOG.md`, `scripts/` and
   `tool/dart/rename_project.dart`;
+- `make check-release`, which looks for keys and `.env` files in the project, its git history and
+  the finished builds, and for builds without obfuscation;
 - `docs/rules/`, `AGENTS.md` and `CLAUDE.md`, so any agent reads the rules;
 - the newest version of every dependency at the moment of creation, `git init` and a first commit.
 

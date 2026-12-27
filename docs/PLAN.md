@@ -280,6 +280,13 @@ knowledge/                        # Markdown: правила и skills, отда
   монорепо делит пакеты `telemetry`, `database` и `api_client`
   (`docs/superpowers/specs/2026-11-22-error-telemetry-design.md`)
 
+### Проверка перед релизом
+
+- [x] Правило `security.md`, раздел «Before a release», и строка о нём в `AGENTS.md` проекта;
+  `make check-release` (`tool/dart/check_release.dart`) в новых проектах ищет ключи и `.env` в
+  файлах, истории git и готовых сборках, сборки без `--obfuscate` и карты исходников в `build/web`;
+  файлы с секретами сразу в `.gitignore`
+
 ### M7. Релиз (1–2 недели)
 
 - [x] README: установка, требования (Flutter, Node для адаптеров), скриншоты, как писать свои правила; CONTRIBUTING.md

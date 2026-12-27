@@ -55,8 +55,13 @@ machine and in CI. New projects start with one:
   when the file exists (`make run ENV=production`).
 - The release builds (`build-apk`, `build-appbundle`, `build-ipa`, `build-macos`,
   `build-windows`, `build-linux`) use `--obfuscate --split-debug-info=build/debug-info`; the web
-  build uses `--source-maps`, since the web has no `--obfuscate`. Keep `build/debug-info` of every
+  build uses `--source-maps`, since the web has no `--obfuscate`, and moves them to
+  `build/debug-info/web`, out of the folder that is deployed. Keep `build/debug-info` of every
   release (see "Obfuscation" in `docs/rules/security.md`).
+- `make check-release`, after a release build and before the upload, looks for secrets in the
+  project, its git history and the builds in `build/` (see "Before a release" in
+  `docs/rules/security.md`). In CI, `dart tool/dart/check_release.dart --no-build` checks every
+  pull request without a build; check out the whole history for it (`fetch-depth: 0`).
 - Recipes are indented with a tab, not spaces, or `make` stops with "missing separator".
 - Project-specific steps (uploading symbols, deploying, generating icons) are added as their own
   targets; a step with logic is a `tool/` script that the target calls.
@@ -78,6 +83,10 @@ machine and in CI. New projects start with one:
   camelCase, `com.company.shopApp`). It reads the current values from the project itself and
   sorts the imports again at the end. Commit before running it. Checked on a project created by
   the app: after a rename to `shop_app` / `org.shop`, `flutter analyze` and `make ci` passed.
+- `tool/dart/check_release.dart [--app=apps/<folder>] [--no-build] [<build>...]` is the check of
+  `make check-release`; it needs no package and exits with 1 when something must be fixed.
+  Findings that are settled are listed in `tool/dart/check_release_allowed.txt`. A monorepo has it
+  too.
 
 A script that grows a loop or a condition becomes a Dart file in `tool/` (see "Scripts in Dart");
 the `.bash` files stay one or two commands, the same ones the `Makefile` runs.

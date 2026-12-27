@@ -11,8 +11,16 @@ const String projectRulesFolder = 'docs/rules';
 
 /// The line that opens the app's section of `AGENTS.md`.
 const String _rulesIntro =
-    'Before changing code, read the rules in `$projectRulesFolder/` that apply to the task. They '
-    "are this project's conventions:";
+    'Before writing or changing code, go through this whole list and read every rule in '
+    "`$projectRulesFolder/` that applies to the task. They are this project's conventions:";
+
+/// The name of the rule with the list for a release.
+const String _securityRule = 'security';
+
+/// The line below the list when [_securityRule] is in it.
+const String _releaseNote =
+    'Before a release or a build for users, follow "Before a release" in '
+    '`$projectRulesFolder/$_securityRule.md`.';
 
 /// [existing] `AGENTS.md` (`null`: there is none) with the app's section listing [rules]: the
 /// section between [rulesSectionStart] and [rulesSectionEnd] is replaced, or added after the text,
@@ -24,6 +32,7 @@ String agentsMdWithRules(String? existing, List<ProjectRule> rules) {
     _rulesIntro,
     '',
     for (final rule in rules) '- `$projectRulesFolder/${rule.name}.md` — ${rule.description}',
+    if (rules.any((rule) => rule.name == _securityRule)) ...<String>['', _releaseNote],
     rulesSectionEnd,
     '',
   ].join(lineBreak);

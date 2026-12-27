@@ -5,6 +5,8 @@ import 'package:flutter_code_agent/project_creation/data/project_template.dart';
 import 'package:flutter_code_agent/project_creation/models/new_project_request.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../assets/project_template/architecture/tool/dart/check_release.dart' as check;
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -96,6 +98,43 @@ void main() {
     final recipes = makefile.split('\n').where((line) => line.startsWith('\t@'));
     expect(recipes, isNotEmpty);
     expect(makefile, isNot(contains('\n    @')));
+  });
+
+  test('make check-release looks at the project and the builds of the app', () async {
+    final one = await rootBundle.loadString('${projectTemplateRoot}Makefile');
+    expect(one, contains('\ncheck-release: ##'));
+    expect(one, contains('\t@dart tool/dart/check_release.dart\n'));
+    final monorepo = await rootBundle.loadString('${monorepoTemplateRoot}Makefile');
+    expect(monorepo, contains('\t@dart tool/dart/check_release.dart --app=apps/\$(APP)\n'));
+    expect(
+      projectTemplateRepoFiles,
+      containsAll(<String>['tool/dart/check_release.dart', check.allowedFile]),
+    );
+  });
+
+  test('make build-web leaves no source maps in the folder to deploy', () async {
+    for (final root in const <String>[projectTemplateRoot, monorepoTemplateRoot]) {
+      final makefile = await rootBundle.loadString('${root}Makefile');
+      final recipe = makefile.split('\nbuild-web:')[1].split('\n.PHONY')[0];
+      expect(recipe, contains('--source-maps'));
+      expect(
+        recipe,
+        contains(r"find build/web -name '*.dart.*map' -exec mv {} $(DEBUG_INFO_DIR)/web/"),
+      );
+    }
+  });
+
+  test('the sample keys in the tests of the telemetry module are allowed, no others', () async {
+    final allowed = <String>{
+      for (final line in File('$projectTemplateRoot${check.allowedFile}').readAsLinesSync())
+        if (line.isNotEmpty && !line.startsWith('#')) line.split(' ').first,
+    };
+    final samples = <String>{
+      for (final name in telemetryModuleTestFiles)
+        for (final secret in check.secretsIn(File('test/_core/telemetry/$name').readAsStringSync()))
+          check.fingerprint(secret.value),
+    };
+    expect(allowed, samples);
   });
 
   test("control pin matches the app's pubspec", () {

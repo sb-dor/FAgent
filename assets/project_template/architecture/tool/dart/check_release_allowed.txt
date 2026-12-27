@@ -1,0 +1,6 @@
+# Findings of check_release.dart that are settled, a line each: the code from the report, then why.
+# A real key gets here only after it was revoked.
+245d7f22 sample key in the tests of packages/telemetry
+48e5116b sample key in the tests of packages/telemetry
+643768fc sample key in the tests of packages/telemetry
+033376e0 sample key in the tests of packages/telemetry

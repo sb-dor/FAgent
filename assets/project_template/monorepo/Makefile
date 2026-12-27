@@ -106,8 +106,14 @@ build-linux: generate ## Build a release Linux app of APP
 	@cd apps/$(APP) && flutter build linux $(RELEASE)
 
 .PHONY: build-web
-build-web: generate ## Build a release web app of APP (no --obfuscate on the web: source maps instead)
+build-web: generate ## Build a release web app of APP; its source maps go to build/debug-info/web
 	@cd apps/$(APP) && flutter build web --release --source-maps $(DEFINES)
+	@cd apps/$(APP) && rm -rf $(DEBUG_INFO_DIR)/web && mkdir -p $(DEBUG_INFO_DIR)/web
+	@cd apps/$(APP) && find build/web -name '*.dart.*map' -exec mv {} $(DEBUG_INFO_DIR)/web/ \;
+
+.PHONY: check-release
+check-release: ## Look for secrets in the repository, its git history and the release builds of APP
+	@dart tool/dart/check_release.dart --app=apps/$(APP)
 
 .PHONY: doctor
 doctor: ## Check the Flutter installation
