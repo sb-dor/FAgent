@@ -1,2 +1,3 @@
-# Build settings: config/<ENV>.json (`make run ENV=production`) and config/sentry.local.json, the
-# Sentry DSN, which stays out of git (docs/rules/configuration.md, "The Sentry DSN").
+# Build settings: config/<environment>.json (development for `make run`, production for the builds)
+# and config/sentry.local.json, the Sentry DSN, which stays out of git
+# (docs/rules/configuration.md, "The Sentry DSN").

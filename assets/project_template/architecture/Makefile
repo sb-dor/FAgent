@@ -2,10 +2,17 @@
 SHELL := /bin/bash -e -o pipefail
 .DEFAULT_GOAL := all
 
-# The environment to run and build for. config/$(ENV).json goes to --dart-define-from-file when it
-# exists: `make run ENV=production`, `make build-apk ENV=production`.
-ENV ?= development
-DEFINES := $(if $(wildcard config/$(ENV).json),--dart-define-from-file=config/$(ENV).json,)
+# The environment: `make run` takes development, the builds take production, and ENV picks another
+# one: `make run ENV=staging`. config/<environment>.json goes to --dart-define-from-file when it
+# exists; an ENV without its file stops, so that a typo does not build the defaults.
+define defines
+$(if $(ENV),$(if $(wildcard config/$(ENV).json),,$(error There is no config/$(ENV).json))) \
+	--dart-define=ENVIRONMENT=$(1) \
+	$(if $(wildcard config/$(1).json),--dart-define-from-file=config/$(1).json)
+endef
+RUN_DEFINES = $(strip $(call defines,$(or $(ENV),development)))
+BUILD_ENV = $(or $(ENV),production)
+BUILD_DEFINES = $(strip $(call defines,$(BUILD_ENV)))
 
 # The Sentry DSN (git-ignored, docs/rules/configuration.md): passed when the file exists, so a clone
 # without it still runs and builds, and sends no crash reports.
@@ -14,7 +21,11 @@ SENTRY := $(if $(wildcard config/sentry.local.json),--dart-define-from-file=conf
 # Release builds are obfuscated; the symbols to read their stack traces go here. Keep this folder
 # for every release and upload it to the crash reporter (docs/rules/security.md, "Obfuscation").
 DEBUG_INFO_DIR := build/debug-info
-RELEASE := --release --obfuscate --split-debug-info=$(DEBUG_INFO_DIR) $(DEFINES) $(SENTRY)
+RELEASE = --release --obfuscate --split-debug-info=$(DEBUG_INFO_DIR) $(BUILD_DEFINES) $(SENTRY)
+
+# `make release` puts the store builds of this version and their symbols here.
+VERSION = $(or $(shell sed -n "s/^version: *//p" pubspec.yaml),unversioned)
+STORE_DIR = build/release/$(VERSION)
 
 .PHONY: all
 all: generate format analyze test ## Generate, format, analyze and test
@@ -42,6 +53,10 @@ get: ## Get the dependencies (also generates the localizations)
 .PHONY: upgrade
 upgrade: ## Upgrade the dependencies within their constraints
 	@flutter pub upgrade
+
+.PHONY: upgrade-major
+upgrade-major: ## Upgrade the dependencies to new major versions (rewrites pubspec.yaml)
+	@flutter pub upgrade --major-versions
 
 .PHONY: outdated
 outdated: get ## List outdated dependencies
@@ -74,12 +89,12 @@ analyze: get ## Check formatting and analyze
 	@flutter analyze --no-pub
 
 .PHONY: test
-test: get ## Run the tests of the app and every package, with coverage
-	@bash scripts/test.bash
+test: get ## Run the tests of the app and every package, or TEST=<file or folder> of the app
+	@$(if $(TEST),flutter test --no-pub $(TEST),bash scripts/test.bash)
 
 .PHONY: run
-run: get ## Run the app (ENV=development by default)
-	@flutter run $(DEFINES) $(SENTRY)
+run: get ## Run the app (DEVICE=<id>, ENV=<name>)
+	@flutter run $(RUN_DEFINES) $(SENTRY) $(if $(DEVICE),-d $(DEVICE))
 
 .PHONY: build-apk
 build-apk: generate ## Build a release APK
@@ -107,9 +122,48 @@ build-linux: generate ## Build a release Linux app
 
 .PHONY: build-web
 build-web: generate ## Build a release web app; its source maps go to build/debug-info/web
-	@flutter build web --release --source-maps $(DEFINES)
+	@flutter build web --release --source-maps $(BUILD_DEFINES)
 	@rm -rf $(DEBUG_INFO_DIR)/web && mkdir -p $(DEBUG_INFO_DIR)/web
 	@find build/web -name '*.dart.*map' -exec mv {} $(DEBUG_INFO_DIR)/web/ \;
+
+.PHONY: release
+release: release-android release-ios ## Build both store builds, check them and collect them
+
+.PHONY: release-android
+release-android: DEBUG_INFO_DIR = $(STORE_DIR)/symbols/android
+release-android: check-config check-android-signing generate ## Build, check and collect the App Bundle for Google Play
+	@rm -rf $(DEBUG_INFO_DIR) && flutter build appbundle $(RELEASE)
+	@dart tool/dart/check_release.dart build/app/outputs/bundle/release/app-release.aab
+	@mkdir -p $(STORE_DIR) && cp build/app/outputs/bundle/release/app-release.aab $(STORE_DIR)/
+	@echo "The App Bundle and its symbols: $(STORE_DIR)"
+
+.PHONY: release-ios
+release-ios: DEBUG_INFO_DIR = $(STORE_DIR)/symbols/ios
+release-ios: check-config generate ## Build, check and collect the IPA for the App Store
+	@rm -rf $(DEBUG_INFO_DIR) build/ios/ipa && flutter build ipa $(RELEASE)
+	@dart tool/dart/check_release.dart build/ios/ipa/*.ipa
+	@mkdir -p $(STORE_DIR) && cp build/ios/ipa/*.ipa $(STORE_DIR)/
+	@echo "The IPA and its symbols: $(STORE_DIR)"
+
+# A store build needs its config, with every value filled in: without it the app ships the defaults
+# of lib/_core/constant/config.dart.
+.PHONY: check-config
+check-config:
+	@if [ ! -f config/$(BUILD_ENV).json ]; then \
+		echo 'There is no config/$(BUILD_ENV).json. Create it: {"API_BASE_URL": "https://..."}'; exit 1; \
+	fi
+	@if grep -oE '"[^"]*"[[:space:]]*:[[:space:]]*""' config/$(BUILD_ENV).json; then \
+		echo 'config/$(BUILD_ENV).json has empty values'; exit 1; \
+	fi
+
+# `flutter create` signs the release with the debug key, which Google Play refuses.
+.PHONY: check-android-signing
+check-android-signing:
+	@if cat android/app/build.gradle* 2>/dev/null | sed -n '/release.*{/,/}/p' | \
+		grep -E '^[[:space:]]*signingConfig *=? *signingConfigs\.(debug|getByName\("debug"\))[[:space:]]*$$' > /dev/null; then \
+		echo 'android/app/build.gradle signs the release with the debug key.'; \
+		echo 'Use your own: https://docs.flutter.dev/deployment/android#sign-the-app'; exit 1; \
+	fi
 
 .PHONY: check-release
 check-release: ## Look for secrets in the project, its git history and the release builds

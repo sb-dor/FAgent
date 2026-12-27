@@ -230,6 +230,31 @@ void main() {
       expect(out, contains('--obfuscate'));
     });
 
+    test('an Android build signed with the debug key is found', () async {
+      clean();
+      // How a certificate holds the name: its type, its length (13) and the text.
+      const debugKey = '\u0013\u000dAndroid Debug';
+      const bundle = 'build/app/outputs/bundle/release/app-release.aab';
+      write(bundle, zip(const <String, String>{'META-INF/UPLOAD.RSA': '\u0013\u000bShop Upload'}));
+      expect((await check()).$1, 0);
+
+      write(bundle, zip(const <String, String>{'META-INF/ANDROIDD.RSA': debugKey}));
+      final (code, out) = await check();
+      expect(code, 1);
+      expect(out, contains('app-release.aab: META-INF/ANDROIDD.RSA'));
+      expect(out, contains('debug key'));
+      File(p.join(root.path, bundle)).deleteSync();
+
+      // An .apk has its signature between the files and the list of them.
+      final apk = File(p.join(root.path, 'build/app/outputs/flutter-apk/app-release.apk'));
+      final bytes = apk.readAsBytesSync();
+      final end = ByteData.sublistView(bytes, bytes.length - 22);
+      final list = end.getUint32(16, Endian.little);
+      end.setUint32(16, list + debugKey.length, Endian.little);
+      apk.writeAsBytesSync(<int>[...bytes.take(list), ...debugKey.codeUnits, ...bytes.skip(list)]);
+      expect((await check()).$2, contains('debug key'));
+    });
+
     test('source maps of the app are not deployed; those of Flutter are its own', () async {
       clean();
       write('build/web/flutter.js.map', '{}');

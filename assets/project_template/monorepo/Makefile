@@ -7,11 +7,17 @@ SHELL := /bin/bash -e -o pipefail
 # folder in apps/ with a lib/main.dart.
 APP ?= $(patsubst apps/%/lib/main.dart,%,$(firstword $(wildcard apps/*/lib/main.dart)))
 
-# The environment to run and build for. config/$(ENV).json goes to --dart-define-from-file when it
-# exists: `make run ENV=production`, `make build-apk ENV=production`. The path is relative to the
-# app, because the recipes run in apps/$(APP).
-ENV ?= development
-DEFINES := $(if $(wildcard config/$(ENV).json),--dart-define-from-file=../../config/$(ENV).json,)
+# The environment: `make run` takes development, the builds take production, and ENV picks another
+# one: `make run ENV=staging`. config/<environment>.json goes to --dart-define-from-file when it
+# exists; an ENV without its file stops, so that a typo does not build the defaults.
+define defines
+$(if $(ENV),$(if $(wildcard config/$(ENV).json),,$(error There is no config/$(ENV).json))) \
+	--dart-define=ENVIRONMENT=$(1) \
+	$(if $(wildcard config/$(1).json),--dart-define-from-file=../../config/$(1).json)
+endef
+RUN_DEFINES = $(strip $(call defines,$(or $(ENV),development)))
+BUILD_ENV = $(or $(ENV),production)
+BUILD_DEFINES = $(strip $(call defines,$(BUILD_ENV)))
 
 # The Sentry DSN (docs/rules/configuration.md): config/sentry.local.json of the root, git-ignored,
 # when it exists. Without it the apps keep their log and send nothing.
@@ -20,7 +26,11 @@ SENTRY := $(if $(wildcard config/sentry.local.json),--dart-define-from-file=../.
 # Release builds are obfuscated; the symbols to read their stack traces go here. Keep this folder
 # for every release and upload it to the crash reporter (docs/rules/security.md, "Obfuscation").
 DEBUG_INFO_DIR := build/debug-info
-RELEASE := --release --obfuscate --split-debug-info=$(DEBUG_INFO_DIR) $(DEFINES) $(SENTRY)
+RELEASE = --release --obfuscate --split-debug-info=$(DEBUG_INFO_DIR) $(BUILD_DEFINES) $(SENTRY)
+
+# `make release` puts the store builds of this version and their symbols here.
+VERSION = $(or $(shell sed -n "s/^version: *//p" apps/$(APP)/pubspec.yaml),unversioned)
+STORE_DIR = build/release/$(VERSION)
 
 .PHONY: all
 all: generate format analyze test ## Generate, format, analyze and test
@@ -48,6 +58,10 @@ get: ## Get the dependencies of every member (also generates the localizations)
 upgrade: ## Upgrade the dependencies within their constraints
 	@flutter pub upgrade
 
+.PHONY: upgrade-major
+upgrade-major: ## Upgrade the dependencies to new major versions (rewrites pubspec.yaml)
+	@flutter pub upgrade --major-versions
+
 .PHONY: outdated
 outdated: get ## List outdated dependencies
 	@flutter pub outdated --show-all --dev-dependencies --transitive
@@ -74,12 +88,12 @@ analyze: get ## Analyze every member
 	@bash scripts/analyze.bash
 
 .PHONY: test
-test: get ## Run the tests of every member
-	@bash scripts/test.bash
+test: get ## Run the tests of every member, or TEST=<file or folder> of APP
+	@$(if $(TEST),cd apps/$(APP) && flutter test --no-pub $(TEST),bash scripts/test.bash)
 
 .PHONY: run
-run: get ## Run an app (APP=<folder>, ENV=development by default)
-	@cd apps/$(APP) && flutter run $(DEFINES) $(SENTRY)
+run: get ## Run an app (APP=<folder>, DEVICE=<id>, ENV=<name>)
+	@cd apps/$(APP) && flutter run $(RUN_DEFINES) $(SENTRY) $(if $(DEVICE),-d $(DEVICE))
 
 .PHONY: build-apk
 build-apk: generate ## Build a release APK of APP
@@ -107,9 +121,48 @@ build-linux: generate ## Build a release Linux app of APP
 
 .PHONY: build-web
 build-web: generate ## Build a release web app of APP; its source maps go to build/debug-info/web
-	@cd apps/$(APP) && flutter build web --release --source-maps $(DEFINES)
+	@cd apps/$(APP) && flutter build web --release --source-maps $(BUILD_DEFINES)
 	@cd apps/$(APP) && rm -rf $(DEBUG_INFO_DIR)/web && mkdir -p $(DEBUG_INFO_DIR)/web
 	@cd apps/$(APP) && find build/web -name '*.dart.*map' -exec mv {} $(DEBUG_INFO_DIR)/web/ \;
+
+.PHONY: release
+release: release-android release-ios ## Build both store builds of APP, check them and collect them
+
+.PHONY: release-android
+release-android: DEBUG_INFO_DIR = $(STORE_DIR)/symbols/android
+release-android: check-config check-android-signing generate ## Build, check and collect the App Bundle for Google Play
+	@cd apps/$(APP) && rm -rf $(DEBUG_INFO_DIR) && flutter build appbundle $(RELEASE)
+	@dart tool/dart/check_release.dart apps/$(APP)/build/app/outputs/bundle/release/app-release.aab
+	@cd apps/$(APP) && mkdir -p $(STORE_DIR) && cp build/app/outputs/bundle/release/app-release.aab $(STORE_DIR)/
+	@echo "The App Bundle and its symbols: apps/$(APP)/$(STORE_DIR)"
+
+.PHONY: release-ios
+release-ios: DEBUG_INFO_DIR = $(STORE_DIR)/symbols/ios
+release-ios: check-config generate ## Build, check and collect the IPA for the App Store
+	@cd apps/$(APP) && rm -rf $(DEBUG_INFO_DIR) build/ios/ipa && flutter build ipa $(RELEASE)
+	@dart tool/dart/check_release.dart apps/$(APP)/build/ios/ipa/*.ipa
+	@cd apps/$(APP) && mkdir -p $(STORE_DIR) && cp build/ios/ipa/*.ipa $(STORE_DIR)/
+	@echo "The IPA and its symbols: apps/$(APP)/$(STORE_DIR)"
+
+# A store build needs its config, with every value filled in: without it the app ships the defaults
+# of lib/_core/constant/config.dart.
+.PHONY: check-config
+check-config:
+	@if [ ! -f config/$(BUILD_ENV).json ]; then \
+		echo 'There is no config/$(BUILD_ENV).json. Create it: {"API_BASE_URL": "https://..."}'; exit 1; \
+	fi
+	@if grep -oE '"[^"]*"[[:space:]]*:[[:space:]]*""' config/$(BUILD_ENV).json; then \
+		echo 'config/$(BUILD_ENV).json has empty values'; exit 1; \
+	fi
+
+# `flutter create` signs the release with the debug key, which Google Play refuses.
+.PHONY: check-android-signing
+check-android-signing:
+	@if cat apps/$(APP)/android/app/build.gradle* 2>/dev/null | sed -n '/release.*{/,/}/p' | \
+		grep -E '^[[:space:]]*signingConfig *=? *signingConfigs\.(debug|getByName\("debug"\))[[:space:]]*$$' > /dev/null; then \
+		echo 'apps/$(APP)/android/app/build.gradle signs the release with the debug key.'; \
+		echo 'Use your own: https://docs.flutter.dev/deployment/android#sign-the-app'; exit 1; \
+	fi
 
 .PHONY: check-release
 check-release: ## Look for secrets in the repository, its git history and the release builds of APP

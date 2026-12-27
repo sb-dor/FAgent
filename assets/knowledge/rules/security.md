@@ -152,15 +152,17 @@ ones, and writes the mapping to `build/symbols`.
 Do this for every build that leaves the team: a store, a web deploy, a file sent to a tester. Do
 not call a release ready with a step skipped; say which one and why.
 
-1. **Build it as it ships**: `make build-appbundle ENV=production` (`build-ipa`, `build-web`, ...)
-   or `flutter build ... --release --obfuscate --split-debug-info=build/debug-info`. The checks
-   below look into this build, not into a debug one.
+1. **Build it as it ships**: `make release` for the stores (or `release-android`, `release-ios`),
+   which also does step 2 and stops on an empty config or the debug key; `make build-web`,
+   `build-macos`, ... for the rest. Without a Makefile:
+   `flutter build ... --release --obfuscate --split-debug-info=build/debug-info`. The checks below
+   look into this build, not into a debug one.
 2. **Search for secrets**: `make check-release` (`dart tool/dart/check_release.dart`) in a project
    that has it. It reads the project's files, every file in the git history and the inside of the
    release builds, and reports keys by their format, files such as `.env`, `*.p8` or
-   `key.properties`, a build without `--obfuscate`, and source maps in `build/web`. It stops with
-   an error until each finding is fixed or, once settled, listed with a reason in
-   `tool/dart/check_release_allowed.txt`. Without it, do the same by hand:
+   `key.properties`, a build without `--obfuscate`, an Android build signed with the debug key, and
+   source maps in `build/web`. It stops with an error until each finding is fixed or, once settled,
+   listed with a reason in `tool/dart/check_release_allowed.txt`. Without it, do the same by hand:
 
    ```bash
    # The git history: files that were added at any time.
@@ -183,8 +185,9 @@ not call a release ready with a step skipped; say which one and why.
    (Google Maps), restrict it to the app's package name and signing certificate, bundle id or
    domain and to the APIs it needs, and set a quota and a budget alert.
 5. **Obfuscation is on** for Android, iOS and desktop, and the symbols of this very build
-   (`build/debug-info`) are stored or uploaded with its version. The app was opened once as a
-   release build: code that depends on type names breaks only there (see "Obfuscation").
+   (`build/debug-info`, or `build/release/<version>/symbols` after `make release`) are stored or
+   uploaded with its version. The app was opened once as a release build: code that depends on type
+   names breaks only there (see "Obfuscation").
 6. **The build is a release build.** On Android, `flutter create` signs `release` with the debug key
    (`signingConfigs.getByName("debug")` in `android/app/build.gradle.kts`): replace it with your
    own. No debug menu, test account, `http://` address or staging URL is left in it, and nothing

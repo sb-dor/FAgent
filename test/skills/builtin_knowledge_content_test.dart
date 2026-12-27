@@ -457,6 +457,7 @@ void main() {
       ],
       'tooling': <String>[
         'The Makefile',
+        'Targets to add',
         'Scripts of a new project',
         'Scripts in Dart',
         'CI',

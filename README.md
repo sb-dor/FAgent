@@ -185,7 +185,9 @@ the same every time:
 - a strict `analysis_options.yaml`, `build.yaml`, a `Makefile`, `CHANGELOG.md`, `scripts/` and
   `tool/dart/rename_project.dart`;
 - `make check-release`, which looks for keys and `.env` files in the project, its git history and
-  the finished builds, and for builds without obfuscation;
+  the finished builds, and for builds without obfuscation or signed with the debug key;
+- `make release`, which builds the App Bundle and the IPA from `config/production.json`, runs that
+  check on them and collects them with their symbols in `build/release/<version>/`;
 - `docs/rules/`, `AGENTS.md` and `CLAUDE.md`, so any agent reads the rules;
 - the newest version of every dependency at the moment of creation, `git init` and a first commit.
 

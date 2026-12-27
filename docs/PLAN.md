@@ -286,6 +286,10 @@ knowledge/                        # Markdown: правила и skills, отда
   `make check-release` (`tool/dart/check_release.dart`) в новых проектах ищет ключи и `.env` в
   файлах, истории git и готовых сборках, сборки без `--obfuscate` и карты исходников в `build/web`;
   файлы с секретами сразу в `.gitignore`
+- [x] `make release` (`release-android`, `release-ios`): проверяет `config/production.json` и ключ
+  подписи, собирает, прогоняет проверку и складывает сборку с символами в
+  `build/release/<версия>/`; сборки по умолчанию берут `production`, `ENV` без файла останавливает
+  команду; `DEVICE`, `TEST`, `upgrade-major`
 
 ### M7. Релиз (1–2 недели)
 

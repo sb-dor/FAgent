@@ -339,6 +339,9 @@ final class _Check {
       count++;
       _file(inner, bytes, place: '$name: $inner');
       _obfuscation(inner, bytes, place: '$name: $inner');
+      if (!name.endsWith('.apk') && RegExp(r'^META-INF/[^/]+\.(RSA|DSA|EC)$').hasMatch(inner)) {
+        _signature(name, bytes, place: '$name: $inner');
+      }
       // Flutter's own flutter.js.map holds nothing of the app.
       if (RegExp(r'\.dart\..*\.map$').hasMatch(inner)) {
         _add(
@@ -355,7 +358,10 @@ final class _Check {
         if (entity is File) file(_relative(entity.path, path), entity.readAsBytesSync());
       }
     } else {
-      _unzip(File(path).readAsBytesSync()).forEach(file);
+      final bytes = File(path).readAsBytesSync();
+      _unzip(bytes).forEach(file);
+      // An .apk keeps its signature between the files and the list of them.
+      if (name.endsWith('.apk')) _signature(name, bytes, place: name);
     }
     out.writeln('$name (built ${'${stat.modified}'.substring(0, 16)}): $count files');
   }
@@ -379,6 +385,18 @@ final class _Check {
         'built without --obfuscate: it names ${libraries.length} Dart libraries',
       );
     }
+  }
+
+  /// The certificate of the debug key names its owner "Android Debug" (13 characters, the byte before
+  /// the text). `flutter create` signs the release with it.
+  void _signature(String build, Uint8List bytes, {required String place}) {
+    if (!latin1.decode(bytes).contains('\u000dAndroid Debug')) return;
+    _add(
+      fingerprint('debug key $build'),
+      place,
+      'signed with the debug key: Google Play refuses it, and a build signed with your own key does '
+      'not install over it',
+    );
   }
 
   void missingBuild() => _isBuildMissing = true;

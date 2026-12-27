@@ -51,8 +51,18 @@ machine and in CI. New projects start with one:
   `## description` after it.
 - `make ci` is what the CI job runs: `flutter pub get --enforce-lockfile`, the format check, code
   generation, `flutter analyze` and `flutter test --coverage`, in that order.
-- `ENV` picks the configuration: `config/$(ENV).json` is passed with `--dart-define-from-file`
-  when the file exists (`make run ENV=production`).
+- `make run` takes `config/development.json` and the builds take `config/production.json`, each
+  passed with `--dart-define-from-file` when the file exists; `ENV` picks another one
+  (`make run ENV=staging`), and an `ENV` without its file stops the command. The name of the
+  environment goes in as `ENVIRONMENT`.
+- `make run DEVICE=chrome` picks the device; `make test TEST=test/home/` runs one file or folder
+  (in a monorepo, of `APP`).
+- **`make release`** makes the store builds: `release-android` (an App Bundle) and `release-ios` (an
+  IPA, which needs a Mac and a team in Xcode). Each one stops before the build when
+  `config/production.json` is missing or has an empty value, and `release-android` also when Gradle
+  signs the release with the debug key; then it builds, runs the release check on that build, and puts it with its
+  symbols into `build/release/<version>/`. `make clean` removes that folder: store the symbols of
+  what you shipped elsewhere.
 - The release builds (`build-apk`, `build-appbundle`, `build-ipa`, `build-macos`,
   `build-windows`, `build-linux`) use `--obfuscate --split-debug-info=build/debug-info`; the web
   build uses `--source-maps`, since the web has no `--obfuscate`, and moves them to
@@ -64,9 +74,40 @@ machine and in CI. New projects start with one:
   pull request without a build; check out the whole history for it (`fetch-depth: 0`).
 - Recipes are indented with a tab, not spaces, or `make` stops with "missing separator".
 - Project-specific steps (uploading symbols, deploying, generating icons) are added as their own
-  targets; a step with logic is a `tool/` script that the target calls.
+  targets; a step with logic is a `tool/` script that the target calls. See "Targets to add".
 - `make` is not installed on Windows by default: the targets only call `flutter` and `dart`, so a
   Windows developer can run the same commands by hand, or install `make`.
+
+### Targets to add
+
+Add these when the project has what they need, not before:
+
+- **Several brands (flavors)**, see "Flavors" in `docs/rules/configuration.md`: a `FLAVOR` variable
+  that goes to `--flavor`, to the config (`config/$(FLAVOR)/$(ENV).json`) and to `STORE_DIR`, so
+  one brand's build does not overwrite another's. The bundle is then in
+  `build/app/outputs/bundle/$(FLAVOR)Release/app-$(FLAVOR)-release.aab`. Stop on an unknown name
+  with `$(error ...)`. One target for every brand is a loop that stops at the first failure:
+  `@for flavor in acme globex; do $(MAKE) release FLAVOR=$$flavor || exit 1; done`.
+- **Symbols to Crashlytics**, after the build that was shipped:
+  `firebase crashlytics:symbols:upload --app=<Firebase app id> $(STORE_DIR)/symbols/android` for
+  Android. On iOS a build phase that `flutterfire configure` adds uploads the dSYMs, unless
+  `firebase.json` has `"uploadDebugSymbols": false`. When reports stay unreadable, upload
+  `build/ios/archive/Runner.xcarchive/dSYMs` by hand with Firebase's `upload-symbols` script.
+- **Icons and splash**: `dart run flutter_launcher_icons` and
+  `dart run flutter_native_splash:create`, with those packages in `dev_dependencies`.
+- **Integration tests**: `flutter test integration_test/ -d $(DEVICE)`.
+- **Deploying the web app**: the target depends on `build-web` and runs
+  `dart tool/dart/check_release.dart build/web` before the deploy command.
+
+What to leave out:
+
+- `pubspec.lock` in `clean`: the next `pub get` then takes other versions than the ones tested.
+- `dart pub global activate <tool>` in a target: it takes the newest version on every run. Add the
+  tool to `dev_dependencies` and call `dart run <tool>`.
+- `--web-browser-flag "--disable-web-security"` in the usual run target: it hides the CORS errors
+  that every user will get. Fix the server's headers.
+- A name in `.PHONY` that differs from its target, and a prerequisite that no longer exists: `make`
+  says nothing about the first, and stops with "No rule to make target" on the second.
 
 ## Scripts of a new project
 
