@@ -19,6 +19,7 @@ import 'package:flutter_code_agent/permission_rules/models/permission_rules_exce
 import 'package:flutter_code_agent/projects/data/projects_repository.dart';
 import 'package:flutter_code_agent/sessions/data/sessions_repository.dart';
 import 'package:flutter_code_agent/skills/models/knowledge_exceptions.dart';
+import 'package:flutter_code_agent/turn_restore/models/turn_restore_exceptions.dart';
 
 /// Turns any error the app can meet into a localized sentence.
 ///
@@ -39,6 +40,10 @@ String errorText(GeneratedLocalization lcl, Object? error, {bool debug = kDebugM
       FlutterNotFoundException() => lcl.errorFlutterNotFound,
       FlutterDoctorFailedException(:final output) => lcl.errorFlutterDoctorFailed(output),
       ChatBusyException() => lcl.errorChatBusy,
+      FilesInUseException() => lcl.errorFilesInUse,
+      UnsavedFilesException() => lcl.errorUnsavedFiles,
+      FilesChangedException(:final paths) => lcl.errorFilesChanged(paths.length),
+      SnapshotsGoneException() => lcl.errorSnapshotsGone,
       AgentStoppedException() => lcl.errorAgentStopped,
       AgentPreflightException(:final message, hint: final String hint) =>
         lcl.errorAgentPreflightHint(message, hint),

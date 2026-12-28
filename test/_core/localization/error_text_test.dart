@@ -21,6 +21,7 @@ import 'package:flutter_code_agent/permission_rules/models/permission_rules_exce
 import 'package:flutter_code_agent/projects/data/projects_repository.dart';
 import 'package:flutter_code_agent/sessions/data/sessions_repository.dart';
 import 'package:flutter_code_agent/skills/models/knowledge_exceptions.dart';
+import 'package:flutter_code_agent/turn_restore/models/turn_restore_exceptions.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -175,6 +176,10 @@ void main() {
       const ChatBusyException(1),
       const ProjectBusyException(1),
       const AgentStoppedException(),
+      const FilesInUseException(),
+      const UnsavedFilesException(),
+      const FilesChangedException(<String>['a']),
+      const SnapshotsGoneException(),
       StateError('boom'),
     ];
     for (final error in errors) {
