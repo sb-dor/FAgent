@@ -11,7 +11,12 @@ import 'package:path/path.dart' as p;
 @immutable
 final class ChangedFile {
   /// {@macro changed_file}
-  const ChangedFile({required this.path, required this.status, required this.diffs});
+  const ChangedFile({
+    required this.path,
+    required this.status,
+    required this.diffs,
+    String? resolvedPath,
+  }) : resolvedPath = resolvedPath ?? path;
 
   /// Status of a file only the agent's diffs mention (no git status for it).
   static const String edited = 'edited';
@@ -19,12 +24,23 @@ final class ChangedFile {
   /// Absolute, normalized path.
   final String path;
 
+  /// [path] with the links of its folder resolved, as git has it.
+  final String resolvedPath;
+
   /// A [FileChangeKind] name other than `clean` (reverted files are not listed), or [edited].
   final String status;
 
   /// Every diff of the agent for this file, in feed order. Empty when a command changed it.
   final List<ToolDiffContent> diffs;
+
+  /// The same file with [status].
+  ChangedFile withStatus(String status) =>
+      ChangedFile(path: path, resolvedPath: resolvedPath, status: status, diffs: diffs);
 }
+
+/// [folder] with all its links resolved; empty for an empty one.
+String resolvedFolder(String folder) =>
+    folder.isEmpty ? '' : _Resolver().resolveFolder(p.normalize(folder));
 
 /// The files changed in a chat's [items], the most recently changed first.
 ///
@@ -83,6 +99,7 @@ List<ChangedFile> collectChanges(List<ChatItem> items, {required String projectR
       if (entry.kind != FileChangeKind.clean)
         ChangedFile(
           path: entry.shown ?? _inProject(entry.key, projectRoot, resolvedRoot),
+          resolvedPath: entry.key,
           status: entry.kind?.name ?? ChangedFile.edited,
           diffs: List<ToolDiffContent>.unmodifiable(entry.diffs),
         ),
