@@ -120,6 +120,7 @@ void main() {
     await server.start();
     final context = SessionContextRepositoryImpl(
       database: database,
+      promptSuggestions: () async => true,
       appServer: server,
       tokens: tokens,
       skills: skills,

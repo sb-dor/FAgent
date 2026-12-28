@@ -78,6 +78,8 @@ abstract interface class ISessionContextRepository {
 /// on the agent's [AgentDefinition.rulesChannel]: [SessionContext.systemPrompt],
 /// [SessionContext.firstMessageRules], or for [RulesChannel.claudeMeta] the `_meta`:
 /// * `systemPrompt.append` — the rules;
+/// * `claudeCode.emitRawSDKMessages` — the suggested next message, which the adapter keeps to
+///   itself otherwise; with the setting off `claudeCode.options.promptSuggestions` stops them;
 /// * `claudeCode.options.allowedTools` — the app's server, whose tools then never ask;
 /// * `claudeCode.options.skills` — only while a project skill (`.claude/skills`) is off for the
 ///   project or the chat: the project's skills that are on. The key is an allowlist, so while it
@@ -100,6 +102,7 @@ final class SessionContextRepositoryImpl implements ISessionContextRepository {
     required this._chatSkills,
     required this._mcpServers,
     required this._environment,
+    required this._promptSuggestions,
     String? Function(String projectRoot)? flutterExecutable,
   }) : _flutterExecutable =
            flutterExecutable ??
@@ -112,6 +115,9 @@ final class SessionContextRepositoryImpl implements ISessionContextRepository {
   final IChatSkillsRepository _chatSkills;
   final IMcpServersRepository _mcpServers;
   final ShellEnvironment _environment;
+
+  /// Whether the user wants the next message suggested (a setting).
+  final Future<bool> Function() _promptSuggestions;
   final String? Function(String projectRoot) _flutterExecutable;
 
   @override
@@ -200,6 +206,7 @@ final class SessionContextRepositoryImpl implements ISessionContextRepository {
       for (final skill in library.skills)
         if (skill.source == SkillSource.project) skill,
     ];
+    final suggestions = await _promptSuggestions();
     final onForChat = {for (final skill in skillsForChat(library, chatStates)) skill.id};
     return SessionContext(
       servers: entries,
@@ -208,7 +215,13 @@ final class SessionContextRepositoryImpl implements ISessionContextRepository {
       meta: <String, Object?>{
         'systemPrompt': <String, Object?>{'append': prompt},
         'claudeCode': <String, Object?>{
+          if (suggestions)
+            'emitRawSDKMessages': <Object?>[
+              <String, Object?>{'type': 'prompt_suggestion'},
+            ],
           'options': <String, Object?>{
+            // The adapter has them on; making them costs tokens.
+            if (!suggestions) 'promptSuggestions': false,
             if (withApp) 'allowedTools': <String>['mcp__$appMcpServerName'],
             // An allowlist: while it is sent, every skill not on it is hidden from Claude.
             if (projectSkills.any((skill) => !onForChat.contains(skill.id)))

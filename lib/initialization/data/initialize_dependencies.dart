@@ -399,6 +399,9 @@ final Map<String, InitializationStep> _initializationSteps = <String, Initializa
         chatSkills: dependencies.chatSkillsRepository,
         mcpServers: dependencies.mcpServersRepository,
         environment: dependencies.shellEnvironment,
+        promptSuggestions: () async => (await AppSettingsRepositoryImpl(
+          database: dependencies.database,
+        ).watch().first).promptSuggestions,
       ),
   'Create permission rules repository': (dependencies) =>
       dependencies.permissionRulesRepository = PermissionRulesRepositoryImpl(),

@@ -175,6 +175,10 @@ void main() {
     temp.deleteSync(recursive: true);
   });
 
+  // The setting; every test starts with it on.
+  var suggestions = true;
+  setUp(() => suggestions = true);
+
   SessionContextRepositoryImpl repository() => SessionContextRepositoryImpl(
     database: database,
     appServer: appServer,
@@ -183,6 +187,7 @@ void main() {
     chatSkills: chatSkills,
     mcpServers: mcpServers,
     environment: environment,
+    promptSuggestions: () async => suggestions,
     flutterExecutable: (projectRoot) {
       expect(projectRoot, projectDir.path);
       return flutter;
@@ -442,6 +447,23 @@ void main() {
   });
 
   group('meta', () {
+    test('asks Claude for the suggested next message while the setting is on', () async {
+      final claudeCode = (await context()).meta!['claudeCode']! as Map<String, Object?>;
+
+      expect(claudeCode['emitRawSDKMessages'], <Object?>[
+        <String, Object?>{'type': 'prompt_suggestion'},
+      ]);
+      expect(claudeCode['options'], isNot(contains('promptSuggestions')));
+    });
+
+    test('with the setting off Claude makes no suggestions', () async {
+      suggestions = false;
+      final claudeCode = (await context()).meta!['claudeCode']! as Map<String, Object?>;
+
+      expect(claudeCode, isNot(contains('emitRawSDKMessages')));
+      expect((claudeCode['options']! as Map<String, Object?>)['promptSuggestions'], isFalse);
+    });
+
     test('systemPrompt.append is the rules prompt of the enabled rules and app skills', () async {
       final result = await context();
 
