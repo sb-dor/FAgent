@@ -159,6 +159,7 @@ final class ToolCallItem extends ChatItem {
     this.content = const <ToolContent>[],
     this.locations = const <String>[],
     this.rawOutput,
+    this.parentToolCallId,
   });
 
   /// ACP `toolCallId`.
@@ -182,6 +183,10 @@ final class ToolCallItem extends ChatItem {
   /// Raw tool output, shown on demand.
   final String? rawOutput;
 
+  /// `toolCallId` of the call that started the subagent this call belongs to; `null` for a call of
+  /// the agent itself.
+  final String? parentToolCallId;
+
   /// Diffs among [content].
   Iterable<ToolDiffContent> get diffs => content.whereType<ToolDiffContent>();
 
@@ -193,6 +198,7 @@ final class ToolCallItem extends ChatItem {
     List<ToolContent>? content,
     List<String>? locations,
     String? rawOutput,
+    String? parentToolCallId,
   }) => ToolCallItem(
     seq,
     toolCallId: toolCallId,
@@ -202,6 +208,7 @@ final class ToolCallItem extends ChatItem {
     content: content ?? this.content,
     locations: locations ?? this.locations,
     rawOutput: rawOutput ?? this.rawOutput,
+    parentToolCallId: parentToolCallId ?? this.parentToolCallId,
   );
 }
 

@@ -556,4 +556,76 @@ void main() {
     );
     expect(item.failed, <String, String>{'d': 'There is a folder'});
   });
+
+  group('subagents', () {
+    Map<String, Object?> call(String id, {String? parent, String kind = 'tool_call'}) =>
+        <String, Object?>{
+          'sessionUpdate': kind,
+          'toolCallId': id,
+          'title': id,
+          if (parent != null)
+            '_meta': <String, Object?>{
+              'claudeCode': <String, Object?>{'parentToolUseId': parent},
+            },
+        };
+
+    test('a call of a subagent knows the call that started it', () {
+      final items = ChatTranscript.fold(<SessionEvent>[
+        _update(0, call('agent')),
+        _update(1, call('read', parent: 'agent')),
+        _update(2, <String, Object?>{
+          'sessionUpdate': 'tool_call_update',
+          'toolCallId': 'read',
+          'status': 'completed',
+        }),
+      ]).cast<ToolCallItem>();
+
+      expect(items.map((item) => item.parentToolCallId), <String?>[null, 'agent']);
+      expect(items.last.status, 'completed');
+    });
+
+    test('an update can bring the parent later', () {
+      final items = ChatTranscript.fold(<SessionEvent>[
+        _update(0, call('agent')),
+        _update(1, call('read')),
+        _update(2, call('read', parent: 'agent', kind: 'tool_call_update')),
+      ]).cast<ToolCallItem>();
+
+      expect(items.last.parentToolCallId, 'agent');
+    });
+
+    test('a message goes on around the calls of a subagent in the background', () {
+      final items = ChatTranscript.fold(<SessionEvent>[
+        _update(0, call('agent')),
+        _update(1, _chunk('One ', id: 'm')),
+        _update(2, call('read', parent: 'agent')),
+        _update(3, _chunk('message.', id: 'm')),
+      ]);
+
+      expect(items, hasLength(3));
+      expect((items[1] as AgentMessageItem).text, 'One message.');
+    });
+
+    test('a thought goes on around them too, and keeps its time', () {
+      final items = ChatTranscript.fold(<SessionEvent>[
+        _update(0, call('agent')),
+        _update(1, _chunk('One ', id: 'm', thought: true)),
+        _update(2, call('read', parent: 'agent')),
+        _update(3, _chunk('thought.', id: 'm', thought: true)),
+      ]);
+
+      expect((items[1] as AgentThoughtItem).text, 'One thought.');
+      expect((items[1] as AgentThoughtItem).duration, Duration.zero);
+    });
+
+    test('a call of the agent itself still ends the message', () {
+      final items = ChatTranscript.fold(<SessionEvent>[
+        _update(0, _chunk('Before.', id: 'm')),
+        _update(1, call('read')),
+        _update(2, _chunk('After.', id: 'm')),
+      ]);
+
+      expect(items, hasLength(3));
+    });
+  });
 }

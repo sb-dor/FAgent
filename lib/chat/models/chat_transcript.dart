@@ -175,10 +175,11 @@ abstract final class ChatTranscript {
           }
           switch (event.kind) {
             case 'agent_message_chunk':
-              _appendText(items, event.seq, update, thought: false);
+              _appendText(items, toolCalls, event.seq, update, thought: false);
             case 'agent_thought_chunk':
               _appendText(
                 items,
+                toolCalls,
                 event.seq,
                 update,
                 thought: true,
@@ -196,6 +197,7 @@ abstract final class ChatTranscript {
                 status: _string(update['status']) ?? 'pending',
                 content: _content(update['content']),
                 locations: _locations(update['locations']),
+                parentToolCallId: _parentToolCall(update),
               );
               final existing = toolCalls[id];
               if (existing == null) {
@@ -208,6 +210,7 @@ abstract final class ChatTranscript {
                   status: call.status,
                   content: update.containsKey('content') ? call.content : null,
                   locations: update.containsKey('locations') ? call.locations : null,
+                  parentToolCallId: call.parentToolCallId,
                 );
               }
             case 'tool_call_update':
@@ -220,6 +223,7 @@ abstract final class ChatTranscript {
                 content: update['content'] is List ? _content(update['content']) : null,
                 locations: update['locations'] is List ? _locations(update['locations']) : null,
                 rawOutput: _text(update['rawOutput']),
+                parentToolCallId: _parentToolCall(update),
               );
             case 'plan':
               final plan = PlanItem(event.seq, entries: _planEntries(update['entries']));
@@ -283,8 +287,29 @@ abstract final class ChatTranscript {
     return UserMessageItem(seq, text: text.toString(), resources: resources, images: images);
   }
 
+  /// The call that started the subagent an update belongs to, as the Claude adapter names it.
+  static String? _parentToolCall(Map<String, Object?> update) =>
+      _string(_map(_map(update['_meta'])?['claudeCode'])?['parentToolUseId']);
+
+  /// Index of the last item of the agent itself. A subagent in the background works while the agent
+  /// writes, and its calls do not end the message.
+  static int _lastOwn(List<ChatItem> items, Map<String, int> toolCalls) {
+    bool isOfSubagent(String? toolCallId) => switch (toolCalls[toolCallId]) {
+      final int index => toolCalls.containsKey((items[index] as ToolCallItem).parentToolCallId),
+      null => false,
+    };
+    return items.lastIndexWhere(
+      (item) => switch (item) {
+        ToolCallItem(:final toolCallId) => !isOfSubagent(toolCallId),
+        PermissionItem(:final toolCallId) => !isOfSubagent(toolCallId),
+        _ => true,
+      },
+    );
+  }
+
   static void _appendText(
     List<ChatItem> items,
+    Map<String, int> toolCalls,
     int seq,
     Map<String, Object?> update, {
     required bool thought,
@@ -294,12 +319,13 @@ abstract final class ChatTranscript {
     final content = _map(update['content']);
     final text = content?['type'] == 'text' ? _string(content?['text']) ?? '' : '';
     final messageId = _string(update['messageId']);
-    final last = items.isEmpty ? null : items.last;
+    final index = _lastOwn(items, toolCalls);
+    final last = index < 0 ? null : items[index];
     // Consecutive chunks of one message merge; a new messageId starts a new item.
     if (thought) {
       if (last is AgentThoughtItem && last.messageId == messageId) {
-        final start = thoughtStarts?[items.length - 1];
-        items[items.length - 1] = AgentThoughtItem(
+        final start = thoughtStarts?[index];
+        items[index] = AgentThoughtItem(
           last.seq,
           text: last.text + text,
           messageId: messageId,
@@ -313,11 +339,7 @@ abstract final class ChatTranscript {
       items.add(AgentThoughtItem(seq, text: text, messageId: messageId));
     } else {
       if (last is AgentMessageItem && last.messageId == messageId) {
-        items[items.length - 1] = AgentMessageItem(
-          last.seq,
-          text: last.text + text,
-          messageId: messageId,
-        );
+        items[index] = AgentMessageItem(last.seq, text: last.text + text, messageId: messageId);
         return;
       }
       items.add(AgentMessageItem(seq, text: text, messageId: messageId));
