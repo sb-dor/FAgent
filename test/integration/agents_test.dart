@@ -2,8 +2,8 @@
 //
 //   FLUTTER_AGENT_TEST=1 flutter test --tags agent test/integration/agents_test.dart
 //
-// Needs network, Node.js 22+ and a signed-in Codex (ChatGPT or an API key); it spends one small
-// Codex turn. Gemini is only probed: no sign-in is needed. Never prints the Codex account.
+// Needs network, Node.js 22+ and a signed-in Codex (ChatGPT or an API key); it spends a few
+// small Codex turns. Gemini is only probed: no sign-in is needed. Never prints the Codex account.
 @Tags(<String>['agent'])
 library;
 
@@ -15,6 +15,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_code_agent/_core/acp/agent_definition.dart';
 import 'package:flutter_code_agent/_core/acp/agent_hub.dart';
+import 'package:flutter_code_agent/_core/acp/live_session.dart';
 import 'package:flutter_code_agent/_core/acp/session_event.dart';
 import 'package:flutter_code_agent/_core/acp/session_status.dart';
 import 'package:flutter_code_agent/_core/app_mcp/app_mcp_server.dart';
@@ -270,6 +271,75 @@ void main() {
   test(
     'codex calls list_skills in a mode that asks the user',
     () => listSkillsTurn('workspace-write', appAnswers: true),
+    skip: skip,
+    timeout: const Timeout(Duration(minutes: 10)),
+  );
+
+  /// What the agent said in the chat after its prompt number [turn].
+  String replyOf(LiveSession live, int turn) {
+    var prompts = 0;
+    final reply = StringBuffer();
+    for (final event in live.store.events) {
+      if (event.kind == SessionEventKind.prompt) prompts++;
+      if (prompts != turn || event.kind != 'agent_message_chunk') continue;
+      if (event.payload case {'params': {'update': {'content': {'text': final String text}}}}) {
+        reply.write(text);
+      }
+    }
+    return '$reply';
+  }
+
+  test(
+    'codex: a fork knows what was said, and a message goes into a running turn',
+    () async {
+      codexMode = 'read-only';
+      Future<int> newChat() => database
+          .into(database.sessionsTable)
+          .insert(SessionsTableCompanion.insert(projectId: projectId, agentId: 'codex'));
+      // The model of the user's own Codex settings may not be there for the account: the test takes
+      // CODEX_TEST_MODEL, one of those it prints.
+      Future<void> chooseModel(LiveSession live) async {
+        final model = live.configOptions.value.where((o) => o['id'] == 'model').firstOrNull;
+        final values = <String>[
+          for (final option in model?['options'] as List<Object?>? ?? const <Object?>[])
+            if (option case {'value': final String value}) value,
+        ];
+        debugPrint('codex models: ${model?['currentValue']} of $values');
+        final wanted = Platform.environment['CODEX_TEST_MODEL'];
+        if (wanted != null) await hub.setConfigOption(live.id, 'model', wanted);
+      }
+
+      final chat = await newChat();
+      final live = await hub.session(chat);
+      const limit = Duration(minutes: 3);
+      await hub.prompt(chat, 'Reply with OK only.').timeout(limit);
+      await chooseModel(live);
+      await hub.prompt(chat, 'The code word is walnut. Reply with OK only.').timeout(limit);
+
+      final fork = await newChat();
+      await hub.fork(chat, into: fork);
+      final copy = await hub.session(fork);
+      expect(copy.acpSessionId, isNot(live.acpSessionId));
+      await hub.prompt(fork, 'What is the code word? Reply with it only.').timeout(limit);
+      debugPrint('codex fork: ${replyOf(copy, 3)}');
+      expect(replyOf(copy, 3).toLowerCase(), contains('walnut'));
+      expect(live.canSteer.value, isTrue);
+
+      final turn = hub.prompt(
+        chat,
+        'Write 300 words about trees. If another message comes meanwhile, do what it says instead.',
+      );
+      while (live.store.events.last.kind != 'agent_message_chunk' &&
+          live.status.value != SessionStatus.error) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      final taken = await hub.steer(chat, 'Stop. Reply with the word PINEAPPLE only.');
+      await turn.timeout(limit);
+      debugPrint('codex steer: taken $taken, reply ${replyOf(live, 4)}');
+      expect(taken, isTrue);
+      // The message put into the turn is one of the chat: what follows it is the answer to it.
+      expect(replyOf(live, 4), contains('PINEAPPLE'));
+    },
     skip: skip,
     timeout: const Timeout(Duration(minutes: 10)),
   );
