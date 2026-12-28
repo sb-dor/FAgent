@@ -206,6 +206,107 @@ void main() {
     expect(committed(), <String>{'A\tkept.txt'});
   });
 
+  group('a file taken out of git that stays on the disk', () {
+    setUp(() {
+      repo
+        ..write('.env', 'KEY=old\n')
+        ..commit()
+        ..git(<String>['rm', '-q', '--cached', '.env'])
+        ..write('.gitignore', '.env\n')
+        ..write('.env', 'KEY=secret\n');
+    });
+
+    test('is committed as deleted, not with its content', () async {
+      await commit(<String>{'.env', '.gitignore'});
+      expect(committed(), <String>{'D\t.env', 'A\t.gitignore'});
+      expect(repo.read('.env'), 'KEY=secret\n');
+      expect(repo.status(), isEmpty);
+    });
+
+    test('stays staged when it is not chosen', () async {
+      await commit(<String>{'.gitignore'});
+      expect(committed(), <String>{'A\t.gitignore'});
+      expect(repo.status(), 'D  .env\n');
+    });
+  });
+
+  test('the old name of a rename that is there again is not committed with it', () async {
+    repo
+      ..write('.gitignore', '.env\n')
+      ..write('.env', 'KEY=old, long enough to be found again\n')
+      ..git(<String>['add', '-f', '.'])
+      ..commit()
+      ..git(<String>['mv', '.env', '.env.example'])
+      ..write('.env', 'KEY=secret\n');
+    await commit(<String>{'.env.example'});
+    expect(committed(), <String>{'R100\t.env\t.env.example'});
+    expect(repo.read('.env'), 'KEY=secret\n');
+    expect(repo.status(), isEmpty);
+  });
+
+  test('a hook can ask git about patterns', () async {
+    hook(
+      'pre-commit',
+      "git diff --cached --name-only -- '*.dart' | grep . && { echo rejected; exit 1; }; exit 0",
+    );
+    repo.write('lib/a.dart', 'a');
+    await expectLater(
+      commit(<String>{'lib/a.dart'}),
+      throwsA(isA<GitFailedException>().having((e) => e.output, 'output', contains('rejected'))),
+    );
+  });
+
+  test('a file that was added although it is ignored', () async {
+    repo
+      ..write('.gitignore', '*.log\n')
+      ..commit()
+      ..write('a.log', 'a')
+      ..git(<String>['add', '-f', 'a.log']);
+    await commit(<String>{'a.log'});
+    expect(committed(), <String>{'A\ta.log'});
+  });
+
+  test('cancelled when git had made the commit already, it is a commit', () async {
+    hook('post-commit', 'touch .git/started; sleep 60');
+    repo.write('dirty.txt', 'v2\n');
+    final cancel = Completer<void>();
+    final hash = commit(<String>{'dirty.txt'}, cancelled: cancel.future);
+    while (!repo.exists('.git/started')) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    cancel.complete();
+    expect(repo.git(<String>['rev-parse', 'HEAD']), startsWith(await hash));
+    expect(repo.status(), isEmpty);
+  });
+
+  for (final name in const <String>['pre-commit', 'post-commit']) {
+    test('the app closes during a $name: the index is as it should be', () async {
+      hook(name, 'touch .git/started; sleep 60');
+      repo
+        ..write('dirty.txt', 'v2\n')
+        ..write('new.txt', 'new');
+      final ended = commit(<String>{'dirty.txt', 'new.txt'}).then<void>((_) {}, onError: (_) {});
+      while (!repo.exists('.git/started')) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      await operations.dispose();
+      expect(repo.status(), name == 'pre-commit' ? ' M dirty.txt\n?? new.txt\n' : '');
+      await ended;
+    });
+  }
+
+  test('nothing is left in the folder of git', () async {
+    repo.write('dirty.txt', 'v2\n');
+    await commit(<String>{'dirty.txt'});
+    hook('pre-commit', 'exit 1');
+    repo.write('dirty.txt', 'v3\n');
+    await expectLater(commit(<String>{'dirty.txt'}), throwsA(isA<GitFailedException>()));
+    expect(
+      Directory(repo.path('.git')).listSync().where((file) => file.path.contains('fagent')),
+      isEmpty,
+    );
+  });
+
   test('during a merge git refuses, and says so', () async {
     repo
       ..git(<String>['switch', '-qc', 'other'])
