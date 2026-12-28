@@ -77,6 +77,12 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
   another chat changed too are marked and stay unless you pick them. Needs a git repository; its index,
   branches and stash are left alone, the snapshots lie in FAgent's own folder (30 days, 2 GB at most).
   Files in `.gitignore`, databases and effects outside the project do not come back.
+- **Commit, push and pull request** from the Changes pane. The files of the chat are selected, your other
+  changes are listed below them, and files like `.env` or keys are never selected by themselves. "Ask the
+  agent" puts a request to write the message and commit into the chat instead. A push shows the branch,
+  the remote and the commits first; a pull request is created with `gh`, or on the page of GitHub, GitLab
+  or Bitbucket when `gh` is not signed in, and work on the main branch gets a branch of its own. What git
+  or a hook says is shown as it is. FAgent never forces a push, amends or merges.
 - **Permission requests** in a dialog: allow once, always (as a rule you can edit later) or reject.
 - **Questions of the agent** in a card, with its options, their sketches and a field for your own
   answer: pick with ↑ ↓ or 1–9, answer with ↵, skip with Esc. Forms of MCP servers look the same.
@@ -234,6 +240,7 @@ the same run you see in the Run tab.
 - Flutter 3.47 or newer (Dart 3.13)
 - Node.js for the agent adapters: 22+ for Claude Code and Gemini CLI, 20+ for Codex
 - An account or API key of the agent you use. Keys are read from your environment; the app stores none.
+- Optional: `gh`, signed in, to create pull requests on GitHub without leaving the app
 
 ## Build from source
 
