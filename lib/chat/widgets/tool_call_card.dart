@@ -65,16 +65,11 @@ class ToolCallCard extends StatefulWidget {
     _ => Icons.build_outlined,
   };
 
-  @override
-  State<ToolCallCard> createState() => _ToolCallCardState();
-}
-
-class _ToolCallCardState extends State<ToolCallCard> {
   static const int _maxOutputChars = 4000;
 
   /// [output] cut after [_maxOutputChars] characters, never inside one. A character is at least
   /// one code unit, so a short output is not counted and a long one only up to the limit.
-  static String _cut(String output) {
+  static String cutOutput(String output) {
     if (output.length <= _maxOutputChars) return output;
     final chars = output.characters;
     return chars.take(_maxOutputChars + 1).length > _maxOutputChars
@@ -82,6 +77,11 @@ class _ToolCallCardState extends State<ToolCallCard> {
         : output;
   }
 
+  @override
+  State<ToolCallCard> createState() => _ToolCallCardState();
+}
+
+class _ToolCallCardState extends State<ToolCallCard> {
   late final DiffLinesCache _diffLines = DiffLinesCache(
     onReady: () {
       if (mounted) setState(() {});
@@ -139,7 +139,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
             ),
           ),
           if (diffs.isNotEmpty) ...<Widget>[_DiffCounter(lines: lines), const SizedBox(width: 8)],
-          _StatusIcon(status: call.status),
+          ToolStatusIcon(status: call.status),
         ],
       ),
       body: !hasBody
@@ -162,7 +162,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
                 if (output != null && output.isNotEmpty) ...<Widget>[
                   Text(Localization.of(context).toolOutput, style: theme.textTheme.labelSmall),
                   const SizedBox(height: 4),
-                  SelectableText(_cut(output), style: AppText.mono(context)),
+                  SelectableText(ToolCallCard.cutOutput(output), style: AppText.mono(context)),
                 ],
               ],
             ),
@@ -207,9 +207,14 @@ class _DiffCounter extends StatelessWidget {
   }
 }
 
-class _StatusIcon extends StatelessWidget {
-  const _StatusIcon({required this.status});
+/// {@template tool_status_icon}
+/// How a tool call stands: done, failed or running.
+/// {@endtemplate}
+class ToolStatusIcon extends StatelessWidget {
+  /// {@macro tool_status_icon}
+  const ToolStatusIcon({required this.status, super.key});
 
+  /// The ACP status of the call.
   final String status;
 
   @override
@@ -257,7 +262,7 @@ class _SkillLine extends StatelessWidget {
           // A finished call needs no mark; one that runs or failed does.
           if (status != 'completed') ...<Widget>[
             const SizedBox(width: 8),
-            _StatusIcon(status: status),
+            ToolStatusIcon(status: status),
           ],
         ],
       ),
