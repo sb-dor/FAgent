@@ -176,6 +176,8 @@ void main() {
       const FlutterDoctorFailedException(1, 'x'),
       const FlutterNotFoundException(),
       const ChatBusyException(1),
+      const AgentBusyException(),
+      const ForkNotSupportedException(),
       const ProjectBusyException(1),
       const AgentStoppedException(),
       const FilesInUseException(),

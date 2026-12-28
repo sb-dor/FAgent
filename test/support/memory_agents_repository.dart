@@ -11,6 +11,7 @@ import 'package:flutter_code_agent/agents/models/custom_agent_draft.dart';
 const AgentInfo memoryClaudeAgent = AgentInfo(
   id: 'claude',
   name: 'Claude Code',
+  canFork: true,
   version: '0.96.0',
   runtime: 'Node 22.11',
   status: AgentStatus.ready,

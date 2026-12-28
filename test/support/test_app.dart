@@ -24,6 +24,7 @@ import 'package:flutter_code_agent/app_settings/widgets/app_settings_config_widg
 import 'package:flutter_code_agent/branch_push/data/branch_push_repository.dart';
 import 'package:flutter_code_agent/chat/controller/chat_queue_controller.dart';
 import 'package:flutter_code_agent/chat/data/chat_repository.dart';
+import 'package:flutter_code_agent/chat_fork/data/chat_fork_repository.dart';
 import 'package:flutter_code_agent/code_view/controller/code_workspace.dart';
 import 'package:flutter_code_agent/code_view/data/code_files_repository.dart';
 import 'package:flutter_code_agent/code_view/data/code_view_state_repository.dart';
@@ -54,6 +55,7 @@ import 'fake_project_rules.dart';
 import 'flutter_version_runner.dart';
 import 'memory_agents_repository.dart';
 import 'memory_branch_push_repository.dart';
+import 'memory_chat_fork_repository.dart';
 import 'memory_code_view_state_repository.dart';
 import 'memory_commit_repository.dart';
 import 'memory_dart_analysis_repository.dart';
@@ -125,6 +127,7 @@ Dependencies testDependencies({
   ISystemNotifications? systemNotifications,
   IProjectRulesRepository? projectRulesRepository,
   UrlOpener? openUrl,
+  IChatForkRepository? chatForkRepository,
   ITurnRestoreRepository? turnRestoreRepository,
   IGitChangesRepository? gitChangesRepository,
   ICommitRepository? commitRepository,
@@ -164,6 +167,7 @@ Dependencies testDependencies({
     ..openUrl = openUrl ?? (_) async {}
     ..agentOptionsCatalog = AgentOptionsCatalogImpl(database: database)
     ..agentHub = hub
+    ..chatForkRepository = chatForkRepository ?? MemoryChatForkRepository(database)
     ..turnRestoreRepository = turnRestoreRepository ?? MemoryTurnRestoreRepository()
     ..gitChangesRepository = gitChangesRepository ?? MemoryGitChangesRepository()
     ..commitRepository = commitRepository ?? MemoryCommitRepository()

@@ -19,6 +19,7 @@ import 'package:flutter_code_agent/app_run/data/run_config_repository.dart';
 import 'package:flutter_code_agent/app_run/data/widget_picker_repository.dart';
 import 'package:flutter_code_agent/branch_push/data/branch_push_repository.dart';
 import 'package:flutter_code_agent/chat/controller/chat_queue_controller.dart';
+import 'package:flutter_code_agent/chat_fork/data/chat_fork_repository.dart';
 import 'package:flutter_code_agent/code_view/controller/code_workspace.dart';
 import 'package:flutter_code_agent/code_view/data/code_files_repository.dart';
 import 'package:flutter_code_agent/code_view/data/code_view_state_repository.dart';
@@ -108,6 +109,9 @@ class Dependencies {
 
   /// Deletes the snapshots of deleted chats and old ones.
   late final SnapshotCleanup snapshotCleanup;
+
+  /// Copies chats.
+  late final IChatForkRepository chatForkRepository;
 
   /// Takes back what a chat did to the files of its project.
   late final ITurnRestoreRepository turnRestoreRepository;
