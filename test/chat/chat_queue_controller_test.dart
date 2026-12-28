@@ -220,6 +220,50 @@ void main() {
       expect(queue.state.sending, isFalse);
     });
 
+    test('nothing overtakes it when the turn ends before the agent answers', () async {
+      queue.remove(2);
+      sending
+        ..takes = false
+        ..holdSteer = Completer<void>();
+      queue.sendNow(0);
+      status.value = SessionStatus.idle;
+      await settle();
+      expect(sending.sent, isEmpty);
+
+      sending.holdSteer!.complete();
+      await settle();
+      expect(sending.sent.map((s) => s.text), <String>['first']);
+      expect(texts(), <String>['second']);
+    });
+
+    test('the others go when it was taken and the turn has ended meanwhile', () async {
+      sending.holdSteer = Completer<void>();
+      queue.sendNow(0);
+      status.value = SessionStatus.idle;
+      await settle();
+      expect(sending.sent, isEmpty);
+
+      sending.holdSteer!.complete();
+      await settle();
+      expect(sending.sent.map((s) => s.text), <String>['second']);
+      expect(texts(), <String>['third']);
+    });
+
+    test('two that were not taken keep their order, also before a later one', () async {
+      sending
+        ..takes = false
+        ..holdSteer = Completer<void>();
+      queue
+        ..sendNow(0)
+        ..sendNow(0)
+        ..remove(0)
+        ..add(_prompt('fourth'));
+      sending.holdSteer!.complete();
+      await settle();
+      expect(texts(), <String>['first', 'second', 'fourth']);
+      expect(queue.state.paused, isFalse);
+    });
+
     test('an index that is gone does nothing', () async {
       queue.sendNow(3);
       await settle();

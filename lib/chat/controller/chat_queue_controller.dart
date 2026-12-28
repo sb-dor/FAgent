@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:control/control.dart';
 import 'package:flutter_code_agent/_core/acp/agent_exceptions.dart';
@@ -73,6 +72,14 @@ final class ChatQueueController extends StateController<ChatQueueState> {
   /// Sends whose turn has not ended yet.
   int _inFlight = 0;
 
+  /// Messages on their way into the running turn ([sendNow]). Nothing else goes meanwhile: one that
+  /// comes back is before the later ones.
+  int _steering = 0;
+
+  /// The place of each message in the order they were queued.
+  final Expando<int> _places = Expando<int>();
+  int _nextPlace = 0;
+
   /// Follows the live status of the chat. Following it again (the chat's runtime state was
   /// replaced) stops following the old one; a status that moved in between counts as a change.
   void follow() {
@@ -93,6 +100,7 @@ final class ChatQueueController extends StateController<ChatQueueState> {
   /// queue pauses, when that turn failed).
   void add(QueuedPrompt prompt) {
     if (isDisposed) return;
+    _places[prompt] = _nextPlace++;
     setState(state.copyWith(items: <QueuedPrompt>[...state.items, prompt]));
     _goIfTurnIsOver();
   }
@@ -100,7 +108,7 @@ final class ChatQueueController extends StateController<ChatQueueState> {
   /// Sends the first message when no turn is left to wait for, or pauses when the last one failed.
   void _goIfTurnIsOver() {
     final status = _last;
-    if (status == null || status.isBusy || state.paused) return;
+    if (status == null || status.isBusy || state.paused || state.items.isEmpty) return;
     if (status == SessionStatus.idle && _lastEndedNormally) {
       _sendFirst();
     } else {
@@ -115,13 +123,20 @@ final class ChatQueueController extends StateController<ChatQueueState> {
     if (isDisposed || index < 0 || index >= state.items.length) return;
     final prompt = state.items[index];
     _inFlight++;
+    _steering++;
     setState(state.copyWith(items: <QueuedPrompt>[...state.items]..removeAt(index), sending: true));
-    void putBack({required bool paused}) => setState(
-      state.copyWith(
-        items: <QueuedPrompt>[...state.items]..insert(math.min(index, state.items.length), prompt),
-        paused: paused,
-      ),
-    );
+    void putBack({required bool paused}) {
+      final place = _places[prompt] ?? 0;
+      final later = state.items.indexWhere((item) => (_places[item] ?? 0) > place);
+      setState(
+        state.copyWith(
+          items: <QueuedPrompt>[...state.items]
+            ..insert(later < 0 ? state.items.length : later, prompt),
+          paused: paused,
+        ),
+      );
+    }
+
     handle(
       () async {
         final taken = await _repository.steer(
@@ -129,12 +144,11 @@ final class ChatQueueController extends StateController<ChatQueueState> {
           prompt.text,
           attachments: prompt.attachments,
         );
-        if (taken) return;
-        putBack(paused: state.paused);
-        _goIfTurnIsOver();
+        if (!taken) putBack(paused: state.paused);
       },
       done: () async {
         if (--_inFlight == 0) setState(state.copyWith(sending: false));
+        if (--_steering == 0) _goIfTurnIsOver();
       },
       error: (error, stackTrace) async => putBack(paused: true),
     );
@@ -198,8 +212,10 @@ final class ChatQueueController extends StateController<ChatQueueState> {
     if (previous == null || !previous.isBusy || current.isBusy) return;
     // A setup that reached `idle` is not a turn: the turn it prepared usually runs next, within
     // the same event. A setup with no turn after it (a retry, a new agent session, the setup
-    // after a sign-in) leaves the chat idle: then the first message goes.
-    if (current == SessionStatus.idle && !_turn.contains(previous)) {
+    // after a sign-in) leaves the chat idle: then the first message goes. A chat that was copied
+    // before it was used in this run is `cold` again.
+    if ((current == SessionStatus.idle || current == SessionStatus.cold) &&
+        !_turn.contains(previous)) {
       if (state.items.isNotEmpty && !state.paused) Timer.run(_sendIfStillIdle);
       return;
     }
@@ -209,13 +225,14 @@ final class ChatQueueController extends StateController<ChatQueueState> {
     if (state.items.isEmpty) return;
     if (!_lastEndedNormally) {
       setState(state.copyWith(paused: true));
-    } else if (!state.paused) {
+    } else if (!state.paused && _steering == 0) {
       _sendFirst();
     }
   }
 
   void _sendIfStillIdle() {
-    if (isDisposed || state.paused || _last != SessionStatus.idle) return;
+    if (isDisposed || state.paused || _steering > 0) return;
+    if (_last != SessionStatus.idle && _last != SessionStatus.cold) return;
     _sendFirst();
   }
 
