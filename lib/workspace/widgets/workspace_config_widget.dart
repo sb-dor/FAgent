@@ -908,8 +908,13 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
       chat.hasAgentSession &&
       agentsController.agents.any((agent) => agent.id == chat.agentId && agent.canFork);
 
+  /// The project and the chat that were open when the user asked for a fork.
+  (int?, int?)? _openAtFork;
+
   /// Copies [chat] into a new one that goes on from its end, and opens that.
   void forkChat(ChatSession chat) {
+    if (chatForkController.isProcessing) return;
+    _openAtFork = (dataController.projectId, dataController.sessionId);
     final localization = Localization.of(context);
     chatForkController.fork(
       projectId: chat.projectId,
@@ -923,12 +928,34 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
   void _onChatFork() {
     switch (chatForkController.state) {
       case ChatFork$CompletedState(:final projectId, :final sessionId):
-        openChat(projectId, sessionId);
+        // The copy takes a moment. A user who went on elsewhere, or types, is left there.
+        final isWaiting =
+            _openAtFork == (dataController.projectId, dataController.sessionId) &&
+            !(dataController.chatHandle.value?.hasDraft() ?? false);
+        if (isWaiting) {
+          openChat(projectId, sessionId);
+        } else {
+          _offerFork(projectId, sessionId);
+        }
       case ChatFork$ErrorState(:final error):
         _showMessage(errorText(Localization.of(context), error));
       default:
         break;
     }
+  }
+
+  void _offerFork(int projectId, int sessionId) {
+    final localization = Localization.of(context);
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(localization.chatForkReady),
+        persist: false,
+        action: SnackBarAction(
+          label: localization.chatForkOpen,
+          onPressed: () => openChat(projectId, sessionId),
+        ),
+      ),
+    );
   }
 
   /// Asks, then deletes [chat] with its history.

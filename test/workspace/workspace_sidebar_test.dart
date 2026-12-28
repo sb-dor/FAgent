@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
@@ -85,6 +87,7 @@ void main() {
       SessionStatus.starting: AppStatusTone.active,
       SessionStatus.loading: AppStatusTone.active,
       SessionStatus.creating: AppStatusTone.active,
+      SessionStatus.forking: AppStatusTone.active,
       SessionStatus.idle: AppStatusTone.none,
       SessionStatus.running: AppStatusTone.active,
       SessionStatus.awaitingPermission: AppStatusTone.warn,
@@ -437,6 +440,35 @@ void main() {
       final open = scopeOf(tester).dataController.sessionId;
       expect(open, isNot(chat));
       expect(await tester.runAsync(() => titleOf(open!)), 'Booking screen (fork)');
+      await disposeTestApp(tester, dependencies);
+    });
+
+    testWidgets('a copy that is ready while the user types is offered', (tester) async {
+      useWindow(tester, 1280, 800);
+      late int project;
+      late int chat;
+      await tester.runAsync(() async {
+        project = await addProject('avera-hotel');
+        chat = await addChat(project, 'Booking screen', acpId: 's0');
+      });
+      final gate = Completer<void>();
+      (dependencies.chatForkRepository as MemoryChatForkRepository).gate = gate.future;
+      await pumpSidebar(tester);
+      scopeOf(tester).openChat(project, chat);
+      await settle(tester);
+      await rightClick(tester, 'Booking screen');
+      await tester.tap(find.text('Fork'));
+      await settle(tester);
+      await tester.enterText(find.byType(TextField).last, 'half a thought');
+      gate.complete();
+      await settle(tester);
+
+      expect(scopeOf(tester).dataController.sessionId, chat);
+      expect(find.text('half a thought'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.text('Open'));
+      await settle(tester);
+      expect(scopeOf(tester).dataController.sessionId, isNot(chat));
       await disposeTestApp(tester, dependencies);
     });
 

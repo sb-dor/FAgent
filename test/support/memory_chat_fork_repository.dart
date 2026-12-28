@@ -10,6 +10,9 @@ final class MemoryChatForkRepository implements IChatForkRepository {
   /// Where the chats are.
   final AppDatabase database;
 
+  /// [fork] waits for it.
+  Future<void>? gate;
+
   /// Thrown by [fork] when set.
   Exception? error;
 
@@ -19,6 +22,7 @@ final class MemoryChatForkRepository implements IChatForkRepository {
   @override
   Future<int> fork(int sessionId, {required String title}) async {
     forks.add((sessionId, title));
+    await gate;
     if (error case final error?) throw error;
     final source = await (database.select(
       database.sessionsTable,
