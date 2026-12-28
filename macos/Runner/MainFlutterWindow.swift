@@ -5,6 +5,9 @@ class MainFlutterWindow: NSWindow {
   /// The window was closed (the app is quitting).
   private(set) var isClosed = false
 
+  /// Notifications about chats (lib/_core/notifications/).
+  private var notifications: ChatNotifications?
+
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
@@ -15,6 +18,8 @@ class MainFlutterWindow: NSWindow {
 
     // Files dragged onto the window (lib/_core/drop_zone/).
     DropZoneView.install(on: flutterViewController)
+
+    notifications = ChatNotifications.install(on: flutterViewController, window: self)
 
     // Answers to a quit request (see AppDelegate.applicationShouldTerminate).
     FlutterMethodChannel(

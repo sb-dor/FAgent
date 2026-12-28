@@ -73,6 +73,10 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
 - The agent's text, thinking, **tool calls**, **plan** and the files it changed arrive live. The
   **Changes** pane shows each change as a diff.
 - **Permission requests** in a dialog: allow once, always (as a rule you can edit later) or reject.
+- **Questions of the agent** in a card, with its options, their sketches and a field for your own
+  answer: pick with ↑ ↓ or 1–9, answer with ↵, skip with Esc. Forms of MCP servers look the same.
+- **Notifications** of macOS while FAgent is in the background: an agent finished, waits for you or
+  stopped. A click opens its chat.
 - Mention files with `@`, drop files and images into the chat, queue the next message with ⌘↵ while
   the agent is still working, stop a turn.
 - Projects, chats and messages are kept locally (drift); a chat continues where it stopped with ACP
@@ -196,7 +200,7 @@ the same every time:
 ![Settings: the agents](docs/images/settings.png)
 
 Agents with their sign-in status and the default one, MCP servers (passed to every session, turned
-on per project), permission rules, the Flutter SDK, snippets, appearance (theme, density), the
+on per project), permission rules, the Flutter SDK, snippets, notifications, appearance (theme, density), the
 language (English, Russian), keyboard shortcuts and the open-source licences.
 
 Environment variables, HTTP headers and `--dart-define` values you type for custom agents, MCP

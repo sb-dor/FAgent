@@ -12,6 +12,7 @@ import 'package:flutter_code_agent/_core/controller/controller_observer.dart';
 import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/_core/drop_zone/drop_zone.dart';
 import 'package:flutter_code_agent/_core/flutter_daemon/flutter_executable.dart';
+import 'package:flutter_code_agent/_core/notifications/system_notifications.dart';
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
 import 'package:flutter_code_agent/_core/utils/error_util.dart';
 import 'package:flutter_code_agent/_core/utils/url_opener.dart';
@@ -146,6 +147,9 @@ final Map<String, InitializationStep> _initializationSteps = <String, Initializa
       dependencies.database = AppDatabase.defaults(name: 'app_database'),
   // The native drop view of the window (macos/Runner/DropZone.swift).
   'Listen to file drops': (dependencies) => dependencies.dropZone = DropZone.platform(),
+  // Native too (macos/Runner/ChatNotifications.swift); asks for nothing until the first one.
+  'Prepare notifications': (dependencies) =>
+      dependencies.systemNotifications = SystemNotifications(),
   'Open links in the browser': (dependencies) => dependencies.openUrl = openUrl,
   'Resolve shell environment': (dependencies) async =>
       dependencies.shellEnvironment = await ShellEnvironment.resolve(),

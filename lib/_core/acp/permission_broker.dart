@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:meta/meta.dart';
 
-/// How a permission request ended.
+/// How a request to the user ended: a permission, or a question of the agent.
 @immutable
 sealed class PermissionDecision {
   const PermissionDecision();
@@ -20,6 +20,27 @@ final class PermissionSelected extends PermissionDecision {
   String toString() => 'PermissionSelected($optionId)';
 }
 
+/// The user answered a question.
+final class QuestionAnswered extends PermissionDecision {
+  /// Creates an answer.
+  const QuestionAnswered(this.content);
+
+  /// The values by the keys of the form: texts, numbers, booleans and lists of texts.
+  final Map<String, Object?> content;
+
+  @override
+  String toString() => 'QuestionAnswered(${content.keys.join(', ')})';
+}
+
+/// The user skipped a question: the agent goes on without an answer.
+final class QuestionSkipped extends PermissionDecision {
+  /// Creates a skipped decision.
+  const QuestionSkipped();
+
+  @override
+  String toString() => 'QuestionSkipped()';
+}
+
 /// The turn was cancelled, the app stopped, or the request could not be saved.
 final class PermissionCancelled extends PermissionDecision {
   /// Creates a cancelled decision.
@@ -33,7 +54,8 @@ final class PermissionCancelled extends PermissionDecision {
 }
 
 /// {@template permission_broker}
-/// Pending `session/request_permission` requests, keyed by their JSON-RPC id.
+/// Pending requests to the user (`session/request_permission`, `elicitation/create`), keyed by
+/// their JSON-RPC id.
 ///
 /// Every request completes exactly once: the first decision wins, later ones
 /// (a late click after cancel, a second click) are ignored.

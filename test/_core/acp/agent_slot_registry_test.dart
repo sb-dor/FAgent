@@ -60,6 +60,7 @@ void main() {
       onDetached: (sessions, reason) async => detached.add(reason),
       onPermission: (slot, generation, context) async =>
           acp.RequestPermissionResponse(outcome: const acp.RequestPermissionOutcomeCancelled()),
+      onQuestion: (slot, generation, context) async => const <String, Object?>{'action': 'cancel'},
       onFrame: (slot, message) {},
       onExit: (slot, generation, code) async {},
     );

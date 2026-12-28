@@ -18,7 +18,12 @@ void main() {
   );
 
   Future<void> pump(WidgetTester tester, ChatUsage usage, {Locale locale = const Locale('en')}) =>
-      tester.pumpWidget(testApp(Center(child: ChatUsageMeter(usage: usage)), locale: locale));
+      tester.pumpWidget(
+        testApp(
+          Center(child: ChatUsageMeter(usage: usage)),
+          locale: locale,
+        ),
+      );
 
   Future<void> hover(WidgetTester tester) async {
     final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);

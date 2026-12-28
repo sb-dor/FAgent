@@ -199,7 +199,7 @@ void main() {
     ]) {
       expect(find.text(keys), findsOneWidget, reason: keys);
     }
-    expect(find.text('Answer the permission card'), findsOneWidget);
+    expect(find.text('Answer the permission or question card'), findsOneWidget);
     expect(find.text('Parameter hints'), findsOneWidget);
     expect(find.text('Both'), findsOneWidget);
     await disposeTestApp(tester, dependencies);

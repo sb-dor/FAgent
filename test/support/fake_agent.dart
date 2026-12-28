@@ -16,6 +16,12 @@
 //                 from the Gemini CLI 0.66.0 source, not recorded from a running CLI).
 //                 `always-only` drops the allow-once option. Call ids come from a counter.
 //                 Replies like `permission`
+//   question <kind>
+//                 ask the user with elicitation/create and reply with the raw answer as JSON.
+//                 <kind>: `one` (a question of Claude with options and a free text), `secret` (a
+//                 secret text of Codex), `odd` (a field type nobody knows), `url` (the mode the
+//                 app does not declare), `withdrawn` (`one`, taken back after 300 ms), `twice`
+//                 (two of `one` at the same time)
 //   hang          never finish until the client sends session/cancel
 //   spawn         start a background process re-parented to launchd; its pid goes
 //                 to the file named by FAKE_AGENT_PID_FILE
@@ -60,6 +66,66 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dart_acp_sdk/dart_acp_sdk.dart';
+
+/// `elicitation/create` with raw params and a raw answer.
+const _questionMethod = AcpMethodDescriptor<Map<String, Object?>, Map<String, Object?>>(
+  name: 'elicitation/create',
+  dartName: 'elicitationCreate',
+  protocol: AcpProtocolGeneration.v1,
+  stability: AcpMethodStability.stable,
+  direction: AcpMethodDirection.agentToClient,
+  kind: AcpMethodKind.request,
+  paramsDefinition: 'CreateElicitationRequest',
+  paramsCodec: _JsonObject(),
+  resultCodec: _JsonObject(),
+);
+
+final class _JsonObject implements AcpCodec<Map<String, Object?>> {
+  const _JsonObject();
+
+  @override
+  Map<String, Object?> decode(Object? value) =>
+      (value! as Map<Object?, Object?>).cast<String, Object?>();
+
+  @override
+  Object? encode(Map<String, Object?> value) => value;
+}
+
+Map<String, Object?> _question(String kind, String session) => <String, Object?>{
+  'mode': kind == 'url' ? 'url' : 'form',
+  'sessionId': session,
+  'message': 'How should the cart be stored?',
+  if (kind == 'url') ...<String, Object?>{'url': 'https://example.com', 'elicitationId': 'e1'},
+  if (kind != 'url')
+    'requestedSchema': <String, Object?>{
+      'type': 'object',
+      'properties': switch (kind) {
+        'secret' => <String, Object?>{
+          'token': <String, Object?>{
+            'type': 'string',
+            'title': 'Token?',
+            '_meta': <String, Object?>{
+              'codex': <String, Object?>{'isSecret': true},
+            },
+          },
+        },
+        'odd' => <String, Object?>{
+          'where': <String, Object?>{'type': 'object'},
+        },
+        _ => <String, Object?>{
+          'question_0': <String, Object?>{
+            'type': 'string',
+            'title': 'Storage',
+            'oneOf': <Object?>[
+              <String, Object?>{'const': 'drift', 'title': 'drift'},
+              <String, Object?>{'const': 'prefs', 'title': 'prefs'},
+            ],
+          },
+          'question_0_custom': <String, Object?>{'type': 'string', 'title': 'Other'},
+        },
+      },
+    },
+};
 
 Future<void> main(List<String> arguments) async {
   // `--cli auth login …` pretends to be the adapter's login command.
@@ -366,6 +432,26 @@ Future<void> main(List<String> arguments) async {
                   RequestPermissionOutcomeSelected(:final value) => value.optionId.value,
                   _ => 'cancelled',
                 });
+              case 'question':
+                Future<void> ask(String kind) async {
+                  final token = CancellationSource();
+                  if (kind == 'withdrawn') {
+                    Timer(const Duration(milliseconds: 300), token.cancel);
+                  }
+                  try {
+                    final answer = await context.client.request(
+                      _questionMethod,
+                      _question(kind, session.value),
+                      cancellationToken: token.token,
+                    );
+                    await say(context.client, session, jsonEncode(answer));
+                  } on Object catch (error) {
+                    await say(context.client, session, 'failed: ${error.runtimeType}');
+                  }
+                }
+                await (rest == 'twice'
+                    ? Future.wait<void>(<Future<void>>[ask('one'), ask('one')])
+                    : ask(rest));
               case 'hang':
                 final cancelled = Completer<void>();
                 cancels[session.value] = cancelled;
@@ -430,11 +516,13 @@ Future<void> main(List<String> arguments) async {
     AcpDuplexStream<Object?>(
       readable: stdio.readable.map((frame) {
         for (final message in frame is List<Object?> ? frame : <Object?>[frame]) {
-          if (message case {
-            'id': final Object id,
-            'method': 'session/prompt',
-            'params': {'prompt': [{'type': 'text', 'text': final String text}, ...]},
-          } when text.startsWith('usage ')) {
+          if (message
+              case {
+                'id': final Object id,
+                'method': 'session/prompt',
+                'params': {'prompt': [{'type': 'text', 'text': final String text}, ...]},
+              }
+              when text.startsWith('usage ')) {
             final counts = text.split(' ').skip(1).map(int.parse).toList();
             usages[id] = <String, Object?>{
               'inputTokens': counts[0],

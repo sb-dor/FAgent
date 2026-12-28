@@ -15,6 +15,13 @@ typedef AgentSlotPermissionHandler = Future<RequestPermissionResponse> Function(
   AcpClientRequestContext<RequestPermissionRequest> context,
 );
 
+/// Answers a question (`elicitation/create`) of generation `generation` of [slot]'s process.
+typedef AgentSlotQuestionHandler = Future<Map<String, Object?>> Function(
+  AgentSlot slot,
+  int generation,
+  AcpClientRequestContext<Map<String, Object?>> context,
+);
+
 /// One configured agent: its definition, its connection (if started) and the
 /// chats bound to the connection's current generation.
 final class AgentSlot {
@@ -78,6 +85,7 @@ final class AgentSlotRegistry {
     required this._onRemoved,
     required this._onDetached,
     required this._onPermission,
+    required this._onQuestion,
     required this._onFrame,
     required this._onExit,
   }) : _slots = <String, AgentSlot>{
@@ -99,6 +107,9 @@ final class AgentSlotRegistry {
   final Future<void> Function(List<LiveSession> sessions, String reason) _onDetached;
 
   final AgentSlotPermissionHandler _onPermission;
+
+  /// Answers a question of an agent.
+  final AgentSlotQuestionHandler _onQuestion;
 
   /// A frame of the current generation arrived.
   final void Function(AgentSlot slot, RawAcpMessage message) _onFrame;
@@ -171,6 +182,7 @@ final class AgentSlotRegistry {
           if (_isDisposing()) throw StateError('AgentHub is disposed');
           throw const AgentRemovedException();
         }
+        started.onQuestion = (context) => _onQuestion(slot, generation, context);
         slot.connection = started;
         started.incoming.listen((message) {
           if (slot.generation == generation) _onFrame(slot, message);

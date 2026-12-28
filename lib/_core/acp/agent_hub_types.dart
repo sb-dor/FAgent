@@ -2,6 +2,7 @@ import 'package:flutter_code_agent/_core/acp/agent_connection.dart';
 import 'package:flutter_code_agent/_core/acp/agent_definition.dart';
 import 'package:flutter_code_agent/_core/acp/live_session.dart';
 import 'package:flutter_code_agent/_core/acp/session_event.dart';
+import 'package:flutter_code_agent/_core/acp/session_status.dart';
 import 'package:flutter_code_agent/_core/utils/expected_exception.dart';
 
 /// Starts an agent; replaced in tests.
@@ -19,6 +20,9 @@ abstract interface class TurnObserver {
   /// [SessionEventKind.turnFiles] event.
   Future<Map<String, Object?>?> afterTurn(LiveSession session, Object? beforeToken);
 }
+
+/// A chat went from one status to another.
+typedef SessionStatusChange = ({int sessionId, SessionStatus from, SessionStatus to});
 
 /// A message for the UI that is not part of any journal (for example a
 /// journal write that failed).

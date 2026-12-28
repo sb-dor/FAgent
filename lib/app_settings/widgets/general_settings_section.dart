@@ -12,7 +12,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// {@template general_settings_section}
 /// The "General" section of Settings: the app language, the agent a new chat starts with, whether
-/// quitting asks first, what helps in the editor and the open-source licences.
+/// quitting asks first, notifications, what helps in the editor and the open-source licences.
 /// {@endtemplate}
 class GeneralSettingsSection extends StatelessWidget {
   /// {@macro general_settings_section}
@@ -111,6 +111,14 @@ class GeneralSettingsSection extends StatelessWidget {
                         controller.update((s) => s.copyWith(askBeforeQuit: value)),
                   ),
                 ],
+              ),
+            ),
+            SettingsRow(
+              label: localization.settingsNotifications,
+              hint: localization.settingsNotificationsHint,
+              control: Switch(
+                value: settings.notifications,
+                onChanged: (value) => controller.update((s) => s.copyWith(notifications: value)),
               ),
             ),
             SettingsRow(

@@ -13,6 +13,7 @@ import 'package:flutter_code_agent/permission_request/widgets/permission_card.da
 import 'package:flutter_code_agent/prompt_sending/models/composer_file.dart';
 import 'package:flutter_code_agent/prompt_sending/widgets/file_chips.dart';
 import 'package:flutter_code_agent/prompt_sending/widgets/image_chips.dart';
+import 'package:flutter_code_agent/question_request/widgets/question_card.dart';
 import 'package:flutter_code_agent/skills/models/chat_skills.dart';
 import 'package:flutter_code_agent/turn_files/widgets/turn_files_card.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
@@ -32,6 +33,7 @@ class ChatItemView extends StatelessWidget {
     this.skills = ChatSkills.empty,
     this.onOpenSkill,
     this.keyboardTarget = false,
+    this.questionActions,
     super.key,
   });
 
@@ -57,8 +59,11 @@ class ChatItemView extends StatelessWidget {
   /// the line plain.
   final ValueChanged<String>? onOpenSkill;
 
-  /// This permission card is the one Enter and Esc answer (shows the key hints).
+  /// This permission or question card is the one the keys answer (shows the key hints).
   final bool keyboardTarget;
+
+  /// Answers a question card; `null` leaves it without buttons.
+  final QuestionActions? questionActions;
 
   @override
   Widget build(BuildContext context) {
@@ -147,6 +152,11 @@ class ChatItemView extends StatelessWidget {
         keyboardTarget: keyboardTarget,
         onAnswer: (optionId) => onAnswerPermission(permission.requestId, optionId),
         onRejectAndSay: onRejectAndSay == null ? null : () => onRejectAndSay!(permission),
+      ),
+      final QuestionItem question => QuestionCard(
+        item: question,
+        actions: questionActions,
+        keyboardTarget: keyboardTarget,
       ),
       TurnFilesItem(:final files) => TurnFilesCard(files: files),
       TurnEndItem(:final stopReason, :final usage) => TurnEndLine(

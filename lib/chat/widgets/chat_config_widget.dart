@@ -36,6 +36,10 @@ import 'package:flutter_code_agent/prompt_sending/models/composer_image.dart';
 import 'package:flutter_code_agent/prompt_sending/models/prompt_attachment.dart';
 import 'package:flutter_code_agent/prompt_sending/models/run_mentions.dart';
 import 'package:flutter_code_agent/prompt_sending/models/skill_prompt.dart';
+import 'package:flutter_code_agent/question_request/controller/question_answer_controller.dart';
+import 'package:flutter_code_agent/question_request/data/question_answer_repository.dart';
+import 'package:flutter_code_agent/question_request/widgets/controllers/question_draft.dart';
+import 'package:flutter_code_agent/question_request/widgets/question_card.dart';
 import 'package:flutter_code_agent/session_config/controller/session_config_controller.dart';
 import 'package:flutter_code_agent/session_config/data/session_config_repository.dart';
 import 'package:flutter_code_agent/session_config/models/config_option.dart';
@@ -150,6 +154,7 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
   late final ChatLoginMethodsController loginMethodsController;
   late final PromptSendingController promptController;
   late final PermissionAnswerController permissionController;
+  late final QuestionAnswerController questionController;
   late final SessionConfigController configController;
   late final FileMentionController fileMentionController;
   late final ChatSkillsController chatSkillsController;
@@ -161,6 +166,19 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
   late final ChatQueueRegistry _queues;
   final TextEditingController textController = TextEditingController();
   final FocusNode composerFocus = FocusNode();
+
+  /// The answers being made to open questions, by request id; they outlive their cards, which the
+  /// feed drops when they are scrolled away.
+  final Map<String, QuestionDraft> _questionDrafts = <String, QuestionDraft>{};
+
+  /// What the question cards of the feed need.
+  late final QuestionActions questionActions = QuestionActions(
+    draftOf: questionDraft,
+    onAccept: (item, field) => acceptQuestion(item, from: field.key),
+    onAnswer: answerQuestion,
+    onSkip: skipQuestion,
+    onPicked: composerFocus.requestFocus,
+  );
 
   /// Holds a message back while the project has files unsaved in the Code view.
   late final UnsavedFilesGate unsavedGate;
@@ -200,6 +218,7 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
     chatController = ChatController(repository: ChatRepositoryImpl(hub: hub));
     chatController
       ..addListener(_schedulePublish)
+      ..addListener(_forgetClosedQuestions)
       ..open(sessionId);
     queueController.follow();
     agentsController = AgentsController(repository: dependencies.agentsRepository)..watch();
@@ -219,6 +238,9 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
     promptController = PromptSendingController(repository: PromptSendingRepositoryImpl(hub: hub));
     permissionController = PermissionAnswerController(
       repository: PermissionAnswerRepositoryImpl(hub: hub),
+    );
+    questionController = QuestionAnswerController(
+      repository: QuestionAnswerRepositoryImpl(hub: hub),
     );
     configController = SessionConfigController(
       repository: SessionConfigRepositoryImpl(hub: hub),
@@ -240,6 +262,7 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
   void dispose() {
     chatController
       ..removeListener(_schedulePublish)
+      ..removeListener(_forgetClosedQuestions)
       ..dispose();
     // The queue keeps sending into this chat while it holds messages.
     _queues.release(sessionId);
@@ -251,6 +274,10 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
     loginMethodsController.dispose();
     promptController.dispose();
     permissionController.dispose();
+    questionController.dispose();
+    for (final draft in _questionDrafts.values) {
+      draft.dispose();
+    }
     configController.dispose();
     fileMentionController.dispose();
     chatSkillsController.dispose();
@@ -545,6 +572,71 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
     if (reject == null) return;
     answerPermission(item.requestId, reject.optionId);
     composerFocus.requestFocus();
+  }
+
+  /// The answer being made to [item].
+  QuestionDraft questionDraft(QuestionItem item) =>
+      _questionDrafts[item.requestId] ??= QuestionDraft(item.form);
+
+  /// Lets go of the answers to questions that are closed: one can hold a secret.
+  void _forgetClosedQuestions() {
+    if (_questionDrafts.isEmpty) return;
+    final open = <String>{
+      for (final item in _view?.items ?? const <ChatItem>[])
+        if (item is QuestionItem && item.state == QuestionState.pending) item.requestId,
+    };
+    // Not disposed: until the next frame the card is still there and may be clicked.
+    _questionDrafts.removeWhere((requestId, _) => !open.contains(requestId));
+  }
+
+  /// Enter on [item], in the text of its field [from] or outside of the card: goes to its next
+  /// question, after the last one sends the answer.
+  void acceptQuestion(QuestionItem item, {String? from}) {
+    switch (questionDraft(item).advance(from: from)) {
+      case QuestionStep.ready:
+        answerQuestion(item);
+      case QuestionStep.moved when from != null:
+        // The keys pick from the empty composer, in the latest request only. Elsewhere the next
+        // Enter would send the user's draft or answer another request.
+        if (textController.text.isEmpty && _view?.pendingQuestion?.requestId == item.requestId) {
+          composerFocus.requestFocus();
+        } else {
+          FocusManager.instance.primaryFocus?.unfocus();
+        }
+      case QuestionStep.moved || QuestionStep.incomplete:
+        break;
+    }
+  }
+
+  /// Sends the answer to [item] as it is now.
+  void answerQuestion(QuestionItem item) {
+    final draft = questionDraft(item);
+    if (!draft.canAnswer) return;
+    questionController.answer(
+      sessionId: sessionId,
+      requestId: item.requestId,
+      content: draft.content,
+    );
+    composerFocus.requestFocus();
+  }
+
+  /// Declines [item]: the agent goes on without an answer.
+  void skipQuestion(QuestionItem item) =>
+      questionController.answer(sessionId: sessionId, requestId: item.requestId, content: null);
+
+  /// A key pressed in the empty composer while [item] waits: ↑ ↓ and the digits pick an option,
+  /// Space toggles one of several. Returns whether the key was used.
+  bool questionKey(QuestionItem item, KeyEvent event) {
+    final draft = questionDraft(item);
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.arrowDown) return draft.move(1);
+    if (key == LogicalKeyboardKey.arrowUp) return draft.move(-1);
+    final digit = int.tryParse(key.keyLabel.replaceFirst('Numpad ', ''));
+    // A held key toggles once. It got here because its first press was used: an unused one would
+    // have put its character into the field.
+    if (event is KeyRepeatEvent) return digit != null || key == LogicalKeyboardKey.space;
+    if (key == LogicalKeyboardKey.space) return draft.toggleHighlighted();
+    return digit != null && draft.pickNumber(digit);
   }
 
   /// Folder of the chat's project.

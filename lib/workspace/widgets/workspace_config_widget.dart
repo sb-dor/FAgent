@@ -23,6 +23,7 @@ import 'package:flutter_code_agent/app_run/widgets/run_arguments_dialog.dart';
 import 'package:flutter_code_agent/app_settings/controller/app_settings_controller.dart';
 import 'package:flutter_code_agent/app_settings/models/app_settings.dart';
 import 'package:flutter_code_agent/app_settings/widgets/app_settings_config_widget.dart';
+import 'package:flutter_code_agent/chat_notifications/widgets/chat_notifications_listener.dart';
 import 'package:flutter_code_agent/chat_search/widgets/chat_search_dialog.dart';
 import 'package:flutter_code_agent/code_view/controller/code_workspace.dart';
 import 'package:flutter_code_agent/code_view/models/code_view_state.dart';
@@ -696,13 +697,19 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
   Future<void> openChatSearch() async {
     final result = await showChatSearch(context);
     if (result == null || !mounted) return;
-    dataController.whenMayLeave(() {
-      dataController
-        ..selectProject(result.projectId)
-        ..selectSession(result.sessionId);
-      if (dataController.view != WorkspaceView.chat) dataController.backToChat();
-    });
+    openChat(result.projectId, result.sessionId);
   }
+
+  /// Opens chat [sessionId] of project [projectId]: both become selected and the window leaves
+  /// Skills or Settings for the chat (asking about unsaved work first). Where only the code is shown,
+  /// the chat comes beside it.
+  void openChat(int projectId, int sessionId) => dataController.whenMayLeave(() {
+    dataController
+      ..selectProject(projectId)
+      ..selectSession(sessionId);
+    if (dataController.view != WorkspaceView.chat) dataController.backToChat();
+    if (codeWorkspace?.tabs.mode == CodeViewMode.code) setCodeMode(CodeViewMode.both);
+  });
 
   /// Shows [project]'s folder in Finder.
   Future<void> revealProject(Project project) async {
@@ -1015,6 +1022,12 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      WorkspaceConfigInhWidget(state: this, child: const WorkspaceWidget());
+  Widget build(BuildContext context) => WorkspaceConfigInhWidget(
+    state: this,
+    child: ChatNotificationsListener(
+      isEnabled: () => settingsController.settings.notifications,
+      onOpenChat: openChat,
+      child: const WorkspaceWidget(),
+    ),
+  );
 }

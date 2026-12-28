@@ -9,13 +9,21 @@ import 'package:material_ui/material_ui.dart';
 /// {@endtemplate}
 class ChatStatusLine extends StatelessWidget {
   /// {@macro chat_status_line}
-  const ChatStatusLine({required this.status, this.preparing = false, super.key});
+  const ChatStatusLine({
+    required this.status,
+    this.preparing = false,
+    this.asksQuestion = false,
+    super.key,
+  });
 
   /// Session status.
   final SessionStatus status;
 
   /// A running turn has not sent its prompt yet.
   final bool preparing;
+
+  /// The chat waits for the answer to a question, not for a permission.
+  final bool asksQuestion;
 
   @override
   Widget build(BuildContext context) {
@@ -26,6 +34,7 @@ class ChatStatusLine extends StatelessWidget {
       SessionStatus.creating => localization.statusCreating,
       SessionStatus.running when preparing => localization.preparingTurn,
       SessionStatus.running => localization.statusRunning,
+      SessionStatus.awaitingPermission when asksQuestion => localization.statusAwaitingAnswer,
       SessionStatus.awaitingPermission => localization.statusAwaitingPermission,
       SessionStatus.cancelling => localization.statusCancelling,
       _ => null,
@@ -45,7 +54,11 @@ class ChatStatusLine extends StatelessWidget {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               else
-                Icon(Icons.pan_tool_outlined, size: 14, color: context.colors.warn),
+                Icon(
+                  asksQuestion ? Icons.help_outline : Icons.pan_tool_outlined,
+                  size: 14,
+                  color: context.colors.warn,
+                ),
               const SizedBox(width: 8),
               Text(text, style: theme.textTheme.bodySmall),
             ],

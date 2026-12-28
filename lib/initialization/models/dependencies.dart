@@ -4,6 +4,7 @@ import 'package:flutter_code_agent/_core/app_mcp/app_mcp_server.dart';
 import 'package:flutter_code_agent/_core/app_mcp/app_mcp_tokens.dart';
 import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/_core/drop_zone/drop_zone.dart';
+import 'package:flutter_code_agent/_core/notifications/system_notifications.dart';
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
 import 'package:flutter_code_agent/_core/telemetry/telemetry.dart';
 import 'package:flutter_code_agent/_core/utils/error_util.dart';
@@ -81,6 +82,9 @@ class Dependencies {
 
   /// Files dragged over the window; every chat's drop target listens.
   late final DropZone dropZone;
+
+  /// Notifications of the operating system about chats.
+  late final ISystemNotifications systemNotifications;
 
   /// Login-shell environment for every child process (agents, `flutter`, `git`).
   late final ShellEnvironment shellEnvironment;

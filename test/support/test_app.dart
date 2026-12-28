@@ -9,6 +9,7 @@ import 'package:flutter_code_agent/_core/design/app_theme.dart';
 import 'package:flutter_code_agent/_core/drop_zone/drop_zone.dart';
 import 'package:flutter_code_agent/_core/drop_zone/drop_zone_event.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
+import 'package:flutter_code_agent/_core/notifications/system_notifications.dart';
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
 import 'package:flutter_code_agent/_core/telemetry/sentry_gateway.dart';
 import 'package:flutter_code_agent/_core/utils/url_opener.dart';
@@ -57,6 +58,7 @@ import 'memory_project_trust_repository.dart';
 import 'memory_run_config_repository.dart';
 import 'memory_skills_repository.dart';
 import 'memory_snippets_repository.dart';
+import 'memory_system_notifications.dart';
 import 'scripted_app_run_repository.dart';
 import 'scripted_mcp_probe.dart';
 import 'scripted_widget_picker_repository.dart';
@@ -110,6 +112,7 @@ Dependencies testDependencies({
   IAppMcpServer? appMcpServer,
   IMcpProbe? mcpProbe,
   DropZone? dropZone,
+  ISystemNotifications? systemNotifications,
   IProjectRulesRepository? projectRulesRepository,
   UrlOpener? openUrl,
 }) {
@@ -140,6 +143,7 @@ Dependencies testDependencies({
     // No DSN and no log database: Settings shows "no crash reporting" and nothing is sent.
     ..sentryGateway = SentryGateway(dsn: '', projectPackages: const <String>{})
     ..dropZone = dropZone ?? DropZone.fromStream(const Stream<DropZoneEvent>.empty())
+    ..systemNotifications = systemNotifications ?? MemorySystemNotifications()
     ..shellEnvironment = environment
     // A test never opens the browser: a link it taps goes to the test's own [openUrl].
     ..openUrl = openUrl ?? (_) async {}

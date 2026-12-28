@@ -64,11 +64,29 @@ class ChatView {
   /// The context, tokens and cost the agent reported.
   final ChatUsage usage;
 
-  /// The latest permission request that still waits for an answer (the one the keyboard answers).
-  PermissionItem? get pendingPermission => items
-      .whereType<PermissionItem>()
-      .where((item) => item.state == PermissionState.pending)
+  /// The latest request to the user that still waits for an answer, a [PermissionItem] or a
+  /// [QuestionItem]: the one the keyboard answers.
+  ChatItem? get pendingRequest => items
+      .where(
+        (item) => switch (item) {
+          PermissionItem(:final state) => state == PermissionState.pending,
+          QuestionItem(:final state) => state == QuestionState.pending,
+          _ => false,
+        },
+      )
       .lastOrNull;
+
+  /// [pendingRequest] when it is a permission.
+  PermissionItem? get pendingPermission => switch (pendingRequest) {
+    final PermissionItem item => item,
+    _ => null,
+  };
+
+  /// [pendingRequest] when it is a question.
+  QuestionItem? get pendingQuestion => switch (pendingRequest) {
+    final QuestionItem item => item,
+    _ => null,
+  };
 
   /// Agent settings can be changed in this status.
   bool get canChangeConfig => switch (status) {

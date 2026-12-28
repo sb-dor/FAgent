@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter_code_agent/_core/acp/question_form.dart';
 import 'package:flutter_code_agent/chat/models/turn_usage.dart';
 import 'package:meta/meta.dart';
 
@@ -320,6 +321,57 @@ final class PermissionItem extends ChatItem {
     state: state,
     selectedOptionId: optionId,
   );
+}
+
+/// Where a question of the agent stands.
+enum QuestionState {
+  /// Waits for the user.
+  pending,
+
+  /// The user answered.
+  answered,
+
+  /// The user skipped it: the agent went on without an answer.
+  skipped,
+
+  /// The turn was stopped or the agent took the question back.
+  cancelled,
+
+  /// The app was closed before an answer.
+  stale,
+
+  /// The app cannot show the form; it was declined at once.
+  unsupported,
+}
+
+/// The agent asks the user something, for itself or for an MCP server.
+final class QuestionItem extends ChatItem {
+  /// Creates a question.
+  const QuestionItem(
+    super.seq, {
+    required this.requestId,
+    required this.form,
+    this.state = QuestionState.pending,
+    this.answers = const <String, Object?>{},
+  });
+
+  /// Key to answer with.
+  final String requestId;
+
+  /// What is asked. Without fields when the app cannot show the form.
+  final QuestionForm form;
+
+  /// Where the question stands.
+  final QuestionState state;
+
+  /// What the user answered, by the keys of the form.
+  final Map<String, Object?> answers;
+
+  /// A copy in [state] (with the [answers]).
+  QuestionItem resolve(
+    QuestionState state, {
+    Map<String, Object?> answers = const <String, Object?>{},
+  }) => QuestionItem(seq, requestId: requestId, form: form, state: state, answers: answers);
 }
 
 /// One file a turn changed.

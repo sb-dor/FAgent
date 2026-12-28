@@ -51,13 +51,21 @@ class _ChatScreenState extends State<ChatScreen> {
   /// What the chat state was last built into.
   Widget? _built;
 
-  /// Answers the latest waiting request with its Enter (`allow_once`) or Esc (`reject_once`)
-  /// option; `null` when there is nothing to answer.
-  VoidCallback? _answerPending(PermissionItem? pending, {required bool accept}) {
-    final option = accept ? pending?.acceptOption : pending?.rejectOption;
-    return pending == null || option == null
-        ? null
-        : () => _scope.answerPermission(pending.requestId, option.optionId);
+  /// Enter or Esc for the latest waiting request: a permission is answered with its `allow_once`
+  /// or `reject_once` option, a question accepted or skipped; `null` when there is nothing to
+  /// answer.
+  VoidCallback? _answerPending(ChatItem? pending, {required bool accept}) {
+    switch (pending) {
+      case final PermissionItem item:
+        final option = accept ? item.acceptOption : item.rejectOption;
+        return option == null
+            ? null
+            : () => _scope.answerPermission(item.requestId, option.optionId);
+      case final QuestionItem item:
+        return () => accept ? _scope.acceptQuestion(item) : _scope.skipQuestion(item);
+      case _:
+        return null;
+    }
   }
 
   /// Whether the chat takes a prompt now.
@@ -96,7 +104,11 @@ class _ChatScreenState extends State<ChatScreen> {
               onOpenChange: _scope.onOpenChange,
               skills: chatSkills,
               onOpenSkill: _scope.canOpenSkills ? (id) => _scope.openSkills(itemId: id) : null,
-              keyboardRequestId: view.pendingPermission?.requestId,
+              keyboardRequestId: switch (view.pendingRequest) {
+                PermissionItem(:final requestId) || QuestionItem(:final requestId) => requestId,
+                _ => null,
+              },
+              questionActions: _scope.questionActions,
             ),
           ),
         ),
@@ -127,7 +139,11 @@ class _ChatScreenState extends State<ChatScreen> {
                 ),
               ),
         ),
-        ChatStatusLine(status: view.status, preparing: view.preparingTurn),
+        ChatStatusLine(
+          status: view.status,
+          preparing: view.preparingTurn,
+          asksQuestion: view.pendingQuestion != null,
+        ),
         if (view.bypassBlocked) BypassGateBanner(onAllow: _scope.allowBypass),
         StateConsumer<ChatQueueController, ChatQueueState>(
           controller: _scope.queueController,
@@ -192,13 +208,20 @@ class _ChatScreenState extends State<ChatScreen> {
                                   onMentionStart: _scope.refreshFiles,
                                   commands: view.commands,
                                   onAcceptPending: _answerPending(
-                                    view.pendingPermission,
+                                    view.pendingRequest,
                                     accept: true,
                                   ),
                                   onRejectPending: _answerPending(
-                                    view.pendingPermission,
+                                    view.pendingRequest,
                                     accept: false,
                                   ),
+                                  onPendingKey: switch (view.pendingQuestion) {
+                                    final QuestionItem item => (event) => _scope.questionKey(
+                                      item,
+                                      event,
+                                    ),
+                                    _ => null,
+                                  },
                                   onCycleMode:
                                       view.canChangeConfig &&
                                           permissionModeOf(view.configOptions) != null

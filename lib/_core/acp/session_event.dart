@@ -24,6 +24,12 @@ abstract final class SessionEventKind {
   /// How a permission request ended (selected option, cancelled, stale).
   static const String permissionResolution = 'permission_resolution';
 
+  /// The agent asked the user something; payload holds the request id and params.
+  static const String questionRequest = 'question_request';
+
+  /// How a question ended (answered, skipped, cancelled, unsupported).
+  static const String questionResolution = 'question_resolution';
+
   /// A note from the app (turn end, errors, lost context).
   static const String system = 'system';
 

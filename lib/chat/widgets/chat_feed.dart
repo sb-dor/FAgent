@@ -5,6 +5,7 @@ import 'package:flutter_code_agent/chat/models/chat_item.dart';
 import 'package:flutter_code_agent/chat/models/feed_grouping.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_item_view.dart';
 import 'package:flutter_code_agent/chat/widgets/read_group_row.dart';
+import 'package:flutter_code_agent/question_request/widgets/question_card.dart';
 import 'package:flutter_code_agent/skills/models/chat_skills.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -24,6 +25,7 @@ class ChatFeed extends StatelessWidget {
     this.skills = ChatSkills.empty,
     this.onOpenSkill,
     this.keyboardRequestId,
+    this.questionActions,
     super.key,
   });
 
@@ -49,9 +51,12 @@ class ChatFeed extends StatelessWidget {
   /// the line plain.
   final ValueChanged<String>? onOpenSkill;
 
-  /// `requestId` of the permission card that Enter and Esc answer (the latest waiting one); only
+  /// `requestId` of the permission or question card the keys answer (the latest waiting one); only
   /// that card shows the key hints.
   final String? keyboardRequestId;
+
+  /// Answers the question cards; `null` leaves them without buttons.
+  final QuestionActions? questionActions;
 
   @override
   Widget build(BuildContext context) {
@@ -95,7 +100,12 @@ class ChatFeed extends StatelessWidget {
                   onOpenChange: onOpenChange,
                   skills: skills,
                   onOpenSkill: onOpenSkill,
-                  keyboardTarget: item is PermissionItem && item.requestId == keyboardRequestId,
+                  keyboardTarget: switch (item) {
+                    PermissionItem(:final requestId) ||
+                    QuestionItem(:final requestId) => requestId == keyboardRequestId,
+                    _ => false,
+                  },
+                  questionActions: questionActions,
                 ),
                 ReadGroupEntry(:final calls) => ReadGroupRow(
                   calls: calls,

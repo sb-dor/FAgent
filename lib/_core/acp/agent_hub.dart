@@ -16,6 +16,7 @@ import 'package:flutter_code_agent/_core/acp/app_tool_permission.dart';
 import 'package:flutter_code_agent/_core/acp/live_session.dart';
 import 'package:flutter_code_agent/_core/acp/permission_broker.dart';
 import 'package:flutter_code_agent/_core/acp/prompt_images.dart';
+import 'package:flutter_code_agent/_core/acp/question_form.dart';
 import 'package:flutter_code_agent/_core/acp/raw_acp_message.dart';
 import 'package:flutter_code_agent/_core/acp/session_context.dart';
 import 'package:flutter_code_agent/_core/acp/session_event.dart';
@@ -24,6 +25,7 @@ import 'package:flutter_code_agent/_core/acp/session_status.dart';
 import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
 import 'package:l/l.dart';
+import 'package:meta/meta.dart';
 
 export 'package:flutter_code_agent/_core/acp/agent_hub_types.dart';
 export 'package:flutter_code_agent/_core/acp/app_tool_permission.dart';
@@ -77,6 +79,7 @@ final class AgentHub {
       onRemoved: _onRemoved,
       onDetached: _onDetached,
       onPermission: _onPermission,
+      onQuestion: _onQuestion,
       onFrame: _route,
       onExit: _onExit,
     );
@@ -133,6 +136,12 @@ final class AgentHub {
 
   /// Errors that cannot go to a journal.
   Stream<HubNotice> get notices => _notices.stream;
+
+  final StreamController<SessionStatusChange> _statusChanges =
+      StreamController<SessionStatusChange>.broadcast(sync: true);
+
+  /// Every status change of every chat opened in this run, as it happens.
+  Stream<SessionStatusChange> get statusChanges => _statusChanges.stream;
 
   /// Agents the hub can run.
   Iterable<AgentDefinition> get agents => _registry.definitions;
@@ -591,6 +600,16 @@ final class AgentHub {
   bool resolvePermission(int sessionId, String requestId, String optionId) =>
       permissions.resolve(requestId, PermissionSelected(optionId), sessionId: sessionId);
 
+  /// Answers question [requestId] of chat [sessionId] with [content] (control lane). Returns
+  /// `false` for an unknown, finished or foreign question.
+  bool answerQuestion(int sessionId, String requestId, Map<String, Object?> content) =>
+      permissions.resolve(requestId, QuestionAnswered(content), sessionId: sessionId);
+
+  /// Declines question [requestId] of chat [sessionId]: the agent goes on without an answer.
+  /// Returns `false` like [answerQuestion].
+  bool skipQuestion(int sessionId, String requestId) =>
+      permissions.resolve(requestId, const QuestionSkipped(), sessionId: sessionId);
+
   // --- Login --------------------------------------------------------------------------
 
   /// Runs [methodId] for [agentId]; after success the agent restarts and the
@@ -1000,18 +1019,113 @@ final class AgentHub {
             )
         ? _allowOption(context.params.options)
         : null;
-    final decided = permissions.wait(requestId, sessionId: live.id);
+    final decision = await _askUser(
+      slot,
+      live,
+      requestId: requestId,
+      what: 'permission request',
+      request: SessionEventKind.permissionRequest,
+      resolution: SessionEventKind.permissionResolution,
+      params: params,
+      withdrawn: context.cancellationToken.whenCancelled,
+      // Journaled like the user's answer, so the card shows the call allowed.
+      decided: autoAllow == null ? null : PermissionSelected(autoAllow),
+      describe: (decision) => switch (decision) {
+        PermissionSelected(:final optionId) => <String, Object?>{
+          'outcome': 'selected',
+          'optionId': optionId,
+        },
+        PermissionCancelled(:final reason) => <String, Object?>{
+          'outcome': 'cancelled',
+          'reason': reason,
+        },
+        QuestionAnswered() || QuestionSkipped() => const <String, Object?>{
+          'outcome': 'cancelled',
+          'reason': 'not an answer to a permission request',
+        },
+      },
+    );
+    return _response(decision);
+  }
+
+  /// A question of the agent, or of an MCP server through it. A form the app cannot show is
+  /// declined at once, and the journal says so.
+  Future<Map<String, Object?>> _onQuestion(
+    AgentSlot slot,
+    int generation,
+    AcpClientRequestContext<Map<String, Object?>> context,
+  ) async {
+    final wireId = '${context.requestId.toJson()}';
+    final requestId = '${slot.definition.id}#$generation#$wireId';
+    slot.rawRequests.remove(wireId);
+    final params = context.params;
+    final live = slot.byAcpId[params['sessionId']];
+    // A question outside a session has no chat to show it in.
+    if (live == null || _isTerminal(live)) return const <String, Object?>{'action': 'cancel'};
+    final form = QuestionForm.parse(params);
+    final secret = form?.secretKeys ?? const <String>{};
+    final decision = await _askUser(
+      slot,
+      live,
+      requestId: requestId,
+      what: 'question',
+      request: SessionEventKind.questionRequest,
+      resolution: SessionEventKind.questionResolution,
+      params: params,
+      withdrawn: context.cancellationToken.whenCancelled,
+      decided: form == null ? const QuestionSkipped() : null,
+      describe: (decision) => switch (decision) {
+        QuestionAnswered(:final content) => <String, Object?>{
+          'outcome': 'answered',
+          'content': <String, Object?>{
+            for (final MapEntry(:key, :value) in content.entries)
+              key: secret.contains(key) ? '•••' : value,
+          },
+        },
+        QuestionSkipped() => <String, Object?>{'outcome': form == null ? 'unsupported' : 'skipped'},
+        PermissionCancelled(:final reason) => <String, Object?>{
+          'outcome': 'cancelled',
+          'reason': reason,
+        },
+        PermissionSelected() => const <String, Object?>{
+          'outcome': 'cancelled',
+          'reason': 'not an answer to a question',
+        },
+      },
+    );
+    return switch (decision) {
+      QuestionAnswered(:final content) => <String, Object?>{'action': 'accept', 'content': content},
+      QuestionSkipped() => const <String, Object?>{'action': 'decline'},
+      PermissionCancelled() || PermissionSelected() => const <String, Object?>{'action': 'cancel'},
+    };
+  }
+
+  /// Journals a request to the user (event [request] with [params]), waits for the decision and
+  /// journals it (event [resolution], [describe]d). [decided] is a decision the app takes itself:
+  /// the user is not asked.
+  Future<PermissionDecision> _askUser(
+    AgentSlot slot,
+    LiveSession live, {
+    required String requestId,
+    required String what,
+    required String request,
+    required String resolution,
+    required Map<String, Object?> params,
+    required Future<void> withdrawn,
+    required PermissionDecision? decided,
+    required Map<String, Object?> Function(PermissionDecision decision) describe,
+  }) async {
+    final waiting = permissions.wait(requestId, sessionId: live.id);
     try {
-      await live.store.addDurable(
-        SessionEventOrigin.agent,
-        SessionEventKind.permissionRequest,
-        <String, Object?>{'requestId': requestId, 'params': params},
-      );
+      await live.store.addDurable(SessionEventOrigin.agent, request, <String, Object?>{
+        'requestId': requestId,
+        'params': params,
+      });
     } on Object catch (error) {
       // Fail closed: the agent must not wait forever on a request the user
       // cannot see.
       permissions.resolve(requestId, const PermissionCancelled('could not be saved'));
-      _notice(live, 'A permission request could not be saved and was declined: $error');
+      _notice(live, 'A $what could not be saved and was declined: $error');
       // Controlled error: stop the turn instead of letting it go on unseen.
       final acpId = live.acpSessionId;
       final connection = slot.connection;
@@ -1024,53 +1138,36 @@ final class AgentHub {
       }
       await _failOnce(
         live,
-        SessionProblem(
-          SessionProblemKind.transient,
-          'A permission request could not be saved: $error',
-        ),
+        SessionProblem(SessionProblemKind.transient, 'A $what could not be saved: $error'),
       );
-      return _response(await decided);
+      return waiting;
     }
-    if (autoAllow != null) {
-      // Journaled below like the user's answer, so the card shows the call allowed.
-      permissions.resolve(requestId, PermissionSelected(autoAllow), sessionId: live.id);
+    if (decided != null) {
+      permissions.resolve(requestId, decided, sessionId: live.id);
     } else if (live.status.value == SessionStatus.running) {
       _move(live, SessionStatus.awaitingPermission);
     }
     unawaited(
-      context.cancellationToken.whenCancelled.then(
+      withdrawn.then(
         (_) => permissions.resolve(requestId, const PermissionCancelled('withdrawn by the agent')),
       ),
     );
-    final decision = await decided;
+    final decision = await waiting;
     await live.store
-        .addDurable(
-          SessionEventOrigin.user,
-          SessionEventKind.permissionResolution,
-          <String, Object?>{
-            'requestId': requestId,
-            ...switch (decision) {
-              PermissionSelected(:final optionId) => <String, Object?>{
-                'outcome': 'selected',
-                'optionId': optionId,
-              },
-              PermissionCancelled(:final reason) => <String, Object?>{
-                'outcome': 'cancelled',
-                'reason': reason,
-              },
-            },
-          },
-        )
+        .addDurable(SessionEventOrigin.user, resolution, <String, Object?>{
+          'requestId': requestId,
+          ...describe(decision),
+        })
         .then<void>(
           (_) {},
           onError: (Object error) =>
-              _notice(live, 'A permission decision could not be saved: $error'),
+              _notice(live, 'The answer to a $what could not be saved: $error'),
         );
     if (live.status.value == SessionStatus.awaitingPermission &&
         permissions.pendingFor(live.id).isEmpty) {
       _move(live, SessionStatus.running);
     }
-    return _response(decision);
+    return decision;
   }
 
   /// The id of the first option that allows the call once, if any. The app
@@ -1088,7 +1185,9 @@ final class AgentHub {
           PermissionSelected(:final optionId) => RequestPermissionOutcomeSelected(
             SelectedPermissionOutcome(optionId: PermissionOptionId(optionId)),
           ),
-          PermissionCancelled() => const RequestPermissionOutcomeCancelled(),
+          PermissionCancelled() ||
+          QuestionAnswered() ||
+          QuestionSkipped() => const RequestPermissionOutcomeCancelled(),
         },
       );
 
@@ -1178,9 +1277,14 @@ final class AgentHub {
       live.dispose();
     }
     await _notices.close();
+    await _statusChanges.close();
   }
 
   // --- Helpers ----------------------------------------------------------------------------
+
+  /// Moves [live] to [next] as a turn would, without an agent.
+  @visibleForTesting
+  void debugMove(LiveSession live, SessionStatus next) => _move(live, next);
 
   void _move(LiveSession live, SessionStatus next) {
     final current = live.status.value;
@@ -1200,6 +1304,9 @@ final class AgentHub {
       throw error;
     }
     live.status.value = next;
+    if (!_statusChanges.isClosed) {
+      _statusChanges.add((sessionId: live.id, from: current, to: next));
+    }
     if (!next.isBusy) _registry.scheduleRestartCheck(live.agentId);
   }
 

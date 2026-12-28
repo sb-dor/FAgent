@@ -1,6 +1,7 @@
 // ignore_for_file: avoid_classes_with_only_static_members
 
 import 'package:flutter_code_agent/_core/acp/prompt_images.dart';
+import 'package:flutter_code_agent/_core/acp/question_form.dart';
 import 'package:flutter_code_agent/_core/acp/session_event.dart';
 import 'package:flutter_code_agent/chat/models/chat_item.dart';
 import 'package:flutter_code_agent/chat/models/turn_usage.dart';
@@ -33,8 +34,8 @@ abstract final class ChatTranscript {
 
   /// Folds [events] (any order; sorted by `seq`).
   ///
-  /// Permission requests still open in this run of the app are listed in
-  /// [openPermissionIds]; any other unanswered request is [PermissionState.stale].
+  /// Permission requests and questions still open in this run of the app are listed in
+  /// [openPermissionIds]; any other unanswered one is stale.
   static List<ChatItem> fold(
     Iterable<SessionEvent> events, {
     Set<String> openPermissionIds = const <String>{},
@@ -42,8 +43,24 @@ abstract final class ChatTranscript {
     final items = <ChatItem>[];
     final toolCalls = <String, int>{};
     final permissions = <String, int>{};
+    final questions = <String, int>{};
     final thoughtStarts = <int, DateTime>{};
     int? planIndex;
+
+    // Ids start over with each run of the app: a request left open in an earlier one is closed
+    // before a new one takes its id.
+    void closeEarlier(String requestId) {
+      if (permissions.remove(requestId) case final int index) {
+        final item = items[index] as PermissionItem;
+        if (item.state == PermissionState.pending) {
+          items[index] = item.resolve(PermissionState.stale);
+        }
+      }
+      if (questions.remove(requestId) case final int index) {
+        final item = items[index] as QuestionItem;
+        if (item.state == QuestionState.pending) items[index] = item.resolve(QuestionState.stale);
+      }
+    }
 
     for (final event in events.toList()..sort((a, b) => a.seq.compareTo(b.seq))) {
       final payload = event.payload;
@@ -54,6 +71,7 @@ abstract final class ChatTranscript {
         case SessionEventKind.permissionRequest:
           final item = _permission(event.seq, payload);
           if (item != null) {
+            closeEarlier(item.requestId);
             permissions[item.requestId] = items.length;
             items.add(item);
           }
@@ -64,6 +82,38 @@ abstract final class ChatTranscript {
             items[index] = payload['outcome'] == 'selected'
                 ? item.resolve(PermissionState.selected, optionId: _string(payload['optionId']))
                 : item.resolve(PermissionState.cancelled);
+          }
+        case SessionEventKind.questionRequest:
+          final requestId = _string(payload['requestId']);
+          final params = _map(payload['params']);
+          if (requestId == null || params == null) continue;
+          closeEarlier(requestId);
+          questions[requestId] = items.length;
+          items.add(
+            QuestionItem(
+              event.seq,
+              requestId: requestId,
+              form:
+                  QuestionForm.parse(params) ??
+                  QuestionForm(
+                    message: _string(params['message']) ?? '',
+                    fields: const <QuestionField>[],
+                  ),
+            ),
+          );
+        case SessionEventKind.questionResolution:
+          final index = questions[payload['requestId']];
+          if (index != null) {
+            final item = items[index] as QuestionItem;
+            items[index] = switch (payload['outcome']) {
+              'answered' => item.resolve(
+                QuestionState.answered,
+                answers: _map(payload['content']) ?? const <String, Object?>{},
+              ),
+              'skipped' => item.resolve(QuestionState.skipped),
+              'unsupported' => item.resolve(QuestionState.unsupported),
+              _ => item.resolve(QuestionState.cancelled),
+            };
           }
         case SessionEventKind.system:
           final type = _string(payload['type']) ?? 'system';
@@ -157,6 +207,12 @@ abstract final class ChatTranscript {
       final item = items[index] as PermissionItem;
       if (item.state == PermissionState.pending && !openPermissionIds.contains(item.requestId)) {
         items[index] = item.resolve(PermissionState.stale);
+      }
+    }
+    for (final index in questions.values) {
+      final item = items[index] as QuestionItem;
+      if (item.state == QuestionState.pending && !openPermissionIds.contains(item.requestId)) {
+        items[index] = item.resolve(QuestionState.stale);
       }
     }
     return items;

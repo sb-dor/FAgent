@@ -27,8 +27,9 @@ import 'package:material_ui/material_ui.dart';
 /// (as [runContext] lets them work; choosing one calls [onAppCommand]) and the agent's [commands]
 /// the same way. While a permission request waits, Enter and Escape
 /// (without Shift, Command, Alt or Control) in an empty field call [onAcceptPending] and
-/// [onRejectPending]. ⌘↵ with text calls [onQueue] while the agent is [busy] (plain Enter does
-/// nothing then) and [onSend] otherwise; it never answers a permission request. [images] show as
+/// [onRejectPending], and [onPendingKey] gets the other keys. ⌘↵ with text calls [onQueue] while
+/// the agent is [busy] (plain Enter does nothing then) and [onSend] otherwise; it never answers a
+/// permission request. [images] show as
 /// chips above the text; ⌘V calls [onPasteImage] and still pastes text as usual.
 /// {@endtemplate}
 class PromptComposer extends StatefulWidget {
@@ -51,6 +52,7 @@ class PromptComposer extends StatefulWidget {
     this.commands = const <SlashCommand>[],
     this.onAcceptPending,
     this.onRejectPending,
+    this.onPendingKey,
     this.runContext,
     this.onAppCommand,
     this.chatSkills = ChatSkills.empty,
@@ -107,11 +109,17 @@ class PromptComposer extends StatefulWidget {
   /// Commands of the agent for the `/` menu (the app's own are added by the menu).
   final List<SlashCommand> commands;
 
-  /// Enter in an empty field allows the waiting permission request; `null` when none waits.
+  /// Enter in an empty field accepts the waiting permission request or question; `null` when none
+  /// waits.
   final VoidCallback? onAcceptPending;
 
-  /// Escape in an empty field rejects the waiting permission request; `null` when none waits.
+  /// Escape in an empty field rejects the waiting permission request or skips the question; `null`
+  /// when none waits.
   final VoidCallback? onRejectPending;
+
+  /// Any other bare key in an empty field while a question waits, held keys too; returns whether it
+  /// was used (the field does not get it then).
+  final bool Function(KeyEvent event)? onPendingKey;
 
   /// What the running app offers the `@` menu; `null` offers nothing.
   final RunMentions? runContext;
@@ -372,6 +380,11 @@ class _PromptComposerState extends State<PromptComposer> {
         answer();
         return KeyEventResult.handled;
       }
+    }
+    if (widget.controller.text.isEmpty &&
+        !_hasModifier &&
+        (widget.onPendingKey?.call(event) ?? false)) {
+      return KeyEventResult.handled;
     }
     if (event is! KeyDownEvent || key != LogicalKeyboardKey.enter) return KeyEventResult.ignored;
     final keyboard = HardwareKeyboard.instance;

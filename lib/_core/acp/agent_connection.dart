@@ -15,6 +15,28 @@ typedef AgentPermissionHandler = Future<RequestPermissionResponse> Function(
   AcpClientRequestContext<RequestPermissionRequest> context,
 );
 
+/// Answers `elicitation/create`: takes the raw params and returns the raw response. Must complete
+/// exactly once.
+typedef AgentQuestionHandler = Future<Map<String, Object?>> Function(
+  AcpClientRequestContext<Map<String, Object?>> context,
+);
+
+/// `elicitation/create` with raw params: the journal and the form need them as they came, with
+/// the `_meta` of the options, and a schema the SDK cannot decode still gets an answer.
+const _questionMethod = AcpMethodDescriptor<Map<String, Object?>, Map<String, Object?>>(
+  name: 'elicitation/create',
+  dartName: 'elicitationCreate',
+  protocol: AcpProtocolGeneration.v1,
+  stability: AcpMethodStability.stable,
+  direction: AcpMethodDirection.agentToClient,
+  kind: AcpMethodKind.request,
+  paramsDefinition: 'CreateElicitationRequest',
+  paramsCodec: _JsonObjectCodec(),
+  resultDefinition: 'CreateElicitationResponse',
+  resultCodec: _JsonObjectCodec(),
+  capabilityPath: 'clientCapabilities.elicitation',
+);
+
 /// Sign-in state an agent reports in `_auth/status_update`: `kind` is `none`, `account`,
 /// `api_key`, `external` or `gateway`; `label` is a human-readable summary such as
 /// "ChatGPT Plus".
@@ -128,12 +150,16 @@ final class AgentConnection {
       writable: wire.writable,
     );
 
+    AgentConnection? started;
     final client =
         AcpClientApp.v1(
               implementation: implementation,
               capabilities: ClientCapabilities(
                 fs: FileSystemCapabilities(readTextFile: false, writeTextFile: false),
                 terminal: false,
+                // Turns Claude's questions on (`AskUserQuestion`). Only forms: the app does not
+                // open an address an agent sends.
+                elicitation: ElicitationCapabilities(form: ElicitationFormCapabilities()),
                 // The adapter advertises its login methods only to clients that
                 // can run terminal auth; ClientCapabilities has no `auth` field.
                 // `authStatus` makes codex-acp push `_auth/status_update` after
@@ -145,6 +171,12 @@ final class AgentConnection {
               ),
             )
             .onRequestPermission(onPermissionRequest)
+            .onRequest(
+              _questionMethod,
+              (context) async =>
+                  await started?.onQuestion?.call(context) ??
+                  const <String, Object?>{'action': 'decline'},
+            )
             // Updates are consumed raw from [incoming]; this only marks the
             // notification as handled.
             .onSessionUpdate((_) {});
@@ -172,6 +204,7 @@ final class AgentConnection {
       watch,
       () => authStatus,
     );
+    started = connection;
     unawaited(process.exitCode.then((_) => connection._alive = false));
     unawaited(
       connection._connection.closed.then(
@@ -222,6 +255,10 @@ final class AgentConnection {
 
   /// Raw `initialize` result: `agentCapabilities`, `authMethods`, `agentInfo`.
   late final Map<String, Object?> initializeResult;
+
+  /// Answers the agent's questions; set by the owner of the connection before the first session.
+  /// While it is `null` every question is declined.
+  AgentQuestionHandler? onQuestion;
 
   final GroupedProcess _process;
   final AcpClientConnection _connection;

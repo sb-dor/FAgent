@@ -167,6 +167,122 @@ void main() {
     expect((items.first as PlanItem).entries.single.status, 'completed');
   });
 
+  group('questions', () {
+    const request = <String, Object?>{
+      'requestId': 'claude#1#8',
+      'params': <String, Object?>{
+        'mode': 'form',
+        'message': 'Which one?',
+        'requestedSchema': <String, Object?>{
+          'type': 'object',
+          'properties': <String, Object?>{
+            'q': <String, Object?>{
+              'type': 'string',
+              'oneOf': <Object?>[
+                <String, Object?>{'const': 'a', 'title': 'a'},
+              ],
+            },
+          },
+        },
+      },
+    };
+    QuestionItem fold(Map<String, Object?>? resolution, {bool open = false}) =>
+        ChatTranscript.fold(
+              <SessionEvent>[
+                _app(0, SessionEventKind.questionRequest, request),
+                if (resolution != null)
+                  _app(1, SessionEventKind.questionResolution, <String, Object?>{
+                    'requestId': 'claude#1#8',
+                    ...resolution,
+                  }),
+              ],
+              openPermissionIds: <String>{if (open) 'claude#1#8'},
+            ).single
+            as QuestionItem;
+
+    test('an open one waits, one of an earlier run is stale', () {
+      expect(fold(null, open: true).state, QuestionState.pending);
+      expect(fold(null, open: true).form.fields.single.key, 'q');
+      expect(fold(null).state, QuestionState.stale);
+    });
+
+    test('the end of a question is kept with its answers', () {
+      final answered = fold(const <String, Object?>{
+        'outcome': 'answered',
+        'content': <String, Object?>{'q': 'a'},
+      });
+      expect(answered.state, QuestionState.answered);
+      expect(answered.answers, <String, Object?>{'q': 'a'});
+      for (final (outcome, state) in <(String, QuestionState)>[
+        ('skipped', QuestionState.skipped),
+        ('cancelled', QuestionState.cancelled),
+        ('unsupported', QuestionState.unsupported),
+      ]) {
+        expect(fold(<String, Object?>{'outcome': outcome}).state, state);
+      }
+    });
+
+    test('an id used again in a later run closes the request left open in the earlier one', () {
+      const permission = <String, Object?>{
+        'requestId': 'claude#1#8',
+        'params': <String, Object?>{
+          'toolCall': <String, Object?>{'toolCallId': 't', 'title': 'Run tests'},
+          'options': <Object?>[
+            <String, Object?>{'optionId': 'allow', 'name': 'Allow', 'kind': 'allow_once'},
+          ],
+        },
+      };
+      List<Object> states(List<(String, Map<String, Object?>)> events) => <Object>[
+        for (final item in ChatTranscript.fold(
+          <SessionEvent>[
+            for (final (seq, (kind, payload)) in events.indexed) _app(seq, kind, payload),
+          ],
+          openPermissionIds: const <String>{'claude#1#8'},
+        ))
+          if (item is QuestionItem) item.state else (item as PermissionItem).state,
+      ];
+      const question = (SessionEventKind.questionRequest, request);
+      const asked = (SessionEventKind.permissionRequest, permission);
+
+      expect(states(const [question, question]), <Object>[
+        QuestionState.stale,
+        QuestionState.pending,
+      ]);
+      expect(states(const [asked, asked]), <Object>[
+        PermissionState.stale,
+        PermissionState.pending,
+      ]);
+      expect(states(const [asked, question]), <Object>[
+        PermissionState.stale,
+        QuestionState.pending,
+      ]);
+      expect(
+        states(const [
+          question,
+          question,
+          (
+            SessionEventKind.questionResolution,
+            <String, Object?>{'requestId': 'claude#1#8', 'outcome': 'skipped'},
+          ),
+        ]),
+        <Object>[QuestionState.stale, QuestionState.skipped],
+      );
+    });
+
+    test('a form the app cannot read still shows its message', () {
+      final item =
+          ChatTranscript.fold(<SessionEvent>[
+                _app(0, SessionEventKind.questionRequest, const <String, Object?>{
+                  'requestId': 'r',
+                  'params': <String, Object?>{'mode': 'url', 'message': 'Open this'},
+                }),
+              ]).single
+              as QuestionItem;
+      expect(item.form.message, 'Open this');
+      expect(item.form.fields, isEmpty);
+    });
+  });
+
   test('unanswered permission requests from an earlier run are stale', () {
     final request = SessionEvent(
       seq: 0,
