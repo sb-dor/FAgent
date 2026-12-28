@@ -1244,7 +1244,14 @@ void main() {
         pickerRepository: ScriptedWidgetPickerRepository(step: _step),
       );
       addTearDown(actions.dispose);
-      await pumpEventQueue();
+      // The disk and the database are real: they take as long as they take.
+      Future<void> until(bool Function() done) async {
+        while (!done()) {
+          await Future<void>.delayed(_step);
+        }
+      }
+
+      await until(() => run.state.launchConfigs is LaunchConfigsRead);
       run.chooseConfig('Prod');
       await pumpEventQueue();
 
@@ -1255,12 +1262,13 @@ void main() {
         arguments: () => run.startArgumentsFor(project),
       );
       start();
+      await until(() => repository.starts.length == 1);
       await Future<void>.delayed(_step * 50);
 
       // Edited while the menu is closed: no refreshConfigs, nothing reopened.
       writeLaunch('staging');
       start();
-      await Future<void>.delayed(_step * 50);
+      await until(() => repository.starts.length == 2);
 
       expect(repository.starts.map((start) => start.arguments.flavor), <String?>[
         'prod',
