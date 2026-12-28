@@ -281,6 +281,13 @@ final class AgentConnection {
   /// Typed client → agent requests (`createSession`, `sendPrompt`, …).
   AcpClientContext get agent => _connection.agent;
 
+  /// The agent takes a message into a running turn (`_session/steering`): the Claude and Codex
+  /// adapters say so in the `_meta` of [initializeResult].
+  bool get supportsSteering => switch (initializeResult['_meta']) {
+    {'steering': {'supported': true}} => true,
+    _ => false,
+  };
+
   /// Sends the client → agent request [method] with [params] as they are and returns the raw
   /// result: for params the SDK's request models drop (codex-acp's top-level `systemPrompt` of
   /// `session/new` and `session/load`). No capability check, unlike the typed requests.

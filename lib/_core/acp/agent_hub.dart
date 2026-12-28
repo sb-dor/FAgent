@@ -400,6 +400,60 @@ final class AgentHub {
     await _runTurn(live, text);
   }
 
+  /// Puts a message into the running turn of chat [sessionId]; the agent interrupts its current
+  /// answer for it. `true` once the agent took it, and only then is it journaled.
+  ///
+  /// `false`: nothing was sent, as no turn runs (it may have just ended) or the agent cannot do it
+  /// ([LiveSession.canSteer]). Throws when the agent refuses the message or stops.
+  Future<bool> steer(
+    int sessionId,
+    String text, {
+    List<Map<String, Object?>> resources = const [],
+  }) async {
+    final live = await session(sessionId);
+    final connection = _registry[live.agentId]?.connection;
+    final runs = switch (live.status.value) {
+      SessionStatus.running || SessionStatus.awaitingPermission => !live.preparingTurn.value,
+      _ => false,
+    };
+    if (!runs || !live.canSteer.value || connection == null || !connection.isAlive) return false;
+    if (live.bypassBlocked) throw const BypassNotAllowedException();
+    final blocks = <Map<String, Object?>>[
+      if (text.isNotEmpty) <String, Object?>{'type': 'text', 'text': text},
+      ...resources,
+    ];
+    final response = await connection
+        .requestRaw('_session/steering', <String, Object?>{
+          'sessionId': live.acpSessionId,
+          'prompt': <Map<String, Object?>>[for (final block in blocks) promptBlockForAgent(block)],
+          // Without this the adapter starts a turn of its own when none runs, and the app would not
+          // know of it.
+          '_meta': <String, Object?>{
+            'steering': <String, Object?>{'idleBehavior': 'promptRequired'},
+          },
+        })
+        .timeout(setupTimeout);
+    if (response['outcome'] != 'injected') return false;
+    if (live.store.isClosed) return true;
+    // The agent has the message: a journal that cannot be written does not take it back.
+    await live.store
+        .addDurable(
+          SessionEventOrigin.user,
+          SessionEventKind.prompt,
+          _plain(<String, Object?>{
+            'sessionId': live.acpSessionId,
+            'prompt': <Map<String, Object?>>[
+              for (final block in blocks) promptBlockForJournal(block),
+            ],
+          }),
+        )
+        .then<void>(
+          (_) {},
+          onError: (Object error) => _notice(live, 'Could not save the message: $error'),
+        );
+    return true;
+  }
+
   /// Repeats the last prompt after a login.
   Future<void> retryPrompt(int sessionId) async {
     final live = await session(sessionId);
@@ -746,7 +800,9 @@ final class AgentHub {
     _move(live, SessionStatus.starting);
     live.problem.value = null;
     try {
-      return await _registry.connect(slot);
+      final connection = await _registry.connect(slot);
+      if (!_isTerminal(live)) live.canSteer.value = connection.supportsSteering;
+      return connection;
     } on AgentRemovedException {
       await _markRemoved(live);
       rethrow;

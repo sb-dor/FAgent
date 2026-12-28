@@ -94,6 +94,9 @@ final class LiveSession {
   final ValueNotifier<List<Map<String, Object?>>> availableCommands =
       ValueNotifier<List<Map<String, Object?>>>(const <Map<String, Object?>>[]);
 
+  /// The agent takes messages into a running turn (`AgentHub.steer`); known once it runs.
+  final ValueNotifier<bool> canSteer = ValueNotifier<bool>(false);
+
   /// Operation to repeat after `setupFailed` or a login.
   SessionOperation? interrupted;
 
@@ -128,6 +131,7 @@ final class LiveSession {
     bypassAcknowledged.dispose();
     preparingTurn.dispose();
     availableCommands.dispose();
+    canSteer.dispose();
   }
 
   @override

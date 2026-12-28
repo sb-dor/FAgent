@@ -23,6 +23,8 @@
 //                 app does not declare), `withdrawn` (`one`, taken back after 300 ms), `twice`
 //                 (two of `one` at the same time)
 //   hang          never finish until the client sends session/cancel
+//   steerable     say `working`, then wait for a `_session/steering` message, reply
+//                 `steered: <its text>` and finish (needs FAKE_AGENT_STEERING)
 //   spawn         start a background process re-parented to launchd; its pid goes
 //                 to the file named by FAKE_AGENT_PID_FILE
 //   auth          fail with authRequired (-32000) until `authenticate` succeeded, then
@@ -60,6 +62,10 @@
 // pushes an `_auth/status_update` notification right after answering `initialize`,
 // like codex-acp does for clients that advertise `_meta.authStatus`.
 // With FAKE_AGENT_IMAGE=1 the agent says it takes images (`promptCapabilities.image`).
+// With FAKE_AGENT_STEERING set the agent declares steering (`_meta.steering`) and answers
+// `_session/steering`: `on` takes the message while `steerable` waits and says `promptRequired`
+// otherwise, `late` always says `promptRequired`, `refuse` fails. The params are recorded in
+// FAKE_AGENT_REQUESTS_FILE.
 
 import 'dart:async';
 import 'dart:convert';
@@ -79,6 +85,20 @@ const _questionMethod = AcpMethodDescriptor<Map<String, Object?>, Map<String, Ob
   paramsCodec: _JsonObject(),
   resultCodec: _JsonObject(),
 );
+
+AcpMethodDescriptor<Map<String, Object?>, Map<String, Object?>> _rawRequest(String name) =>
+    AcpMethodDescriptor<Map<String, Object?>, Map<String, Object?>>(
+      name: name,
+      dartName: name,
+      protocol: AcpProtocolGeneration.v1,
+      stability: AcpMethodStability.stable,
+      direction: AcpMethodDirection.clientToAgent,
+      kind: AcpMethodKind.request,
+      paramsDefinition: 'raw',
+      resultDefinition: 'raw',
+      paramsCodec: const _JsonObject(),
+      resultCodec: const _JsonObject(),
+    );
 
 final class _JsonObject implements AcpCodec<Map<String, Object?>> {
   const _JsonObject();
@@ -135,6 +155,8 @@ Future<void> main(List<String> arguments) async {
   }
   var nextSession = 0;
   final cancels = <String, Completer<void>>{};
+  final steering = Platform.environment['FAKE_AGENT_STEERING'];
+  final steers = <String, Completer<String>>{};
   final modes = <String, String>{};
   final models = <String, String>{};
   final efforts = <String, String>{};
@@ -311,6 +333,25 @@ Future<void> main(List<String> arguments) async {
               'configOptions': configOptions(session.value),
             });
           })
+          .onRequest(_rawRequest('_session/steering'), (context) {
+            record('_session/steering', context.params);
+            if (steering == 'refuse') {
+              throw JsonRpcRequestException(
+                JsonRpcErrorObject(code: -32600, message: 'The model does not take images'),
+              );
+            }
+            final waiting = steers.remove('${context.params['sessionId']}');
+            if (waiting == null || steering == 'late') {
+              return <String, Object?>{'outcome': 'promptRequired', 'reason': 'noRunningTurn'};
+            }
+            waiting.complete(
+              <String>[
+                for (final block in context.params['prompt']! as List<Object?>)
+                  if (block case {'type': 'text', 'text': final String text}) text,
+              ].join(' '),
+            );
+            return <String, Object?>{'outcome': 'injected'};
+          })
           .onCancelSession((context) {
             cancels.remove(context.params.sessionId.value)?.complete();
           })
@@ -457,6 +498,16 @@ Future<void> main(List<String> arguments) async {
                 cancels[session.value] = cancelled;
                 await cancelled.future;
                 return PromptResponse(stopReason: StopReason.cancelled);
+              case 'steerable':
+                final steered = steers[session.value] = Completer<String>();
+                final cancelled = cancels[session.value] = Completer<void>();
+                await say(context.client, session, 'working', id: 'm1');
+                final message = await Future.any<String?>(<Future<String?>>[
+                  steered.future,
+                  cancelled.future.then((_) => null),
+                ]);
+                if (message == null) return PromptResponse(stopReason: StopReason.cancelled);
+                await say(context.client, session, 'steered: $message', id: 'm2');
               case 'spawn':
                 final pidFile = Platform.environment['FAKE_AGENT_PID_FILE']!;
                 await Process.run('/bin/sh', <String>[
@@ -496,12 +547,25 @@ Future<void> main(List<String> arguments) async {
   // session/load from the raw frames.
   final stdio = acpStdioTransport();
   // `usage` prompts by JSON-RPC id: their results get the usage the typed PromptResponse cannot
-  // carry.
+  // carry. The `initialize` result gets the `_meta` of steering.
   final usages = <Object?, Map<String, Object?>>{};
-  Object? withUsage(Object? message) {
+  Object? completed(Object? message) {
     if (message case final Map<Object?, Object?> response) {
       final usage = usages.remove(response['id']);
       final result = response['result'];
+      if (result is Map<Object?, Object?> &&
+          result.containsKey('agentCapabilities') &&
+          steering != null) {
+        return <Object?, Object?>{
+          ...response,
+          'result': <Object?, Object?>{
+            ...result,
+            '_meta': <String, Object?>{
+              'steering': <String, Object?>{'supported': true},
+            },
+          },
+        };
+      }
       if (usage != null && result is Map<Object?, Object?>) {
         return <Object?, Object?>{
           ...response,
@@ -547,7 +611,7 @@ Future<void> main(List<String> arguments) async {
       }),
       writable: AcpWritable<Object?>(
         write: (frame) => stdio.writable.write(
-          frame is List<Object?> ? frame.map(withUsage).toList() : withUsage(frame),
+          frame is List<Object?> ? frame.map(completed).toList() : completed(frame),
         ),
         close: stdio.writable.close,
       ),
