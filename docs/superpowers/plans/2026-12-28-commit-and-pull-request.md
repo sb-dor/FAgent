@@ -33,13 +33,13 @@ message being written and a running commit survive another tab.
 
 ## Tasks
 
-- [ ] 1. `GitCommand` moves to `_core/git`; `GitOperations`: run, cancel, dispose, output without passwords.
-- [ ] 2. `git_changes`: files (with the old name of a rename), branch, remote, commits to push, secrets.
-- [ ] 3. `commit_creation`: repository and controller.
-- [ ] 4. The list of Changes with checkboxes and other files; the commit panel; the draft for the agent.
-- [ ] 5. `branch_push`: repository, controller, dialog.
-- [ ] 6. `pull_request`: repository (`gh`, compare page, new branch), controller, dialog.
-- [ ] 7. Review, full suite, build, README, `docs/PLAN.md`.
+- [x] 1. `GitCommand` moves to `_core/git`; `GitOperations`: run, cancel, dispose, output without passwords.
+- [x] 2. `git_changes`: files (with the old name of a rename), branch, remote, commits to push, secrets.
+- [x] 3. `commit_creation`: repository and controller.
+- [x] 4. The list of Changes with checkboxes and other files; the commit panel; the draft for the agent.
+- [x] 5. `branch_push`: repository, controller, dialog.
+- [x] 6. `pull_request`: repository (`gh`, compare page, new branch), controller, dialog.
+- [x] 7. Review, full suite, build, README, `docs/PLAN.md`.
 
 ## Review focus
 
