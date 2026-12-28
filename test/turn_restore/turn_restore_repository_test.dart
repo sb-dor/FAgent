@@ -10,6 +10,7 @@ import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/_core/git/git_command.dart';
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
 import 'package:flutter_code_agent/_core/unsaved_files/unsaved_files.dart';
+import 'package:flutter_code_agent/_core/unsaved_files/unsaved_files_exception.dart';
 import 'package:flutter_code_agent/turn_files/data/git_snapshots.dart';
 import 'package:flutter_code_agent/turn_files/data/git_turn_files_observer.dart';
 import 'package:flutter_code_agent/turn_restore/data/turn_restore_repository.dart';

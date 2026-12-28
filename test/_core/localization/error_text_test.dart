@@ -10,6 +10,7 @@ import 'package:flutter_code_agent/_core/acp/agent_preflight.dart';
 import 'package:flutter_code_agent/_core/flutter_daemon/flutter_exceptions.dart';
 import 'package:flutter_code_agent/_core/localization/error_text.dart';
 import 'package:flutter_code_agent/_core/localization/generated/generated_localization.dart';
+import 'package:flutter_code_agent/_core/unsaved_files/unsaved_files_exception.dart';
 import 'package:flutter_code_agent/_core/utils/expected_exception.dart';
 import 'package:flutter_code_agent/agents/models/agents_exceptions.dart';
 import 'package:flutter_code_agent/app_run/models/launch_config.dart';

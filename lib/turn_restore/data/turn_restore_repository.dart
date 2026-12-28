@@ -5,6 +5,7 @@ import 'package:flutter_code_agent/_core/acp/session_event.dart';
 import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/_core/git/git_command.dart';
 import 'package:flutter_code_agent/_core/unsaved_files/unsaved_files.dart';
+import 'package:flutter_code_agent/_core/unsaved_files/unsaved_files_exception.dart';
 import 'package:flutter_code_agent/turn_files/data/git_snapshots.dart';
 import 'package:flutter_code_agent/turn_files/models/snapshot_file.dart';
 import 'package:flutter_code_agent/turn_restore/models/restore_plan.dart';
