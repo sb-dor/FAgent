@@ -3,7 +3,7 @@ import 'dart:io' as io;
 import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter_code_agent/turn_files/data/git_command.dart';
+import 'package:flutter_code_agent/_core/git/git_command.dart';
 import 'package:flutter_code_agent/turn_files/models/snapshot_file.dart';
 import 'package:l/l.dart';
 import 'package:path/path.dart' as p;

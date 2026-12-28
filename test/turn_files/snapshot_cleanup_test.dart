@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:drift/native.dart';
 import 'package:flutter_code_agent/_core/database/database.dart';
+import 'package:flutter_code_agent/_core/git/git_command.dart';
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
-import 'package:flutter_code_agent/turn_files/data/git_command.dart';
 import 'package:flutter_code_agent/turn_files/data/git_snapshots.dart';
 import 'package:flutter_code_agent/turn_files/data/snapshot_cleanup.dart';
 import 'package:flutter_test/flutter_test.dart';

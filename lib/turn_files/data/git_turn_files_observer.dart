@@ -5,7 +5,7 @@ import 'dart:isolate';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_code_agent/_core/acp/agent_hub.dart';
 import 'package:flutter_code_agent/_core/acp/live_session.dart';
-import 'package:flutter_code_agent/turn_files/data/git_command.dart';
+import 'package:flutter_code_agent/_core/git/git_command.dart';
 import 'package:flutter_code_agent/turn_files/data/git_snapshots.dart';
 import 'package:flutter_code_agent/turn_files/data/snapshot_cleanup.dart';
 import 'package:flutter_code_agent/turn_files/models/snapshot_file.dart';
