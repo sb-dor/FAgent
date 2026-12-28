@@ -46,6 +46,7 @@ class WorkspaceGitLink {
 
   (String?, int?)? _selection;
   bool _wasBusy = false;
+  bool _wasCommitting = false;
 
   /// The draft the state of the commit is about.
   CommitDraft? _committed;
@@ -98,8 +99,12 @@ class WorkspaceGitLink {
       // A hook may have changed files before it failed.
       case Commit$ErrorState():
         refresh();
-      case Commit$InitialState() || Commit$InProgressState():
+      // Cancelled: the same.
+      case Commit$InitialState():
+        if (_wasCommitting) refresh();
+      case Commit$InProgressState():
     }
+    _wasCommitting = _commit.state is Commit$InProgressState;
   }
 
   /// Stops listening. The controllers belong to the window.
