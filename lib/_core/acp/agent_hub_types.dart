@@ -64,6 +64,24 @@ final class BypassNotAllowedException extends ExpectedException {
   String toString() => 'BypassNotAllowedException: bypassPermissions is not allowed for this chat';
 }
 
+/// A chat was left as it is: its agent works in it ([AgentHub.fork]).
+final class AgentBusyException extends ExpectedException {
+  /// Creates the exception.
+  const AgentBusyException();
+
+  @override
+  String toString() => 'AgentBusyException: the agent works in this chat';
+}
+
+/// The agent does not copy sessions ([AgentHub.fork]).
+final class ForkNotSupportedException extends ExpectedException {
+  /// Creates the exception.
+  const ForkNotSupportedException();
+
+  @override
+  String toString() => 'ForkNotSupportedException: this agent cannot fork a chat';
+}
+
 /// The files of a project were left alone: an agent works there ([AgentHub.whileIdle]).
 final class FilesInUseException extends ExpectedException {
   /// Creates the exception.

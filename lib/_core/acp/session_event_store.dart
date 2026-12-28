@@ -149,6 +149,18 @@ final class SessionEventStore {
     return event;
   }
 
+  /// Fills an empty journal with [events] of another chat, as they are; later events follow them.
+  /// They become visible once they are written.
+  Future<void> addCopies(List<SessionEvent> events) async {
+    _checkOpen();
+    if (_nextSeq != 0) throw StateError('The journal of session $sessionId is not empty');
+    if (events.isEmpty) return;
+    _nextSeq = events.last.seq + 1;
+    _pending.addAll(events);
+    await _write();
+    events.forEach(_show);
+  }
+
   /// Writes all queued frames.
   Future<void> flush() {
     _flushTimer?.cancel();

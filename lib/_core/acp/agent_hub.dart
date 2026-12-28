@@ -454,6 +454,63 @@ final class AgentHub {
     return true;
   }
 
+  /// Makes the new, empty chat [into] a copy of chat [sessionId]: the agent copies its session with
+  /// the context, the app the history and the settings (but not a mode that accepts everything).
+  /// Messages sent to either chat meanwhile wait.
+  ///
+  /// Throws [AgentBusyException] while the agent works in the chat and
+  /// [ForkNotSupportedException] when it cannot copy sessions. After a failure [into] is as empty as
+  /// before and not open; the caller deletes it.
+  Future<void> fork(int sessionId, {required int into}) async {
+    final source = await session(sessionId);
+    // In the lane of the chat: no turn starts there until the copy is done.
+    await _setupLane(source, () async {
+      // A turn that has ended may still be writing which files it changed.
+      while (source.turn != null && !source.status.value.isBusy) {
+        await source.turn;
+      }
+      if (source.status.value.isBusy) throw const AgentBusyException();
+      if (source.acpSessionId == null) throw StateError('Chat $sessionId has no agent session');
+      final live = await session(into);
+      try {
+        await _setupLane(live, () async {
+          final connection = await _start(live);
+          if (!connection.supportsFork) throw const ForkNotSupportedException();
+          await _create(live, connection, forkOf: source);
+        });
+      } on Object {
+        await _discard(live);
+        rethrow;
+      }
+    });
+  }
+
+  /// Forgets chat [live], whose setup failed, as if it was never opened.
+  Future<void> _discard(LiveSession live) async {
+    // The app closes: `dispose` takes care of every open chat.
+    if (_disposing || !identical(_opened[live.id], live)) return;
+    _sessions.remove(live.id);
+    _opened.remove(live.id);
+    _setupLanes.remove(live.id);
+    await live.store.close();
+    live.dispose();
+  }
+
+  /// The history of [source] for a chat of its own.
+  static List<SessionEvent> _copiesOf(LiveSession source) => <SessionEvent>[
+    for (final event in source.store.eventsView)
+      if (event.kind == SessionEventKind.turnFiles || event.kind == SessionEventKind.restoredFiles)
+        SessionEvent(
+          seq: event.seq,
+          origin: event.origin,
+          kind: event.kind,
+          payload: <String, Object?>{...event.payload, 'copied': true},
+          createdAt: event.createdAt,
+        )
+      else
+        event,
+  ];
+
   /// Repeats the last prompt after a login.
   Future<void> retryPrompt(int sessionId) async {
     final live = await session(sessionId);
@@ -830,6 +887,7 @@ final class AgentHub {
     LiveSession live,
     AgentConnection connection, {
     String? contextLostFrom,
+    LiveSession? forkOf,
   }) async {
     _move(live, SessionStatus.creating);
     AgentSlot? registered;
@@ -840,6 +898,7 @@ final class AgentHub {
         connection,
         NewSessionRequest(cwd: live.cwd, mcpServers: context.servers, meta: _metaOf(context)),
         systemPrompt: context.systemPrompt,
+        forkOf: forkOf?.acpSessionId,
       ).timeout(setupTimeout);
       final acpId = response.sessionId.value;
       // Registered at once: the agent may notify (commands, config) while the
@@ -860,14 +919,23 @@ final class AgentHub {
             <String, Object?>{'type': 'context_lost', 'previousAcpSessionId': contextLostFrom},
           );
         }
+        if (forkOf != null) await live.store.addCopies(_copiesOf(forkOf));
       });
       if (contextLostFrom != null) _registry[live.agentId]?.byAcpId.remove(contextLostFrom);
+      // A copied context has the rules from its first message.
       live
         ..acpSessionId = acpId
-        ..firstMessageRules = context.firstMessageRules
+        ..firstMessageRules = forkOf == null ? context.firstMessageRules : null
         ..configOptions.value = _objects(_plain(response.toJson())['configOptions']);
       // Still `creating`: the first prompt only runs once the defaults are in.
-      await _applySessionDefaults(live, connection, acpId);
+      if (forkOf == null) {
+        await _applySessionDefaults(live, connection, acpId);
+      } else {
+        await _applySettings(live, connection, acpId, <String, String>{
+          for (final option in forkOf.configOptions.value)
+            if (option case {'id': final String id, 'currentValue': final String value}) id: value,
+        });
+      }
       // The agent may have stopped meanwhile; the id is kept for the next load.
       if (live.status.value != SessionStatus.creating) return;
       _move(live, SessionStatus.idle);
@@ -877,10 +945,8 @@ final class AgentHub {
     }
   }
 
-  /// Applies the user's default model, mode, … to a freshly created session,
-  /// in the order of the defaults map; each response replaces the options.
-  /// Never throws: a default that cannot be read or set is logged and skipped,
-  /// and a default that times out also skips the remaining ones.
+  /// Applies the user's default model, mode, … to a freshly created session.
+  /// Never throws: defaults that cannot be read are logged and skipped.
   Future<void> _applySessionDefaults(
     LiveSession live,
     AgentConnection connection,
@@ -895,7 +961,20 @@ final class AgentHub {
       l.w('AgentHub | session ${live.id}: could not read the defaults: $error');
       return;
     }
-    for (final MapEntry(key: configId, value: value) in defaults.entries) {
+    await _applySettings(live, connection, acpId, defaults);
+  }
+
+  /// Applies [settings] (option → value) to a freshly created session, in the
+  /// order of the map; each response replaces the options. `bypassPermissions`
+  /// is never applied. Never throws: a setting that cannot be set is logged and
+  /// skipped, and one that times out also skips the remaining ones.
+  Future<void> _applySettings(
+    LiveSession live,
+    AgentConnection connection,
+    String acpId,
+    Map<String, String> settings,
+  ) async {
+    for (final MapEntry(key: configId, value: value) in settings.entries) {
       if (live.status.value != SessionStatus.creating) return;
       final option = live.configOptions.value.where((o) => o['id'] == configId).firstOrNull;
       if (option == null ||
@@ -917,10 +996,10 @@ final class AgentHub {
         live.configOptions.value = _objects(_plain(response.toJson())['configOptions']);
       } on TimeoutException {
         // A silent agent would cost another timeout per default: give up.
-        l.w('AgentHub | session ${live.id}: the default $configId timed out, skipping the rest');
+        l.w('AgentHub | session ${live.id}: the setting $configId timed out, skipping the rest');
         return;
       } on Object catch (error) {
-        l.w('AgentHub | session ${live.id}: could not set the default $configId: $error');
+        l.w('AgentHub | session ${live.id}: could not set $configId: $error');
       }
     }
   }
@@ -975,13 +1054,23 @@ final class AgentHub {
     return meta == null ? null : AcpJsonObject.fromObject(meta);
   }
 
-  /// `session/new`; with [systemPrompt] sent raw, since the SDK's request
-  /// model has no such param.
+  /// `session/new`, or `session/fork` of the agent session [forkOf]; with
+  /// [systemPrompt] sent raw, since the SDK's request model has no such param.
   static Future<NewSessionResponse> _newSession(
     AgentConnection connection,
     NewSessionRequest request, {
     required String? systemPrompt,
+    String? forkOf,
   }) async {
+    if (forkOf != null) {
+      final params = <String, Object?>{..._plain(request.toJson()), 'sessionId': forkOf};
+      return NewSessionResponse.fromJson(
+        await connection.requestRaw(
+          'session/fork',
+          systemPrompt == null ? params : _withSystemPrompt(params, systemPrompt),
+        ),
+      );
+    }
     if (systemPrompt == null) return connection.agent.createSession(request);
     return NewSessionResponse.fromJson(
       await connection.requestRaw('session/new', _withSystemPrompt(request.toJson(), systemPrompt)),

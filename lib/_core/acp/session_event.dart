@@ -41,6 +41,10 @@ abstract final class SessionEventKind {
   static const String restoredFiles = 'restored_files';
 }
 
+/// Whether [event] tells of files another chat changed: a fork copied it. The snapshots stayed with
+/// that chat, so nothing can be restored from it here.
+bool isCopiedEvent(SessionEvent event) => event.payload['copied'] == true;
+
 /// {@template session_event}
 /// One row of a chat's journal.
 /// {@endtemplate}

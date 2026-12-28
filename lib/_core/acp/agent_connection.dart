@@ -37,6 +37,22 @@ const _questionMethod = AcpMethodDescriptor<Map<String, Object?>, Map<String, Ob
   capabilityPath: 'clientCapabilities.elicitation',
 );
 
+/// The client → agent request [method] with raw params and a raw answer.
+AcpMethodDescriptor<Map<String, Object?>, Map<String, Object?>> _rawRequest(String method) =>
+    AcpMethodDescriptor<Map<String, Object?>, Map<String, Object?>>(
+      name: method,
+      dartName: method,
+      protocol: AcpProtocolGeneration.v1,
+      stability: AcpMethodStability.stable,
+      direction: AcpMethodDirection.clientToAgent,
+      kind: AcpMethodKind.request,
+      // Any name but the SDK's custom-method marker: a standard method name is allowed.
+      paramsDefinition: 'raw',
+      resultDefinition: 'raw',
+      paramsCodec: const _JsonObjectCodec(),
+      resultCodec: const _JsonObjectCodec(),
+    );
+
 /// Sign-in state an agent reports in `_auth/status_update`: `kind` is `none`, `account`,
 /// `api_key`, `external` or `gateway`; `label` is a human-readable summary such as
 /// "ChatGPT Plus".
@@ -170,6 +186,8 @@ final class AgentConnection {
                 }),
               ),
             )
+            // Not in stable ACP yet, so the SDK would not send it.
+            .withProtocolDescriptors(<AcpMethodDescriptorBase>[_rawRequest('session/fork')])
             .onRequestPermission(onPermissionRequest)
             .onRequest(
               _questionMethod,
@@ -288,26 +306,17 @@ final class AgentConnection {
     _ => false,
   };
 
+  /// The agent copies a session with its context (`session/fork`).
+  bool get supportsFork => switch (initializeResult['agentCapabilities']) {
+    {'sessionCapabilities': {'fork': final Object? fork}} => fork != null,
+    _ => false,
+  };
+
   /// Sends the client → agent request [method] with [params] as they are and returns the raw
   /// result: for params the SDK's request models drop (codex-acp's top-level `systemPrompt` of
   /// `session/new` and `session/load`). No capability check, unlike the typed requests.
   Future<Map<String, Object?>> requestRaw(String method, Map<String, Object?> params) =>
-      _connection.agent.request(
-        AcpMethodDescriptor<Map<String, Object?>, Map<String, Object?>>(
-          name: method,
-          dartName: method,
-          protocol: AcpProtocolGeneration.v1,
-          stability: AcpMethodStability.stable,
-          direction: AcpMethodDirection.clientToAgent,
-          kind: AcpMethodKind.request,
-          // Any name but the SDK's custom-method marker: a standard method name is allowed.
-          paramsDefinition: 'raw',
-          resultDefinition: 'raw',
-          paramsCodec: const _JsonObjectCodec(),
-          resultCodec: const _JsonObjectCodec(),
-        ),
-        params,
-      );
+      _connection.agent.request(_rawRequest(method), params);
 
   /// Last stderr lines of the agent.
   List<String> get stderrTail => _stderr.items;

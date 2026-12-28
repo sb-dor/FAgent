@@ -71,6 +71,9 @@
 // `_session/steering`: `on` takes the message while `steerable` waits and says `promptRequired`
 // otherwise, `late` always says `promptRequired`, `refuse` fails. The params are recorded in
 // FAKE_AGENT_REQUESTS_FILE.
+// With FAKE_AGENT_FORK set the agent declares `session/fork` and answers it with a session `f<n>`
+// that has the default settings; `refuse` fails it, `slow` answers after 300 ms. The params are
+// recorded in FAKE_AGENT_REQUESTS_FILE.
 
 import 'dart:async';
 import 'dart:convert';
@@ -162,6 +165,8 @@ Future<void> main(List<String> arguments) async {
   final cancels = <String, Completer<void>>{};
   final steering = Platform.environment['FAKE_AGENT_STEERING'];
   final steers = <String, Completer<String>>{};
+  final forking = Platform.environment['FAKE_AGENT_FORK'];
+  var nextFork = 0;
   final modes = <String, String>{};
   final models = <String, String>{};
   final efforts = <String, String>{};
@@ -348,6 +353,17 @@ Future<void> main(List<String> arguments) async {
             return LoadSessionResponse.fromJson(<String, Object?>{
               'configOptions': configOptions(session.value),
             });
+          })
+          .onRequest(_rawRequest('session/fork'), (context) async {
+            record('session/fork', context.params);
+            if (forking == 'refuse') {
+              throw JsonRpcRequestException(
+                JsonRpcErrorObject(code: -32603, message: 'Nothing to fork'),
+              );
+            }
+            if (forking == 'slow') await Future<void>.delayed(const Duration(milliseconds: 300));
+            final session = 'f${nextFork++}';
+            return <String, Object?>{'sessionId': session, 'configOptions': configOptions(session)};
           })
           .onRequest(_rawRequest('_session/steering'), (context) {
             record('_session/steering', context.params);
@@ -569,22 +585,27 @@ Future<void> main(List<String> arguments) async {
   // session/load from the raw frames.
   final stdio = acpStdioTransport();
   // `usage` prompts by JSON-RPC id: their results get the usage the typed PromptResponse cannot
-  // carry. The `initialize` result gets the `_meta` of steering.
+  // carry. The `initialize` result gets what the typed one cannot say: steering and fork.
   final usages = <Object?, Map<String, Object?>>{};
   Object? completed(Object? message) {
     if (message case final Map<Object?, Object?> response) {
       final usage = usages.remove(response['id']);
       final result = response['result'];
-      if (result is Map<Object?, Object?> &&
-          result.containsKey('agentCapabilities') &&
-          steering != null) {
+      if (result case {'agentCapabilities': final Map<Object?, Object?> capabilities}
+          when steering != null || forking != null) {
         return <Object?, Object?>{
           ...response,
           'result': <Object?, Object?>{
             ...result,
-            '_meta': <String, Object?>{
-              'steering': <String, Object?>{'supported': true},
+            'agentCapabilities': <Object?, Object?>{
+              ...capabilities,
+              if (forking != null)
+                'sessionCapabilities': <String, Object?>{'fork': <String, Object?>{}},
             },
+            if (steering != null)
+              '_meta': <String, Object?>{
+                'steering': <String, Object?>{'supported': true},
+              },
           },
         };
       }
