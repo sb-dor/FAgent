@@ -13,6 +13,7 @@ class ChatSession {
     required this.agentId,
     required this.title,
     required this.updatedAt,
+    this.hasAgentSession = false,
   });
 
   /// Maps a database row.
@@ -22,6 +23,7 @@ class ChatSession {
     agentId: row.agentId,
     title: row.title,
     updatedAt: row.updatedAt,
+    hasAgentSession: row.acpSessionId != null,
   );
 
   /// `sessions.id`.
@@ -39,6 +41,9 @@ class ChatSession {
   /// Last activity.
   final DateTime updatedAt;
 
+  /// The agent has the chat: its first message was sent.
+  final bool hasAgentSession;
+
   @override
   bool operator ==(Object other) =>
       other is ChatSession &&
@@ -46,8 +51,9 @@ class ChatSession {
       other.projectId == projectId &&
       other.agentId == agentId &&
       other.title == title &&
-      other.updatedAt == updatedAt;
+      other.updatedAt == updatedAt &&
+      other.hasAgentSession == hasAgentSession;
 
   @override
-  int get hashCode => Object.hash(id, projectId, agentId, title, updatedAt);
+  int get hashCode => Object.hash(id, projectId, agentId, title, updatedAt, hasAgentSession);
 }
