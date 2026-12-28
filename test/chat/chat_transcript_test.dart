@@ -6,6 +6,7 @@ import 'package:flutter_code_agent/_core/acp/session_event.dart';
 import 'package:flutter_code_agent/chat/models/chat_item.dart';
 import 'package:flutter_code_agent/chat/models/chat_transcript.dart';
 import 'package:flutter_code_agent/chat/models/turn_usage.dart';
+import 'package:flutter_code_agent/turn_restore/models/restore_plan.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Turns a recorded fixture into journal events the way AgentHub writes them.
@@ -507,5 +508,52 @@ void main() {
 
     expect((items[0] as TurnFilesItem).root, '/repo');
     expect((items[1] as TurnFilesItem).root, isNull);
+  });
+
+  test('a turn can be restored only with both of its snapshots', () {
+    List<bool> canRestore(Map<String, Object?> snapshots) => <bool>[
+      for (final item in ChatTranscript.fold(<SessionEvent>[
+        _app(0, SessionEventKind.turnFiles, <String, Object?>{
+          'root': '/repo',
+          'files': <Object?>[
+            <String, Object?>{'path': 'a.dart', 'status': ' M'},
+          ],
+          ...snapshots,
+        }),
+      ]))
+        (item as TurnFilesItem).canRestore,
+    ];
+    expect(canRestore(const <String, Object?>{'before': '1', 'after': '2'}), <bool>[true]);
+    expect(canRestore(const <String, Object?>{'before': '1'}), <bool>[false]);
+    expect(canRestore(const <String, Object?>{}), <bool>[false]);
+  });
+
+  test('restored files become one item with what happened to each', () {
+    final item =
+        ChatTranscript.fold(<SessionEvent>[
+              _app(3, SessionEventKind.restoredFiles, <String, Object?>{
+                'root': '/repo',
+                'files': <Object?>[
+                  <String, Object?>{'path': 'a', 'status': ' M', 'before': '2', 'after': '1'},
+                  <String, Object?>{'path': 'b', 'status': 'clean', 'before': '2', 'after': null},
+                  <String, Object?>{'path': 'c', 'status': 'clean', 'before': null, 'after': '1'},
+                ],
+                'failed': <Object?>[
+                  <String, Object?>{'path': 'd', 'reason': 'There is a folder'},
+                ],
+              }),
+            ]).single
+            as RestoredFilesItem;
+    expect(item.seq, 3);
+    expect(item.root, '/repo');
+    expect(
+      <Object>[for (final f in item.files) (f.path, f.status, f.kind)],
+      <Object>[
+        ('a', ' M', RestoreKind.revert),
+        ('b', 'clean', RestoreKind.delete),
+        ('c', 'clean', RestoreKind.recreate),
+      ],
+    );
+    expect(item.failed, <String, String>{'d': 'There is a folder'});
   });
 }

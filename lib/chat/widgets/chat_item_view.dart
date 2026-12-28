@@ -16,6 +16,7 @@ import 'package:flutter_code_agent/prompt_sending/widgets/image_chips.dart';
 import 'package:flutter_code_agent/question_request/widgets/question_card.dart';
 import 'package:flutter_code_agent/skills/models/chat_skills.dart';
 import 'package:flutter_code_agent/turn_files/widgets/turn_files_card.dart';
+import 'package:flutter_code_agent/turn_restore/widgets/restored_files_card.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -34,6 +35,8 @@ class ChatItemView extends StatelessWidget {
     this.onOpenSkill,
     this.keyboardTarget = false,
     this.questionActions,
+    this.onRestore,
+    this.canRestore = false,
     super.key,
   });
 
@@ -64,6 +67,13 @@ class ChatItemView extends StatelessWidget {
 
   /// Answers a question card; `null` leaves it without buttons.
   final QuestionActions? questionActions;
+
+  /// Brings the files back to before [item], a [TurnFilesItem] or a [RestoredFilesItem]; `null`
+  /// hides the buttons.
+  final ValueChanged<ChatItem>? onRestore;
+
+  /// Whether files can be restored now: the agent of the chat does not work.
+  final bool canRestore;
 
   @override
   Widget build(BuildContext context) {
@@ -158,7 +168,16 @@ class ChatItemView extends StatelessWidget {
         actions: questionActions,
         keyboardTarget: keyboardTarget,
       ),
-      TurnFilesItem(:final files) => TurnFilesCard(files: files),
+      TurnFilesItem(:final files, canRestore: final hasSnapshots) => TurnFilesCard(
+        files: files,
+        showRestore: hasSnapshots && onRestore != null,
+        onRestore: canRestore ? () => onRestore?.call(item) : null,
+      ),
+      final RestoredFilesItem restored => RestoredFilesCard(
+        item: restored,
+        showUndo: onRestore != null,
+        onUndo: canRestore ? () => onRestore?.call(item) : null,
+      ),
       TurnEndItem(:final stopReason, :final usage) => TurnEndLine(
         stopReason: stopReason,
         usage: usage,

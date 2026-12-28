@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_code_agent/_core/acp/question_form.dart';
 import 'package:flutter_code_agent/chat/models/turn_usage.dart';
+import 'package:flutter_code_agent/turn_restore/models/restore_plan.dart';
 import 'package:meta/meta.dart';
 
 /// One entry of the chat feed, folded from the journal by `ChatTranscript`.
@@ -391,7 +392,7 @@ final class TurnFile {
 /// commands, hooks, formatters). Git repositories only.
 final class TurnFilesItem extends ChatItem {
   /// Creates the list.
-  const TurnFilesItem(super.seq, {required this.files, this.root});
+  const TurnFilesItem(super.seq, {required this.files, this.root, this.canRestore = false});
 
   /// Changed files, sorted by path.
   final List<TurnFile> files;
@@ -399,6 +400,45 @@ final class TurnFilesItem extends ChatItem {
   /// Absolute path of the git working tree the [files] are relative to; `null` in journals written
   /// before it was recorded.
   final String? root;
+
+  /// The turn left its snapshots, so its changes can be taken back.
+  final bool canRestore;
+}
+
+/// A file the user took back ([RestoredFilesItem]).
+@immutable
+final class RestoredFile {
+  /// Creates a restored file.
+  const RestoredFile({required this.path, required this.status, required this.kind});
+
+  /// Path relative to the repository root.
+  final String path;
+
+  /// Git status letters after the restore, or `clean` ([TurnFile.status]).
+  final String status;
+
+  /// What happened to the file.
+  final RestoreKind kind;
+}
+
+/// The user brought files back to before a message, or undid that.
+final class RestoredFilesItem extends ChatItem {
+  /// Creates the list.
+  const RestoredFilesItem(
+    super.seq, {
+    required this.files,
+    this.root,
+    this.failed = const <String, String>{},
+  });
+
+  /// The files that are back, sorted by path.
+  final List<RestoredFile> files;
+
+  /// Absolute path of the git working tree the [files] are relative to.
+  final String? root;
+
+  /// The files that could not be restored, with the reason.
+  final Map<String, String> failed;
 }
 
 /// A turn ended in a way worth showing (cancelled, refused, limits hit), or with the tokens it

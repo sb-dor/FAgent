@@ -51,6 +51,7 @@ import 'package:flutter_code_agent/skills/controller/chat_skills_controller.dart
 import 'package:flutter_code_agent/skills/controller/skill_text_controller.dart';
 import 'package:flutter_code_agent/skills/models/chat_skills.dart';
 import 'package:flutter_code_agent/skills/models/knowledge_item.dart';
+import 'package:flutter_code_agent/turn_restore/widgets/turn_restore_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pasteboard/pasteboard.dart';
 import 'package:path/path.dart' as p;
@@ -330,6 +331,15 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
   /// Shows the skill library for the chat's project, on the skill [itemId] when given.
   void openSkills({String? itemId}) =>
       widget.onOpenSkills?.call(itemId: itemId, projectId: widget.project.id);
+
+  /// Lets the user bring the files back to before [item]: the changed files of a turn, or an
+  /// earlier restore.
+  void restoreFiles(ChatItem item) => TurnRestoreDialog.show(
+    context,
+    sessionId: sessionId,
+    seq: item.seq,
+    isUndo: item is RestoredFilesItem,
+  ).ignore();
 
   /// Turns [skill] on or off for this chat only.
   void setChatSkill(ChatSkill skill, {required bool enabled}) => chatSkillActionsController.set(

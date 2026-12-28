@@ -5,6 +5,7 @@ import 'package:flutter_code_agent/_core/acp/question_form.dart';
 import 'package:flutter_code_agent/_core/acp/session_event.dart';
 import 'package:flutter_code_agent/chat/models/chat_item.dart';
 import 'package:flutter_code_agent/chat/models/turn_usage.dart';
+import 'package:flutter_code_agent/turn_restore/models/restore_plan.dart';
 
 /// Folds a chat journal into the feed.
 ///
@@ -132,8 +133,40 @@ abstract final class ChatTranscript {
                 TurnFile(path: path, status: _string(file?['status']) ?? ''),
           ];
           if (files.isNotEmpty) {
-            items.add(TurnFilesItem(event.seq, files: files, root: _string(payload['root'])));
+            items.add(
+              TurnFilesItem(
+                event.seq,
+                files: files,
+                root: _string(payload['root']),
+                canRestore: payload['before'] is String && payload['after'] is String,
+              ),
+            );
           }
+        case SessionEventKind.restoredFiles:
+          items.add(
+            RestoredFilesItem(
+              event.seq,
+              root: _string(payload['root']),
+              files: <RestoredFile>[
+                for (final file in (_list(payload['files']) ?? const <Object?>[]).map(_map))
+                  if (_string(file?['path']) case final String path)
+                    RestoredFile(
+                      path: path,
+                      status: _string(file?['status']) ?? '',
+                      kind: file?['after'] == null
+                          ? RestoreKind.delete
+                          : file?['before'] == null
+                          ? RestoreKind.recreate
+                          : RestoreKind.revert,
+                    ),
+              ],
+              failed: <String, String>{
+                for (final file in (_list(payload['failed']) ?? const <Object?>[]).map(_map))
+                  if (_string(file?['path']) case final String path)
+                    path: _string(file?['reason']) ?? '',
+              },
+            ),
+          );
         default:
           final update = _map(_map(payload['params'])?['update']);
           if (update == null) {

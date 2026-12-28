@@ -109,6 +109,8 @@ class _ChatScreenState extends State<ChatScreen> {
                 _ => null,
               },
               questionActions: _scope.questionActions,
+              onRestore: _scope.restoreFiles,
+              canRestore: !view.status.isBusy,
             ),
           ),
         ),

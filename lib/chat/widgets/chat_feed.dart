@@ -26,6 +26,8 @@ class ChatFeed extends StatelessWidget {
     this.onOpenSkill,
     this.keyboardRequestId,
     this.questionActions,
+    this.onRestore,
+    this.canRestore = false,
     super.key,
   });
 
@@ -57,6 +59,13 @@ class ChatFeed extends StatelessWidget {
 
   /// Answers the question cards; `null` leaves them without buttons.
   final QuestionActions? questionActions;
+
+  /// Brings the files back to before an item, a [TurnFilesItem] or a [RestoredFilesItem]; `null`
+  /// hides the buttons.
+  final ValueChanged<ChatItem>? onRestore;
+
+  /// Whether files can be restored now: the agent of the chat does not work.
+  final bool canRestore;
 
   @override
   Widget build(BuildContext context) {
@@ -106,6 +115,8 @@ class ChatFeed extends StatelessWidget {
                     _ => false,
                   },
                   questionActions: questionActions,
+                  onRestore: onRestore,
+                  canRestore: canRestore,
                 ),
                 ReadGroupEntry(:final calls) => ReadGroupRow(
                   calls: calls,
