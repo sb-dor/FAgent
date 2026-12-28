@@ -17,6 +17,7 @@ import 'package:flutter_code_agent/app_run/data/app_run_repository.dart';
 import 'package:flutter_code_agent/app_run/data/devices_repository.dart';
 import 'package:flutter_code_agent/app_run/data/run_config_repository.dart';
 import 'package:flutter_code_agent/app_run/data/widget_picker_repository.dart';
+import 'package:flutter_code_agent/branch_push/data/branch_push_repository.dart';
 import 'package:flutter_code_agent/chat/controller/chat_queue_controller.dart';
 import 'package:flutter_code_agent/code_view/controller/code_workspace.dart';
 import 'package:flutter_code_agent/code_view/data/code_files_repository.dart';
@@ -118,6 +119,9 @@ class Dependencies {
 
   /// Commits the files the user chose.
   late final ICommitRepository commitRepository;
+
+  /// Sends commits to a remote.
+  late final IBranchPushRepository branchPushRepository;
 
   /// Agent processes and the runtime state of every chat.
   late final AgentHub agentHub;

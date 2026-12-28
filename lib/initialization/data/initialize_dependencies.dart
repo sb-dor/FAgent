@@ -28,6 +28,7 @@ import 'package:flutter_code_agent/app_run/data/devices_repository.dart';
 import 'package:flutter_code_agent/app_run/data/run_config_repository.dart';
 import 'package:flutter_code_agent/app_run/data/widget_picker_repository_impl.dart';
 import 'package:flutter_code_agent/app_settings/data/app_settings_repository.dart';
+import 'package:flutter_code_agent/branch_push/data/branch_push_repository.dart';
 import 'package:flutter_code_agent/chat/controller/chat_queue_controller.dart';
 import 'package:flutter_code_agent/chat/data/chat_repository.dart';
 import 'package:flutter_code_agent/code_view/controller/code_workspace.dart';
@@ -322,6 +323,7 @@ final Map<String, InitializationStep> _initializationSteps = <String, Initializa
       ..gitChangesRepository = GitChangesRepositoryImpl(
         git: GitCommand(environment: dependencies.shellEnvironment),
       )
+      ..branchPushRepository = BranchPushRepositoryImpl(operations: operations)
       ..commitRepository = CommitRepositoryImpl(
         operations: operations,
         hub: dependencies.agentHub,

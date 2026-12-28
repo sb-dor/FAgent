@@ -21,6 +21,7 @@ import 'package:flutter_code_agent/app_run/data/devices_repository.dart';
 import 'package:flutter_code_agent/app_run/data/run_config_repository.dart';
 import 'package:flutter_code_agent/app_run/data/widget_picker_repository.dart';
 import 'package:flutter_code_agent/app_settings/widgets/app_settings_config_widget.dart';
+import 'package:flutter_code_agent/branch_push/data/branch_push_repository.dart';
 import 'package:flutter_code_agent/chat/controller/chat_queue_controller.dart';
 import 'package:flutter_code_agent/chat/data/chat_repository.dart';
 import 'package:flutter_code_agent/code_view/controller/code_workspace.dart';
@@ -51,6 +52,7 @@ import 'package:material_ui/material_ui.dart';
 import 'fake_project_rules.dart';
 import 'flutter_version_runner.dart';
 import 'memory_agents_repository.dart';
+import 'memory_branch_push_repository.dart';
 import 'memory_code_view_state_repository.dart';
 import 'memory_commit_repository.dart';
 import 'memory_dart_analysis_repository.dart';
@@ -124,6 +126,7 @@ Dependencies testDependencies({
   ITurnRestoreRepository? turnRestoreRepository,
   IGitChangesRepository? gitChangesRepository,
   ICommitRepository? commitRepository,
+  IBranchPushRepository? branchPushRepository,
 }) {
   final database = AppDatabase(NativeDatabase.memory());
   const environment = ShellEnvironment(<String, String>{'PATH': '/usr/bin:/bin'});
@@ -161,6 +164,7 @@ Dependencies testDependencies({
     ..turnRestoreRepository = turnRestoreRepository ?? MemoryTurnRestoreRepository()
     ..gitChangesRepository = gitChangesRepository ?? MemoryGitChangesRepository()
     ..commitRepository = commitRepository ?? MemoryCommitRepository()
+    ..branchPushRepository = branchPushRepository ?? MemoryBranchPushRepository()
     ..chatQueues = ChatQueueRegistry(
       create: (sessionId) => ChatQueueController(
         sessionId: sessionId,
