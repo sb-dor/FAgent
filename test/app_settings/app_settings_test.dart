@@ -334,6 +334,19 @@ void main() {
     expect(off.hashCode, isNot(const AppSettings().hashCode));
   });
 
+  test('promptSuggestions defaults to true, round-trips, and a non-bool is true', () {
+    expect(const AppSettings().promptSuggestions, isTrue);
+    final off = const AppSettings().copyWith(promptSuggestions: false);
+    expect(off.copyWith().promptSuggestions, isFalse);
+    expect(AppSettings.fromJson(off.toJson()).promptSuggestions, isFalse);
+    expect(
+      AppSettings.fromJson(const <String, Object?>{'promptSuggestions': 1}).promptSuggestions,
+      isTrue,
+    );
+    expect(off, isNot(const AppSettings()));
+    expect(off.hashCode, isNot(const AppSettings().hashCode));
+  });
+
   test('closingLabels defaults to true, round-trips, and a non-bool is true', () {
     expect(const AppSettings().closingLabels, isTrue);
     final off = const AppSettings().copyWith(closingLabels: false);

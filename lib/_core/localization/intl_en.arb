@@ -519,6 +519,8 @@
   "settingsQuitAsk": "Ask",
   "settingsFormatOnSave": "Format Dart files on save",
   "settingsFormatOnSaveHint": "⇧⌥F formats without saving",
+  "settingsPromptSuggestions": "Suggest the next message",
+  "settingsPromptSuggestionsHint": "Claude guesses it after its answer; Tab takes it. Turning it on works from the next start of a chat",
   "settingsClosingLabels": "Closing labels",
   "settingsClosingLabelsHint": "Gray notes in Dart code that say which widget a bracket closes",
   "settingsNotifications": "Notifications",

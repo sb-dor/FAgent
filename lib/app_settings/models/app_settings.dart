@@ -58,6 +58,7 @@ final class AppSettings {
     this.closingLabels = true,
     this.notifications = true,
     this.flutterSnippets = true,
+    this.promptSuggestions = true,
     this.crashReports = false,
     this.crashReportsSince,
   });
@@ -79,6 +80,7 @@ final class AppSettings {
     final closingLabels = json['closingLabels'];
     final notifications = json['notifications'];
     final flutterSnippets = json['flutterSnippets'];
+    final promptSuggestions = json['promptSuggestions'];
     final crashReports = json['crashReports'];
     final crashReportsSince = json['crashReportsSince'];
     return AppSettings(
@@ -122,6 +124,7 @@ final class AppSettings {
       closingLabels: closingLabels is! bool || closingLabels,
       notifications: notifications is! bool || notifications,
       flutterSnippets: flutterSnippets is! bool || flutterSnippets,
+      promptSuggestions: promptSuggestions is! bool || promptSuggestions,
       crashReports: crashReports is bool && crashReports,
       crashReportsSince: crashReportsSince is String
           ? DateTime.tryParse(crashReportsSince)?.toUtc()
@@ -231,6 +234,9 @@ final class AppSettings {
   /// always offered.
   final bool flutterSnippets;
 
+  /// Whether the agent suggests the next message, gray in the empty field of a chat.
+  final bool promptSuggestions;
+
   /// Whether unexpected errors may be sent to the crash reporter. Off until the user turns it on.
   final bool crashReports;
 
@@ -258,6 +264,7 @@ final class AppSettings {
     'closingLabels': closingLabels,
     'notifications': notifications,
     'flutterSnippets': flutterSnippets,
+    'promptSuggestions': promptSuggestions,
     'crashReports': crashReports,
     'crashReportsSince': crashReportsSince?.toUtc().toIso8601String(),
   };
@@ -286,6 +293,7 @@ final class AppSettings {
     bool? closingLabels,
     bool? notifications,
     bool? flutterSnippets,
+    bool? promptSuggestions,
     bool? crashReports,
     DateTime? crashReportsSince,
   }) => AppSettings(
@@ -311,6 +319,7 @@ final class AppSettings {
     closingLabels: closingLabels ?? this.closingLabels,
     notifications: notifications ?? this.notifications,
     flutterSnippets: flutterSnippets ?? this.flutterSnippets,
+    promptSuggestions: promptSuggestions ?? this.promptSuggestions,
     crashReports: crashReports ?? this.crashReports,
     crashReportsSince: crashReportsSince ?? this.crashReportsSince,
   );
@@ -336,12 +345,13 @@ final class AppSettings {
           other.closingLabels == closingLabels &&
           other.notifications == notifications &&
           other.flutterSnippets == flutterSnippets &&
+          other.promptSuggestions == promptSuggestions &&
           other.crashReports == crashReports &&
           other.crashReportsSince == crashReportsSince &&
           const DeepCollectionEquality().equals(other.sessionDefaults, sessionDefaults);
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll(<Object?>[
     themeMode,
     locale,
     sidebarVisible,
@@ -360,9 +370,10 @@ final class AppSettings {
     closingLabels,
     notifications,
     flutterSnippets,
+    promptSuggestions,
     crashReports,
     crashReportsSince,
-  );
+  ]);
 
   @override
   String toString() => 'AppSettings(${toJson()})';
