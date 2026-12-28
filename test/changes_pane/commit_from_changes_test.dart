@@ -11,6 +11,7 @@ import 'package:flutter_code_agent/chat/models/chat_item.dart';
 import 'package:flutter_code_agent/chat/models/chat_view.dart';
 import 'package:flutter_code_agent/git_changes/models/git_changes.dart';
 import 'package:flutter_code_agent/git_changes/models/git_file.dart';
+import 'package:flutter_code_agent/git_changes/models/git_remote.dart';
 import 'package:flutter_code_agent/initialization/models/dependencies.dart';
 import 'package:flutter_code_agent/workspace/widgets/controllers/workspace_data_controller.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_config_widget.dart';
@@ -18,6 +19,7 @@ import 'package:flutter_code_agent/workspace/widgets/workspace_widget.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/memory_branch_push_repository.dart';
 import '../support/memory_commit_repository.dart';
 import '../support/memory_git_changes_repository.dart';
 import '../support/test_app.dart';
@@ -37,6 +39,7 @@ void main() {
 
   late MemoryGitChangesRepository git;
   late MemoryCommitRepository commits;
+  late MemoryBranchPushRepository pushes;
   late Dependencies dependencies;
   late WorkspaceConfigWidgetState state;
   late List<int> chats;
@@ -45,7 +48,12 @@ void main() {
   setUp(() {
     git = MemoryGitChangesRepository(next: changes);
     commits = MemoryCommitRepository();
-    dependencies = testDependencies(gitChangesRepository: git, commitRepository: commits);
+    pushes = MemoryBranchPushRepository();
+    dependencies = testDependencies(
+      gitChangesRepository: git,
+      commitRepository: commits,
+      branchPushRepository: pushes,
+    );
     drafts = <String>[];
   });
 
@@ -240,6 +248,79 @@ void main() {
     publish(chats[0]);
     await settle(tester);
     expect(git.folders.length, before + 1);
+    await disposeTestApp(tester, dependencies);
+  });
+
+  final origin = GitRemote.parse('origin', 'https://github.com/a/b.git');
+  GitChanges ahead({List<GitFile> files = const <GitFile>[]}) => GitChanges(
+    root: '/p',
+    files: files,
+    branch: 'feature',
+    mainBranch: 'main',
+    remote: origin,
+    target: origin,
+    unpushed: const <String>['fix'],
+    unpushedCount: 1,
+    proposedCount: 1,
+  );
+
+  testWidgets('with everything committed there is still the push', (tester) async {
+    git.next = ahead();
+    await pump(tester);
+    expect(field(), findsNothing);
+    expect(find.text('→ github.com/a/b'), findsOneWidget);
+    await tester.tap(button('Push · 1'));
+    await settle(tester);
+    final before = git.folders.length;
+    await tester.tap(find.widgetWithText(FilledButton, 'Push'));
+    await settle(tester);
+    expect(pushes.pushes, <String>['/p origin feature']);
+    expect(git.folders.length, before + 1);
+    await disposeTestApp(tester, dependencies);
+  });
+
+  testWidgets('the repository is read again after the pull request dialog', (tester) async {
+    git.next = ahead();
+    await pump(tester);
+    await tester.tap(button('Create pull request'));
+    await settle(tester);
+    final before = git.folders.length;
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await settle(tester);
+    expect(git.folders.length, before + 1);
+    await disposeTestApp(tester, dependencies);
+  });
+
+  testWidgets('nothing is pushed while a commit runs', (tester) async {
+    git.next = ahead(files: changes.files);
+    await pump(tester);
+    commits.gate = Completer<void>().future;
+    await tester.enterText(field(), 'fix');
+    await tester.pump();
+    await tester.tap(button('Commit 1 file'));
+    await settle(tester);
+    expect(enabled(tester, 'Push · 1'), isFalse);
+    expect(enabled(tester, 'Create pull request'), isFalse);
+    await disposeTestApp(tester, dependencies);
+  });
+
+  testWidgets('without a remote there is no push', (tester) async {
+    await pump(tester);
+    expect(find.text('→ no remote'), findsOneWidget);
+    expect(button('Push'), findsNothing);
+    expect(button('Create pull request'), findsNothing);
+    await disposeTestApp(tester, dependencies);
+  });
+
+  testWidgets('a failure of git is told and can be tried again', (tester) async {
+    git.error = const GitFailedException('fatal: index file corrupt');
+    await pump(tester);
+    expect(find.text('fatal: index file corrupt'), findsOneWidget);
+    git.error = null;
+    await tester.tap(button('Refresh'));
+    await settle(tester);
+    expect(find.text('fatal: index file corrupt'), findsNothing);
+    expect(field(), findsOneWidget);
     await disposeTestApp(tester, dependencies);
   });
 

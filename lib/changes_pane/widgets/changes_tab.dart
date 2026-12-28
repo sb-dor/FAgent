@@ -1,13 +1,21 @@
+import 'package:flutter_code_agent/_core/design/app_colors.dart';
+import 'package:flutter_code_agent/_core/localization/localization.dart';
+import 'package:flutter_code_agent/_core/widget/compact_button.dart';
+import 'package:flutter_code_agent/_core/widget/git_error.dart';
+import 'package:flutter_code_agent/branch_push/widgets/branch_push_dialog.dart';
 import 'package:flutter_code_agent/changes_pane/models/changed_file.dart';
 import 'package:flutter_code_agent/changes_pane/models/changes_entry.dart';
+import 'package:flutter_code_agent/changes_pane/widgets/branch_bar.dart';
 import 'package:flutter_code_agent/changes_pane/widgets/changes_view.dart';
 import 'package:flutter_code_agent/commit_creation/controller/commit_controller.dart';
 import 'package:flutter_code_agent/commit_creation/models/commit_request.dart';
 import 'package:flutter_code_agent/commit_creation/widgets/commit_panel.dart';
 import 'package:flutter_code_agent/commit_creation/widgets/controllers/commit_draft.dart';
+import 'package:flutter_code_agent/git_changes/controller/git_changes_controller.dart';
 import 'package:flutter_code_agent/git_changes/models/git_changes.dart';
 import 'package:flutter_code_agent/git_changes/models/git_file.dart';
 import 'package:flutter_code_agent/projects/models/project.dart';
+import 'package:flutter_code_agent/pull_request/widgets/pull_request_dialog.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_config_widget.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -42,7 +50,9 @@ class _ChangesTabState extends State<ChangesTab> {
       final project = _scope.selectedProject;
       final changes = _scope.gitChangesController.changes;
       final entries = mergeChanges(widget.files.value, changes, projectRoot: project?.path ?? '');
-      if (project == null || changes == null) return _view(entries, project);
+      if (project == null || changes == null) {
+        return _view(entries, project, footer: _gitFailure());
+      }
       final draft = _scope.gitLink.drafts.of(
         projectId: project.id,
         sessionId: _scope.dataController.sessionId,
@@ -59,6 +69,7 @@ class _ChangesTabState extends State<ChangesTab> {
     Project? project, {
     GitChanges? changes,
     CommitDraft? draft,
+    Widget? footer,
   }) {
     final canCommit = draft != null && project != null && changes != null;
     bool isChecked(ChangesEntry entry) => switch (entry.git) {
@@ -76,10 +87,77 @@ class _ChangesTabState extends State<ChangesTab> {
       onToggle: canCommit && !isCommitting
           ? (entry) => draft.toggle(entry.git!, ofChat: entry.ofChat)
           : null,
-      commit: canCommit && entries.any((entry) => entry.git != null)
-          ? _commit(entries.where(isChecked).toList(), project, changes, draft)
-          : null,
+      commit: canCommit
+          ? _footer(
+              project,
+              changes,
+              draft,
+              canCommit: entries.any((entry) => entry.git != null),
+              selected: entries.where(isChecked).toList(),
+            )
+          : footer,
     );
+  }
+
+  /// Why there is nothing to commit with, if git failed.
+  Widget? _gitFailure() => switch (_scope.gitChangesController.state) {
+    GitChanges$ErrorState(:final error) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        GitError(title: Localization.of(context).changesGitFailed, error: error),
+        const SizedBox(height: 8),
+        CompactButton(
+          label: Localization.of(context).changesRefresh,
+          onPressed: _scope.gitLink.refresh,
+        ),
+      ],
+    ),
+    _ => null,
+  };
+
+  Widget _footer(
+    Project project,
+    GitChanges changes,
+    CommitDraft draft, {
+    required bool canCommit,
+    required List<ChangesEntry> selected,
+  }) {
+    final commitState = _scope.gitLink.commitStateOf(draft);
+    final isCommitting = commitState is Commit$InProgressState;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (canCommit || isCommitting || commitState is Commit$ErrorState) ...<Widget>[
+          _commit(selected, project, changes, draft),
+          const SizedBox(height: 8),
+        ] else if (commitState case Commit$CompletedState(:final hash)) ...<Widget>[
+          Text(
+            Localization.of(context).commitDone(hash),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.colors.ok),
+          ),
+          const SizedBox(height: 4),
+        ],
+        BranchBar(
+          changes: changes,
+          onRefresh: _scope.gitLink.refresh,
+          onPush: isCommitting ? null : () => _push(changes),
+          onPullRequest: isCommitting ? null : () => _propose(changes),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _push(GitChanges changes) async {
+    await BranchPushDialog.show(context, changes);
+    if (mounted) _scope.gitLink.refresh();
+  }
+
+  Future<void> _propose(GitChanges changes) async {
+    await PullRequestDialog.show(context, changes);
+    // Even without a pull request the branch may be another one, or pushed.
+    if (mounted) _scope.gitLink.refresh();
   }
 
   Widget _commit(
