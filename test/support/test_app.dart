@@ -41,6 +41,7 @@ import 'package:flutter_code_agent/prompt_sending/data/prompt_sending_repository
 import 'package:flutter_code_agent/skills/data/chat_skills_repository.dart';
 import 'package:flutter_code_agent/skills/data/skills_repository.dart';
 import 'package:flutter_code_agent/snippets/data/snippets_repository.dart';
+import 'package:flutter_code_agent/turn_restore/data/turn_restore_repository.dart';
 import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWidgetsLocalizations;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -59,6 +60,7 @@ import 'memory_run_config_repository.dart';
 import 'memory_skills_repository.dart';
 import 'memory_snippets_repository.dart';
 import 'memory_system_notifications.dart';
+import 'memory_turn_restore_repository.dart';
 import 'scripted_app_run_repository.dart';
 import 'scripted_mcp_probe.dart';
 import 'scripted_widget_picker_repository.dart';
@@ -115,6 +117,7 @@ Dependencies testDependencies({
   ISystemNotifications? systemNotifications,
   IProjectRulesRepository? projectRulesRepository,
   UrlOpener? openUrl,
+  ITurnRestoreRepository? turnRestoreRepository,
 }) {
   final database = AppDatabase(NativeDatabase.memory());
   const environment = ShellEnvironment(<String, String>{'PATH': '/usr/bin:/bin'});
@@ -149,6 +152,7 @@ Dependencies testDependencies({
     ..openUrl = openUrl ?? (_) async {}
     ..agentOptionsCatalog = AgentOptionsCatalogImpl(database: database)
     ..agentHub = hub
+    ..turnRestoreRepository = turnRestoreRepository ?? MemoryTurnRestoreRepository()
     ..chatQueues = ChatQueueRegistry(
       create: (sessionId) => ChatQueueController(
         sessionId: sessionId,

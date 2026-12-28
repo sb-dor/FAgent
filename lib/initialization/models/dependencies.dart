@@ -35,6 +35,7 @@ import 'package:flutter_code_agent/skills/data/skills_repository.dart';
 import 'package:flutter_code_agent/snippets/data/snippets_repository.dart';
 import 'package:flutter_code_agent/turn_files/data/git_snapshots.dart';
 import 'package:flutter_code_agent/turn_files/data/snapshot_cleanup.dart';
+import 'package:flutter_code_agent/turn_restore/data/turn_restore_repository.dart';
 
 /// {@template dependencies}
 /// Application dependencies.
@@ -102,6 +103,9 @@ class Dependencies {
 
   /// Deletes the snapshots of deleted chats and old ones.
   late final SnapshotCleanup snapshotCleanup;
+
+  /// Takes back what a chat did to the files of its project.
+  late final ITurnRestoreRepository turnRestoreRepository;
 
   /// Agent processes and the runtime state of every chat.
   late final AgentHub agentHub;

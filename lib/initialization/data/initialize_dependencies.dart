@@ -56,6 +56,7 @@ import 'package:flutter_code_agent/turn_files/data/git_command.dart';
 import 'package:flutter_code_agent/turn_files/data/git_snapshots.dart';
 import 'package:flutter_code_agent/turn_files/data/git_turn_files_observer.dart';
 import 'package:flutter_code_agent/turn_files/data/snapshot_cleanup.dart';
+import 'package:flutter_code_agent/turn_restore/data/turn_restore_repository.dart';
 import 'package:l/l.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -301,6 +302,15 @@ final Map<String, InitializationStep> _initializationSteps = <String, Initializa
         DartAnalysisRepositoryImpl(root: root, environment: dependencies.shellEnvironment),
     snippets: dependencies.snippetsRepository,
   ),
+  // After the code views: a project with unsaved files is left alone.
+  'Create turn restore repository': (dependencies) =>
+      dependencies.turnRestoreRepository = TurnRestoreRepositoryImpl(
+        database: dependencies.database,
+        hub: dependencies.agentHub,
+        git: GitCommand(environment: dependencies.shellEnvironment),
+        snapshots: dependencies.gitSnapshots,
+        unsavedFiles: dependencies.codeViews,
+      ),
   // The SDK path, the Flutter version, the fvm version and the doctor report are read from the machine.
   'Create Flutter SDK repository': (dependencies) =>
       dependencies.flutterSdkRepository = FlutterSdkRepositoryImpl(
