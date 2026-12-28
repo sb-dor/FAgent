@@ -113,6 +113,15 @@ void main() {
     expect(result.image, isFalse);
   });
 
+  test('sessionCapabilities.fork is read', () async {
+    final probe = createProbe();
+    addTearDown(probe.dispose);
+
+    expect((await probe.probe(fakeAgent)).fork, isFalse);
+    final result = await probe.probe(withEnvironment(<String, String>{'FAKE_AGENT_FORK': 'on'}));
+    expect(result.fork, isTrue);
+  });
+
   test('promptCapabilities.image is read', () async {
     final probe = createProbe();
     addTearDown(probe.dispose);

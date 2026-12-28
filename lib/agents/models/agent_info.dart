@@ -112,6 +112,10 @@ abstract class AgentInfo with _$AgentInfo {
     /// The agent takes images in a prompt. The built-in agents do; a custom one says so in its
     /// check (`promptCapabilities.image`) and counts as taking them until it is checked.
     @Default(true) bool acceptsImages,
+
+    /// The agent copies a chat with its context. Claude does (checked against its adapter); any
+    /// other agent says so in its check.
+    @Default(false) bool canFork,
   }) = _AgentInfo;
 
   const AgentInfo._();

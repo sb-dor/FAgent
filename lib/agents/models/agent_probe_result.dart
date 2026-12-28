@@ -65,6 +65,9 @@ abstract class AgentProbeResult with _$AgentProbeResult {
     /// The agent takes image blocks in a prompt (`promptCapabilities.image`).
     @Default(false) bool image,
 
+    /// The agent copies a session with its context (`sessionCapabilities.fork`).
+    @Default(false) bool fork,
+
     /// Sign-in state the agent pushed after `initialize`; `null` when it pushes none.
     AcpAuthStatus? authStatus,
 
