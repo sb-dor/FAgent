@@ -57,6 +57,7 @@ Uri? comparePage({
   GitForge.gitHub => Uri(
     scheme: 'https',
     host: target.host,
+    port: target.port,
     path: '/${target.path}/compare/$base...${headOf(remote, target, branch)}',
     queryParameters: const <String, String>{'expand': '1'},
   ),
@@ -64,6 +65,7 @@ Uri? comparePage({
   GitForge.gitLab => Uri(
     scheme: 'https',
     host: remote.host,
+    port: remote.port,
     path: '/${remote.path}/-/merge_requests/new',
     queryParameters: <String, String>{
       'merge_request[source_branch]': branch,
@@ -73,6 +75,7 @@ Uri? comparePage({
   GitForge.bitbucket => Uri(
     scheme: 'https',
     host: remote.host,
+    port: remote.port,
     path: '/${remote.path}/pull-requests/new',
     queryParameters: <String, String>{'source': branch, 'dest': base},
   ),
