@@ -28,7 +28,7 @@ final class ChangedFile {
 
 /// The files changed in a chat's [items], the most recently changed first.
 ///
-/// Files from `TurnFilesItem`s (relative to the git root of the turn, or to [projectRoot] in old
+/// Files from `TurnFilesItem`s and `RestoredFilesItem`s (relative to the git root of the turn, or to [projectRoot] in old
 /// journals) and from tool diffs are one file when their paths are equal after normalizing and
 /// resolving symlinks: git reports its root resolved (`/private/tmp/x`) while the agent and the
 /// project use the path the user opened (`/tmp/x`). The path shown is the agent's or the
@@ -58,6 +58,10 @@ List<ChangedFile> collectChanges(List<ChatItem> items, {required String projectR
           final path = p.normalize(p.join(root ?? projectRoot, file.path));
           if (!p.isAbsolute(path)) continue;
           touch(path).kind = fileChangeKind(file.status);
+        }
+      case RestoredFilesItem(:final files, :final String root):
+        for (final file in files) {
+          touch(p.normalize(p.join(root, file.path))).kind = fileChangeKind(file.status);
         }
       case ToolCallItem(:final diffs):
         for (final diff in diffs) {

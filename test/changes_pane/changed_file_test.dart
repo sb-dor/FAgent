@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_code_agent/changes_pane/models/changed_file.dart';
 import 'package:flutter_code_agent/chat/models/chat_item.dart';
 import 'package:flutter_code_agent/turn_files/models/file_change_kind.dart';
+import 'package:flutter_code_agent/turn_restore/models/restore_plan.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
@@ -80,6 +81,27 @@ void main() {
     ], projectRoot: '/p');
 
     expect(files, isEmpty);
+  });
+
+  test('a file the user took back is left out, and comes back with the undo', () {
+    RestoredFilesItem restore(int seq, String status, RestoreKind kind) => RestoredFilesItem(
+      seq,
+      root: '/p',
+      files: <RestoredFile>[RestoredFile(path: 'lib/a.dart', status: status, kind: kind)],
+    );
+    final items = <ChatItem>[
+      edit(1, '/p/lib/a.dart', before: 'a\n'),
+      turn(2, <String, String>{'lib/a.dart': ' M'}, root: '/p'),
+      restore(3, 'clean', RestoreKind.revert),
+    ];
+    expect(collectChanges(items, projectRoot: '/p'), isEmpty);
+    expect(
+      collectChanges(<ChatItem>[
+        ...items,
+        restore(4, ' M', RestoreKind.revert),
+      ], projectRoot: '/p').single.status,
+      'modified',
+    );
   });
 
   test('the last status wins', () {
