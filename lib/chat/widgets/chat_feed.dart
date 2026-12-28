@@ -5,6 +5,7 @@ import 'package:flutter_code_agent/chat/models/chat_item.dart';
 import 'package:flutter_code_agent/chat/models/feed_grouping.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_item_view.dart';
 import 'package:flutter_code_agent/chat/widgets/read_group_row.dart';
+import 'package:flutter_code_agent/chat/widgets/subagent_row.dart';
 import 'package:flutter_code_agent/question_request/widgets/question_card.dart';
 import 'package:flutter_code_agent/skills/models/chat_skills.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,7 +13,7 @@ import 'package:material_ui/material_ui.dart';
 /// {@template chat_feed}
 /// The feed, newest at the bottom; it sticks to the bottom while new items
 /// arrive (reversed list), and stays put when the user scrolled up. Runs of
-/// file reads fold into one row.
+/// file reads fold into one row, and so does what a subagent did.
 /// {@endtemplate}
 class ChatFeed extends StatelessWidget {
   /// {@macro chat_feed}
@@ -100,33 +101,33 @@ class ChatFeed extends StatelessWidget {
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: kChatColumnWidth),
-              child: switch (entry) {
-                SingleEntry(:final item) => ChatItemView(
-                  item: item,
-                  onAnswerPermission: onAnswerPermission,
-                  onRejectAndSay: onRejectAndSay,
-                  projectRoot: projectRoot,
-                  onOpenChange: onOpenChange,
-                  skills: skills,
-                  onOpenSkill: onOpenSkill,
-                  keyboardTarget: switch (item) {
-                    PermissionItem(:final requestId) ||
-                    QuestionItem(:final requestId) => requestId == keyboardRequestId,
-                    _ => false,
-                  },
-                  questionActions: questionActions,
-                  onRestore: onRestore,
-                  canRestore: canRestore,
-                ),
-                ReadGroupEntry(:final calls) => ReadGroupRow(
-                  calls: calls,
-                  projectRoot: projectRoot,
-                ),
-              },
+              child: _buildEntry(entry),
             ),
           ),
         );
       },
     );
   }
+
+  Widget _buildEntry(FeedEntry entry) => switch (entry) {
+    SingleEntry(:final item) => ChatItemView(
+      item: item,
+      onAnswerPermission: onAnswerPermission,
+      onRejectAndSay: onRejectAndSay,
+      projectRoot: projectRoot,
+      onOpenChange: onOpenChange,
+      skills: skills,
+      onOpenSkill: onOpenSkill,
+      keyboardTarget: switch (item) {
+        PermissionItem(:final requestId) ||
+        QuestionItem(:final requestId) => requestId == keyboardRequestId,
+        _ => false,
+      },
+      questionActions: questionActions,
+      onRestore: onRestore,
+      canRestore: canRestore,
+    ),
+    ReadGroupEntry(:final calls) => ReadGroupRow(calls: calls, projectRoot: projectRoot),
+    SubagentEntry() => SubagentRow(entry: entry, entryBuilder: _buildEntry),
+  };
 }

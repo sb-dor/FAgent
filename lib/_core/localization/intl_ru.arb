@@ -33,6 +33,8 @@
   "@thinkingFor": {"placeholders": {"seconds": {"type": "int"}}},
   "readFiles": "{count, plural, one{Прочитал {count} файл} few{Прочитал {count} файла} many{Прочитал {count} файлов} other{Прочитал {count} файла}}",
   "@readFiles": {"placeholders": {"count": {"type": "int"}}},
+  "subagentSteps": "{count, plural, one{{count} шаг} few{{count} шага} many{{count} шагов} other{{count} шага}}",
+  "@subagentSteps": {"placeholders": {"count": {"type": "int"}}},
   "statusStarting": "Запускаю агента…",
   "statusLoading": "Восстанавливаю контекст агента…",
   "statusCreating": "Создаю сессию агента…",

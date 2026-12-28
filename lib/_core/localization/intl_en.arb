@@ -47,6 +47,8 @@
   "@thinkingFor": {"placeholders": {"seconds": {"type": "int"}}},
   "readFiles": "{count, plural, one{Read {count} file} other{Read {count} files}}",
   "@readFiles": {"placeholders": {"count": {"type": "int"}}},
+  "subagentSteps": "{count, plural, one{{count} step} other{{count} steps}}",
+  "@subagentSteps": {"placeholders": {"count": {"type": "int"}}},
   "statusStarting": "Starting the agent…",
   "statusLoading": "Restoring the agent's context…",
   "statusCreating": "Creating the agent session…",

@@ -4,8 +4,24 @@ import 'package:flutter_code_agent/chat/models/feed_grouping.dart';
 import 'package:flutter_code_agent/chat/models/mention_spans.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-ToolCallItem _call(int seq, String kind, {String status = 'completed'}) =>
-    ToolCallItem(seq, toolCallId: 't$seq', title: 'call $seq', kind: kind, status: status);
+ToolCallItem _call(int seq, String kind, {String status = 'completed', int? parent}) =>
+    ToolCallItem(
+      seq,
+      toolCallId: 't$seq',
+      title: 'call $seq',
+      kind: kind,
+      status: status,
+      parentToolCallId: parent == null ? null : 't$parent',
+    );
+
+PermissionItem _permission(int seq, int call, PermissionState state) => PermissionItem(
+  seq,
+  requestId: 'r$seq',
+  title: 'may I',
+  toolCallId: 't$call',
+  options: const <PermissionOptionView>[],
+  state: state,
+);
 
 void main() {
   group('groupFeed', () {
@@ -44,6 +60,115 @@ void main() {
       ]);
 
       expect(entries.every((e) => e is SingleEntry), isTrue);
+    });
+  });
+
+  group('subagents', () {
+    test('their calls fold under the call that started them', () {
+      final entries = groupFeed(<ChatItem>[
+        _call(0, 'think'),
+        _call(1, 'search', parent: 0),
+        const AgentMessageItem(2, text: 'meanwhile'),
+        _call(3, 'execute', parent: 0),
+      ]);
+
+      expect(entries, hasLength(2));
+      final group = entries.first as SubagentEntry;
+      expect(group.seq, 0);
+      expect(group.steps, 2);
+      expect(group.entries.map((entry) => entry.seq), <int>[1, 3]);
+      expect((entries.last as SingleEntry).item.seq, 2);
+    });
+
+    test('reads of a subagent fold inside the group', () {
+      final group =
+          groupFeed(<ChatItem>[
+                _call(0, 'think'),
+                _call(1, 'read', parent: 0),
+                _call(2, 'read', parent: 0),
+              ]).single
+              as SubagentEntry;
+
+      expect(group.entries.single, isA<ReadGroupEntry>());
+      expect(group.steps, 2);
+    });
+
+    test('two subagents at the same time stay apart', () {
+      final entries = groupFeed(<ChatItem>[
+        _call(0, 'think'),
+        _call(1, 'think'),
+        _call(2, 'read', parent: 0),
+        _call(3, 'read', parent: 1),
+        _call(4, 'read', parent: 0),
+      ]).cast<SubagentEntry>();
+
+      expect(entries.map((entry) => entry.steps), <int>[2, 1]);
+    });
+
+    test('a subagent of a subagent is a group in the group and counts for both', () {
+      final outer =
+          groupFeed(<ChatItem>[
+                _call(0, 'think'),
+                _call(1, 'think', parent: 0),
+                _call(2, 'search', parent: 1),
+              ]).single
+              as SubagentEntry;
+
+      expect(outer.steps, 2);
+      expect((outer.entries.single as SubagentEntry).steps, 1);
+    });
+
+    test('a group runs while its call or one inside it runs', () {
+      SubagentEntry group(String own, String inner) =>
+          groupFeed(<ChatItem>[
+                _call(0, 'think', status: own),
+                _call(1, 'think', parent: 0),
+                _call(2, 'search', parent: 1, status: inner),
+              ]).single
+              as SubagentEntry;
+
+      expect(group('completed', 'completed').status, 'completed');
+      expect(group('in_progress', 'completed').status, 'in_progress');
+      expect(group('completed', 'in_progress').status, 'in_progress');
+      expect(group('failed', 'pending').status, 'failed');
+      expect(group('completed', 'failed').status, 'completed');
+    });
+
+    test('a request of a subagent waits in the chat and moves into the group once answered', () {
+      List<FeedEntry> feed(PermissionState state) => groupFeed(<ChatItem>[
+        _call(0, 'think'),
+        _call(1, 'execute', parent: 0),
+        _permission(2, 1, state),
+      ]);
+
+      expect(feed(PermissionState.pending).map((e) => e.seq), <int>[0, 2]);
+      final group = feed(PermissionState.selected).single as SubagentEntry;
+      expect(group.entries.map((e) => e.seq), <int>[1, 2]);
+      expect(group.steps, 1);
+    });
+
+    test('an answered request of the agent itself stays where it is', () {
+      final entries = groupFeed(<ChatItem>[
+        _call(0, 'execute'),
+        _permission(1, 0, PermissionState.selected),
+      ]);
+
+      expect(entries, hasLength(2));
+    });
+
+    test('a call whose parent is not in the journal stays in the chat', () {
+      expect(groupFeed(<ChatItem>[_call(1, 'edit', parent: 0)]).single, isA<SingleEntry>());
+    });
+
+    test('calls that name each other or themselves are not lost', () {
+      final entries = groupFeed(<ChatItem>[
+        _call(0, 'edit', parent: 0),
+        _call(1, 'edit', parent: 2),
+        _call(2, 'edit', parent: 1),
+      ]);
+
+      expect(entries.map((e) => e.seq), containsAll(<int>[0]));
+      expect(entries.fold<int>(0, (sum, e) => sum + (e is SubagentEntry ? 1 + e.steps : 1)), 3);
     });
   });
 
