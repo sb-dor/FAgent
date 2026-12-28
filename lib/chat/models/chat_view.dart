@@ -26,6 +26,7 @@ class ChatView {
     this.commands = const <SlashCommand>[],
     this.usage = ChatUsage.empty,
     this.canSteer = false,
+    this.suggestion,
   });
 
   /// `sessions.id`.
@@ -67,6 +68,9 @@ class ChatView {
 
   /// The agent takes messages into a running turn.
   final bool canSteer;
+
+  /// The next message as the agent suggests it; `null` without one.
+  final String? suggestion;
 
   /// A queued message can go into the turn that runs now.
   bool get takesMessageNow =>

@@ -29,6 +29,7 @@ final class ChatRuntime {
     required this.preparingTurn,
     required this.commands,
     required this.canSteer,
+    required this.suggestion,
   });
 
   /// `sessions.id`.
@@ -71,4 +72,7 @@ final class ChatRuntime {
 
   /// The agent takes messages into a running turn.
   final bool canSteer;
+
+  /// The next message as the agent suggests it; `null` without one.
+  final String? suggestion;
 }

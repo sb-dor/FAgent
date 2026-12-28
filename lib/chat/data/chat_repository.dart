@@ -73,6 +73,7 @@ final class ChatRepositoryImpl implements IChatRepository {
           preparingTurn: live.preparingTurn.value,
           commands: commands,
           canSteer: live.canSteer.value,
+          suggestion: live.suggestion.value,
         ),
       );
     }
@@ -160,6 +161,7 @@ final class ChatRepositoryImpl implements IChatRepository {
     session.preparingTurn,
     session.availableCommands,
     session.canSteer,
+    session.suggestion,
   ];
 
   @override

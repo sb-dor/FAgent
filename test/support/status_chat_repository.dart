@@ -22,6 +22,7 @@ ChatRuntime statusRuntime(int sessionId, SessionStatus status) => ChatRuntime(
   preparingTurn: false,
   commands: const <SlashCommand>[],
   canSteer: false,
+  suggestion: null,
 );
 
 /// An [IChatRepository] whose chats follow the notifiers [statusOf] gives: [watch] emits the
