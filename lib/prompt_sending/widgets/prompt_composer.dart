@@ -30,7 +30,8 @@ import 'package:material_ui/material_ui.dart';
 /// [onRejectPending], and [onPendingKey] gets the other keys. ⌘↵ with text calls [onQueue] while
 /// the agent is [busy] (plain Enter does nothing then) and [onSend] otherwise; it never answers a
 /// permission request. [images] show as
-/// chips above the text; ⌘V calls [onPasteImage] and still pastes text as usual.
+/// chips above the text; ⌘V calls [onPasteImage] and still pastes text as usual. A [suggestion]
+/// shows gray in the empty field while the agent does not work, and Tab puts it there.
 /// {@endtemplate}
 class PromptComposer extends StatefulWidget {
   /// {@macro prompt_composer}
@@ -61,6 +62,7 @@ class PromptComposer extends StatefulWidget {
     this.files = const <ComposerFile>[],
     this.onRemoveFile,
     this.onPasteImage,
+    this.suggestion,
     super.key,
   });
 
@@ -147,6 +149,9 @@ class PromptComposer extends StatefulWidget {
 
   /// ⌘V was pressed: the clipboard may hold an image. `null` pastes text only.
   final VoidCallback? onPasteImage;
+
+  /// The next message as the agent suggests it; `null` without one.
+  final String? suggestion;
 
   @override
   State<PromptComposer> createState() => _PromptComposerState();
@@ -356,6 +361,17 @@ class _PromptComposerState extends State<PromptComposer> {
       if (event is KeyDownEvent) widget.onCycleMode?.call();
       return KeyEventResult.handled;
     }
+    if (_suggestion case final suggestion?
+        when event is KeyDownEvent &&
+            key == LogicalKeyboardKey.tab &&
+            !_hasModifier &&
+            widget.controller.text.isEmpty) {
+      widget.controller.value = TextEditingValue(
+        text: suggestion,
+        selection: TextSelection.collapsed(offset: suggestion.length),
+      );
+      return KeyEventResult.handled;
+    }
     if (event is KeyDownEvent && key == LogicalKeyboardKey.keyV) {
       final keyboard = HardwareKeyboard.instance;
       if (keyboard.isMetaPressed &&
@@ -404,24 +420,34 @@ class _PromptComposerState extends State<PromptComposer> {
     return KeyEventResult.handled;
   }
 
+  /// What the empty field suggests now.
+  String? get _suggestion => widget.busy ? null : widget.suggestion;
+
   /// The field holds text or the message has images: there is something to send.
   bool get _hasContent =>
       widget.controller.text.trim().isNotEmpty ||
       widget.images.isNotEmpty ||
       widget.files.isNotEmpty;
 
-  /// `⌘↵ Queue` next to the button while the agent works and there is something to queue.
-  Widget _queueHint(GeneratedLocalization localization) => ListenableBuilder(
+  /// The key that does something now, next to the button: `⌘↵ Queue` while the agent works and
+  /// there is something to queue, Tab while the empty field suggests a message.
+  Widget _keyHint(GeneratedLocalization localization) => ListenableBuilder(
     listenable: widget.controller,
-    builder: (context, _) => widget.busy && _hasContent
-        ? Padding(
-            padding: const EdgeInsets.only(right: 8, bottom: 12),
-            child: Text(
-              localization.queueHint,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(color: context.colors.muted),
-            ),
-          )
-        : const SizedBox.shrink(),
+    builder: (context, _) {
+      final hint = widget.busy && _hasContent
+          ? localization.queueHint
+          : _suggestion != null && widget.controller.text.isEmpty
+          ? localization.suggestionHint
+          : null;
+      if (hint == null) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(right: 8, bottom: 12),
+        child: Text(
+          hint,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(color: context.colors.muted),
+        ),
+      );
+    },
   );
 
   Widget _sendButton(GeneratedLocalization localization) => widget.stopping
@@ -507,7 +533,10 @@ class _PromptComposerState extends State<PromptComposer> {
                     maxLines: 10,
                     keyboardType: TextInputType.multiline,
                     decoration: InputDecoration(
-                      hintText: widget.busy ? localization.promptBusyHint : localization.promptHint,
+                      hintText: widget.busy
+                          ? localization.promptBusyHint
+                          : _suggestion ?? localization.promptHint,
+                      hintMaxLines: 3,
                       border: InputBorder.none,
                       contentPadding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
                     ),
@@ -528,7 +557,7 @@ class _PromptComposerState extends State<PromptComposer> {
                       ),
                       const SizedBox(width: 8),
                       ?widget.trailing,
-                      _queueHint(localization),
+                      _keyHint(localization),
                       _sendButton(localization),
                     ],
                   ),

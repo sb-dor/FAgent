@@ -21,6 +21,7 @@
   "promptHint": "Ask the agent… @ file · / command",
   "promptBusyHint": "The agent is working — ⌘↵ queues your message",
   "queueHint": "⌘↵ Queue",
+  "suggestionHint": "Tab to use it",
   "queuePaused": "Queue paused",
   "queueSendNext": "Send next",
   "queueSendNow": "Send now: interrupts the current answer",

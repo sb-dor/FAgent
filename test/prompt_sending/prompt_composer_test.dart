@@ -43,6 +43,7 @@ void main() {
     VoidCallback? onRejectPending,
     RunMentions? runContext,
     ValueChanged<String>? onAppCommand,
+    String? suggestion,
   }) => testApp(
     PromptComposer(
       controller: text,
@@ -63,6 +64,7 @@ void main() {
       onRejectPending: onRejectPending,
       runContext: runContext,
       onAppCommand: onAppCommand,
+      suggestion: suggestion,
     ),
   );
 
@@ -400,6 +402,62 @@ void main() {
       await tester.enterText(find.byType(TextField), 'дальше');
       await tester.pump();
       expect(find.text('⌘↵ В очередь'), findsOneWidget);
+    });
+  });
+
+  group('the suggested message', () {
+    testWidgets('shows in the empty field; Tab takes it and sends nothing', (tester) async {
+      var sent = 0;
+      await tester.pumpWidget(
+        composer(canSend: true, canStop: false, suggestion: 'run the tests', onSend: () => sent++),
+      );
+      expect(find.text('run the tests'), findsOneWidget);
+      expect(find.text('Tab to use it'), findsOneWidget);
+      expect(find.text('Ask the agent… @ file · / command'), findsNothing);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(text.text, 'run the tests');
+      expect(text.selection, const TextSelection.collapsed(offset: 13));
+      expect(focus.hasFocus, isTrue);
+      expect(find.text('Tab to use it'), findsNothing);
+      expect(sent, 0);
+    });
+
+    testWidgets('Tab leaves a typed text alone', (tester) async {
+      await tester.pumpWidget(composer(canSend: true, canStop: false, suggestion: 'run the tests'));
+      await tester.enterText(find.byType(TextField), 'fix');
+      await tester.pump();
+      expect(find.text('Tab to use it'), findsNothing);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      expect(text.text, 'fix');
+    });
+
+    testWidgets('Shift+Tab still cycles the mode', (tester) async {
+      var cycled = 0;
+      await tester.pumpWidget(
+        composer(
+          canSend: true,
+          canStop: false,
+          suggestion: 'run the tests',
+          onCycleMode: () => cycled++,
+        ),
+      );
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      expect(cycled, 1);
+      expect(text.text, isEmpty);
+    });
+
+    testWidgets('while the agent works the field says so instead', (tester) async {
+      await tester.pumpWidget(
+        composer(canSend: false, canStop: true, busy: true, suggestion: 'run the tests'),
+      );
+      expect(find.text('run the tests'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      expect(text.text, isEmpty);
     });
   });
 
