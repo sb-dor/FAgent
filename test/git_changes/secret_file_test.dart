@@ -19,6 +19,12 @@ void main() {
     'serviceAccountKey.json',
     'secrets.yaml',
     'my-app-firebase-adminsdk-x1.json',
+    'ios_dist.p12',
+    'apple-dist.mobileprovision',
+    'app-default.keystore',
+    '.envrc',
+    '.npmrc',
+    '.aws/credentials',
   ]) {
     test('$path looks secret', () => expect(looksSecret(path), isTrue));
   }
@@ -26,6 +32,7 @@ void main() {
   for (final path in <String>[
     '.env.example',
     '.env.sample',
+    '.env.dist',
     'secrets.example.yaml',
     'lib/environment.dart',
     'lib/secrets/secrets_screen.dart',
