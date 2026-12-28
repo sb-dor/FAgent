@@ -22,6 +22,11 @@
 //                 secret text of Codex), `odd` (a field type nobody knows), `url` (the mode the
 //                 app does not declare), `withdrawn` (`one`, taken back after 300 ms), `twice`
 //                 (two of `one` at the same time)
+//   suggest <text>
+//                 reply `ok` and, after the turn, suggest <text> as the next message the way the
+//                 Claude adapter does (`_claude/sdkMessage`)
+//   suggest-first <text>
+//                 suggest <text>, then reply `ok`
 //   hang          never finish until the client sends session/cancel
 //   steerable     say `working`, then wait for a `_session/steering` message, reply
 //                 `steered: <its text>` and finish (needs FAKE_AGENT_STEERING)
@@ -205,6 +210,17 @@ Future<void> main(List<String> arguments) async {
 
   // Ids of the tool calls `mcp-call` announces.
   var toolCalls = 0;
+
+  void suggest(SessionId session, String text) => stdout.writeln(
+    jsonEncode(<String, Object?>{
+      'jsonrpc': '2.0',
+      'method': '_claude/sdkMessage',
+      'params': <String, Object?>{
+        'sessionId': session.value,
+        'message': <String, Object?>{'type': 'prompt_suggestion', 'suggestion': text},
+      },
+    }),
+  );
 
   Future<void> say(AcpAgentContext client, SessionId session, String text, {String? id}) =>
       client.updateSession(
@@ -493,6 +509,12 @@ Future<void> main(List<String> arguments) async {
                 await (rest == 'twice'
                     ? Future.wait<void>(<Future<void>>[ask('one'), ask('one')])
                     : ask(rest));
+              case 'suggest':
+                await say(context.client, session, 'ok');
+                Timer(const Duration(milliseconds: 100), () => suggest(session, rest));
+              case 'suggest-first':
+                suggest(session, rest);
+                await say(context.client, session, 'ok');
               case 'hang':
                 final cancelled = Completer<void>();
                 cancels[session.value] = cancelled;

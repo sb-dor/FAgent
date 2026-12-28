@@ -1104,6 +1104,18 @@ final class AgentHub {
         return;
       case 'config_option_update':
         live.configOptions.value = _objects(update?['configOptions']);
+      case '_claude/sdkMessage':
+        // The messages of the SDK the session asked for (`emitRawSDKMessages`): only suggestions.
+        if (_object(message.params?['message'])
+            case {'type': 'prompt_suggestion', 'suggestion': final String suggestion}
+            when !live.replaying && suggestion.trim().isNotEmpty) {
+          live.suggestion.value = suggestion.trim();
+        }
+        return;
+      case 'agent_message_chunk' || 'agent_thought_chunk' || 'tool_call':
+        // It comes after the last word of a turn. One of the turn before can come after the next
+        // prompt was sent; the work on that prompt shows that it is late.
+        live.suggestion.value = null;
     }
     if (live.replaying || live.store.isClosed) return;
     live.store.addAgentFrame(kind, message.json);
@@ -1427,6 +1439,8 @@ final class AgentHub {
       );
       throw error;
     }
+    // It follows from the turn that ended: the next one, a stop or an error makes it stale.
+    if (next != SessionStatus.idle) live.suggestion.value = null;
     live.status.value = next;
     if (!_statusChanges.isClosed) {
       _statusChanges.add((sessionId: live.id, from: current, to: next));

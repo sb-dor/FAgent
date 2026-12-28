@@ -97,6 +97,10 @@ final class LiveSession {
   /// The agent takes messages into a running turn (`AgentHub.steer`); known once it runs.
   final ValueNotifier<bool> canSteer = ValueNotifier<bool>(false);
 
+  /// The next message as the agent suggests it after a turn; `null` when it suggests none or has
+  /// worked since. Kept in memory only.
+  final ValueNotifier<String?> suggestion = ValueNotifier<String?>(null);
+
   /// Operation to repeat after `setupFailed` or a login.
   SessionOperation? interrupted;
 
@@ -132,6 +136,7 @@ final class LiveSession {
     preparingTurn.dispose();
     availableCommands.dispose();
     canSteer.dispose();
+    suggestion.dispose();
   }
 
   @override
