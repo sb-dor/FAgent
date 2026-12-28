@@ -1,6 +1,6 @@
 ---
 name: dart
-description: "Dart language: errors and exceptions, waiting for several futures, class modifiers, patterns for switch, if-case, destructuring and JSON, records, collections, text length; cached futures, debug-only code and sorting."
+description: "Dart language: errors and exceptions, waiting for several futures, class modifiers, patterns for switch, if-case, destructuring and JSON, records, collections, text length; comments, cached futures, debug-only code and sorting."
 ---
 
 # Dart
@@ -52,7 +52,8 @@ description: "Dart language: errors and exceptions, waiting for several futures,
 - Public APIs get `///` doc comments. The first sentence is a short summary that ends with a
   period, then a blank line before any detail. Say what the code cannot: why, when, what the
   caller must know. Do not repeat the name or the signature ("Gets the name" on `name`); document
-  a getter or its setter, not both; refer to parameters and members as `[name]`.
+  a getter or its setter, not both; refer to parameters and members as `[name]`. See
+  "Comments".
 - Return `Future<void>`, not `FutureOr<void>`: a caller must handle both cases, so the union gives
   it nothing. A callback parameter is the one place for `FutureOr<void> Function()`: it accepts
   both `() {}` and `() async {}`, where `Future<void> Function()` rejects a plain `void` function.
@@ -312,6 +313,77 @@ Future<Settings> settings() => _$settings ??= _repository.fetchSettings();
 
 - **Generated code** uses `_$` too (`_$ExampleFromJson`, freezed's `_$Example`); do not hand-write
   names that could collide with it.
+
+## Comments
+
+- Comments are in English, whatever language the interface and the team use. A text of the interface
+  is quoted as it stands on the screen, in its own language: `/// The «Все операции» tab`.
+- Every public class, constructor, field and method has a `///`, and so has every state of a
+  controller: it says when the state holds and what its data is then.
+- The `///` of a class says what it is for, then how it works where that is not obvious: why this
+  concurrency handler, what is kept between calls, who closes it.
+- The `///` of a method is its contract: what it does, what it returns in the special cases (an
+  empty list, `null`, a repeated call), which exceptions it throws. The implementation of an
+  interface does not repeat the comment of the interface.
+- The `///` of a field says what the type does not: the unit (`in minutes`), what `null` means, who
+  sets it.
+- A private member gets a `///` only when its name is not enough: a flag with a condition, a cache,
+  an order that must be kept. `_repository` and `_onTap` need none.
+- `//` inside a method says why: the reason for an order of steps, a workaround with its link, a
+  case that looks like a mistake and is not. A comment that says what the next line does is
+  deleted; a block that needs a title becomes a method with that name.
+- The comment stands on its own line above the code, not at the end of the line, and is a sentence
+  with a capital letter and a period.
+- No dividers (`// ---- Fields ----`): the order of members (see "Member order" in
+  `docs/rules/architecture.md`) already groups them. A file that seems to need them is split.
+- No commented-out code: git keeps it. A `TODO` names the issue it waits for.
+- `{@template name}` with `{@macro name}` only where the same text is shown in two places, as on a
+  widget and its constructor. Otherwise write the text once and refer to it with `[Name]`.
+- A change that makes a comment untrue corrects the comment. A wrong one is worse than none.
+
+```dart
+/// Uploads one picture at a time and keeps the hash of the last one.
+///
+/// It changes data on the server, so the handler is droppable: a second upload while the first one
+/// runs is ignored. A file over [maxBytes] is neither read into memory nor sent.
+final class PictureUploadController extends StateController<PictureUploadState>
+    with DroppableControllerHandler {
+  /// Creates the controller. [hash] is the picture that is already saved, or `null`.
+  PictureUploadController({required this._repository, this.maxBytes = 5 << 20, String? hash})
+    : super(initialState: PictureUploadState.idle(hash: hash));
+
+  final IPictureRepository _repository;
+
+  /// The largest file that is sent, in bytes.
+  final int maxBytes;
+
+  /// Sends [file] to the server. A file that is too large ends in [PictureTooLargeException].
+  void upload(XFile file) => handle(
+    () async {
+      setState(PictureUploadState.processing(hash: state.hash));
+      // Checked before reading: a huge file must not get into memory.
+      if (await file.length() > maxBytes) throw const PictureTooLargeException();
+      final hash = await _repository.upload(await file.readAsBytes());
+      setState(PictureUploadState.successful(hash: hash));
+    },
+    error: (error, stackTrace) async =>
+        setState(PictureUploadState.error(hash: state.hash, error: error)),
+    done: () async => setState(PictureUploadState.idle(hash: state.hash)),
+  );
+}
+```
+
+Comments that are deleted:
+
+```dart
+/// The repository.
+final IPictureRepository _repository;
+
+// Set the state to processing.
+setState(PictureUploadState.processing(hash: state.hash));
+
+final offset = 300; // offset
+```
 
 ## Cached futures
 

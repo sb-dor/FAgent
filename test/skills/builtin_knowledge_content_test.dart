@@ -320,6 +320,7 @@ void main() {
         'Web bundle size',
       ],
       'dart': <String>[
+        'Comments',
         'Patterns',
         '`Never`',
         'Platform-specific code',
