@@ -39,6 +39,30 @@ final class _RecordingSending implements IPromptSendingRepository {
     }
   }
 
+  /// The messages put into the running turn.
+  final List<_Sent> steered = <_Sent>[];
+
+  /// Whether the agent takes them.
+  bool takes = true;
+
+  /// While set, the agent has not answered yet.
+  Completer<void>? holdSteer;
+
+  /// The agent refuses a message.
+  Object? failSteer;
+
+  @override
+  Future<bool> steer(
+    int sessionId,
+    String text, {
+    List<PromptAttachment> attachments = const <PromptAttachment>[],
+  }) async {
+    steered.add((sessionId: sessionId, text: text, attachments: attachments));
+    if (holdSteer case final hold?) await hold.future;
+    if (failSteer case final error?) Error.throwWithStackTrace(error, StackTrace.current);
+    return takes;
+  }
+
   @override
   Future<void> repeat(int sessionId) async {}
 
@@ -114,6 +138,93 @@ void main() {
     status.value = SessionStatus.idle;
     await settle();
     expect(sending.sent.map((s) => s.text), <String>['next']);
+  });
+
+  group('send now', () {
+    setUp(() {
+      queue
+        ..add(_prompt('first'))
+        ..add(_prompt('second', resources: const <PromptAttachment>[_link]))
+        ..add(_prompt('third'));
+    });
+
+    Iterable<String> texts() => queue.state.items.map((p) => p.text);
+
+    test('puts that message into the running turn; the others still wait', () async {
+      queue.sendNow(1);
+      await settle();
+
+      expect(sending.steered.single.sessionId, 1);
+      expect(sending.steered.single.text, 'second');
+      expect(sending.steered.single.attachments, const <PromptAttachment>[_link]);
+      expect(sending.sent, isEmpty);
+      expect(texts(), <String>['first', 'third']);
+      expect(queue.state.sending, isFalse);
+    });
+
+    test('a message the agent did not take goes back to its place and waits', () async {
+      sending.takes = false;
+      queue.sendNow(1);
+      await settle();
+
+      expect(texts(), <String>['first', 'second', 'third']);
+      expect(queue.state.paused, isFalse);
+    });
+
+    test('it goes as usual when the turn ended meanwhile', () async {
+      queue
+        ..remove(2)
+        ..remove(0);
+      sending
+        ..takes = false
+        ..holdSteer = Completer<void>();
+      queue.sendNow(0);
+      expect(queue.state.sending, isTrue);
+
+      status.value = SessionStatus.idle;
+      await settle();
+      expect(sending.sent, isEmpty);
+
+      sending.holdSteer!.complete();
+      await settle();
+      expect(sending.sent.map((s) => s.text), <String>['second']);
+      expect(queue.state.items, isEmpty);
+    });
+
+    test('it waits for the user when that turn was stopped', () async {
+      queue
+        ..remove(2)
+        ..remove(0);
+      sending
+        ..takes = false
+        ..holdSteer = Completer<void>();
+      queue.sendNow(0);
+      status
+        ..value = SessionStatus.cancelling
+        ..value = SessionStatus.idle;
+      sending.holdSteer!.complete();
+      await settle();
+
+      expect(sending.sent, isEmpty);
+      expect(texts(), <String>['second']);
+      expect(queue.state.paused, isTrue);
+    });
+
+    test('a refused message goes back and the queue waits for the user', () async {
+      sending.failSteer = Exception('no images');
+      queue.sendNow(1);
+      await settle();
+
+      expect(texts(), <String>['first', 'second', 'third']);
+      expect(queue.state.paused, isTrue);
+      expect(queue.state.sending, isFalse);
+    });
+
+    test('an index that is gone does nothing', () async {
+      queue.sendNow(3);
+      await settle();
+      expect(sending.steered, isEmpty);
+    });
   });
 
   group('the setup of a turn reaching idle', () {

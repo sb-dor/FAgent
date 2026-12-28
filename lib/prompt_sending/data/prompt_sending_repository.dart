@@ -12,6 +12,14 @@ abstract interface class IPromptSendingRepository {
     List<PromptAttachment> attachments = const <PromptAttachment>[],
   });
 
+  /// Puts [text] with [attachments] into the running turn of chat [sessionId], which interrupts
+  /// the current answer. `false`: no turn took it and nothing was sent.
+  Future<bool> steer(
+    int sessionId,
+    String text, {
+    List<PromptAttachment> attachments = const <PromptAttachment>[],
+  });
+
   /// Repeats the last prompt (after a login).
   Future<void> repeat(int sessionId);
 
@@ -35,6 +43,13 @@ final class PromptSendingRepositoryImpl implements IPromptSendingRepository {
     String text, {
     List<PromptAttachment> attachments = const <PromptAttachment>[],
   }) => _hub.prompt(sessionId, text, resources: promptBlocks(attachments));
+
+  @override
+  Future<bool> steer(
+    int sessionId,
+    String text, {
+    List<PromptAttachment> attachments = const <PromptAttachment>[],
+  }) => _hub.steer(sessionId, text, resources: promptBlocks(attachments));
 
   @override
   Future<void> repeat(int sessionId) => _hub.retryPrompt(sessionId);

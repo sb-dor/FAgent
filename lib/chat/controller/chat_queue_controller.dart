@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:control/control.dart';
 import 'package:flutter_code_agent/_core/acp/agent_exceptions.dart';
@@ -93,6 +94,11 @@ final class ChatQueueController extends StateController<ChatQueueState> {
   void add(QueuedPrompt prompt) {
     if (isDisposed) return;
     setState(state.copyWith(items: <QueuedPrompt>[...state.items, prompt]));
+    _goIfTurnIsOver();
+  }
+
+  /// Sends the first message when no turn is left to wait for, or pauses when the last one failed.
+  void _goIfTurnIsOver() {
     final status = _last;
     if (status == null || status.isBusy || state.paused) return;
     if (status == SessionStatus.idle && _lastEndedNormally) {
@@ -100,6 +106,38 @@ final class ChatQueueController extends StateController<ChatQueueState> {
     } else {
       setState(state.copyWith(paused: true));
     }
+  }
+
+  /// Puts the message at [index] into the running turn ([IPromptSendingRepository.steer]). One
+  /// that no turn took goes back to its place and is sent as usual; one the agent refused goes
+  /// back too, and the queue waits for the user.
+  void sendNow(int index) {
+    if (isDisposed || index < 0 || index >= state.items.length) return;
+    final prompt = state.items[index];
+    _inFlight++;
+    setState(state.copyWith(items: <QueuedPrompt>[...state.items]..removeAt(index), sending: true));
+    void putBack({required bool paused}) => setState(
+      state.copyWith(
+        items: <QueuedPrompt>[...state.items]..insert(math.min(index, state.items.length), prompt),
+        paused: paused,
+      ),
+    );
+    handle(
+      () async {
+        final taken = await _repository.steer(
+          sessionId,
+          prompt.text,
+          attachments: prompt.attachments,
+        );
+        if (taken) return;
+        putBack(paused: state.paused);
+        _goIfTurnIsOver();
+      },
+      done: () async {
+        if (--_inFlight == 0) setState(state.copyWith(sending: false));
+      },
+      error: (error, stackTrace) async => putBack(paused: true),
+    );
   }
 
   /// Removes the message at [index] and returns it (to put it back into the composer); `null`
