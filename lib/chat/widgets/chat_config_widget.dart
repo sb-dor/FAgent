@@ -366,6 +366,11 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
           view: view,
           insertDraft: insertDraft,
           focusComposer: composerFocus.requestFocus,
+          hasDraft: () =>
+              mounted &&
+              (textController.text.trim().isNotEmpty ||
+                  images.value.isNotEmpty ||
+                  files.value.isNotEmpty),
         ),
       );
     });

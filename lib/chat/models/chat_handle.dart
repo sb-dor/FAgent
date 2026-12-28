@@ -13,7 +13,10 @@ final class ChatHandle {
     required this.view,
     required this.insertDraft,
     required this.focusComposer,
+    this.hasDraft = _noDraft,
   });
+
+  static bool _noDraft() => false;
 
   /// `sessions.id` of the chat.
   final int sessionId;
@@ -27,4 +30,7 @@ final class ChatHandle {
 
   /// Puts the caret into the composer.
   final VoidCallback focusComposer;
+
+  /// Whether the composer holds something that was not sent: it is lost when the chat closes.
+  final ValueGetter<bool> hasDraft;
 }
