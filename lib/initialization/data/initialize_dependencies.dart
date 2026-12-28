@@ -51,6 +51,7 @@ import 'package:flutter_code_agent/project_rules/data/project_rules_repository.d
 import 'package:flutter_code_agent/project_trust/data/project_trust_repository.dart';
 import 'package:flutter_code_agent/projects/data/projects_repository.dart';
 import 'package:flutter_code_agent/prompt_sending/data/prompt_sending_repository.dart';
+import 'package:flutter_code_agent/pull_request/data/pull_request_repository.dart';
 import 'package:flutter_code_agent/session_context/data/session_context_repository.dart';
 import 'package:flutter_code_agent/skills/data/builtin_knowledge.dart';
 import 'package:flutter_code_agent/skills/data/chat_skills_repository.dart';
@@ -318,12 +319,18 @@ final Map<String, InitializationStep> _initializationSteps = <String, Initializa
   // After the code views, like the restore: a commit takes the files as they are on the disk.
   'Create git repositories': (dependencies) {
     final operations = GitOperations(environment: dependencies.shellEnvironment);
+    final push = BranchPushRepositoryImpl(operations: operations);
     dependencies
       ..gitOperations = operations
       ..gitChangesRepository = GitChangesRepositoryImpl(
         git: GitCommand(environment: dependencies.shellEnvironment),
       )
-      ..branchPushRepository = BranchPushRepositoryImpl(operations: operations)
+      ..branchPushRepository = push
+      ..pullRequestRepository = PullRequestRepositoryImpl(
+        operations: operations,
+        push: push,
+        hub: dependencies.agentHub,
+      )
       ..commitRepository = CommitRepositoryImpl(
         operations: operations,
         hub: dependencies.agentHub,

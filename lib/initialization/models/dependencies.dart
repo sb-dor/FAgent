@@ -33,6 +33,7 @@ import 'package:flutter_code_agent/project_creation/data/project_creation_reposi
 import 'package:flutter_code_agent/project_opening/data/project_opening_repository.dart';
 import 'package:flutter_code_agent/project_rules/data/project_rules_repository.dart';
 import 'package:flutter_code_agent/project_trust/data/project_trust_repository.dart';
+import 'package:flutter_code_agent/pull_request/data/pull_request_repository.dart';
 import 'package:flutter_code_agent/session_context/data/session_context_repository.dart';
 import 'package:flutter_code_agent/skills/data/chat_skills_repository.dart';
 import 'package:flutter_code_agent/skills/data/skills_repository.dart';
@@ -122,6 +123,9 @@ class Dependencies {
 
   /// Sends commits to a remote.
   late final IBranchPushRepository branchPushRepository;
+
+  /// Opens pull requests.
+  late final IPullRequestRepository pullRequestRepository;
 
   /// Agent processes and the runtime state of every chat.
   late final AgentHub agentHub;
