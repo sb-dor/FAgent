@@ -201,6 +201,54 @@ void main() {
     expect(source.store.events.length, greaterThan(length));
   });
 
+  test('the chat is busy while it is copied, and then as before', () async {
+    final hub = newHub(agentEnvironment: <String, String>{'FAKE_AGENT_FORK': 'slow'});
+    final source = await hub.session(await newChat());
+    await hub.prompt(source.id, 'echo hello');
+    final statuses = <SessionStatus>[];
+    source.status.addListener(() => statuses.add(source.status.value));
+    await hub.fork(source.id, into: await newChat());
+
+    expect(statuses, hasLength(2));
+    expect(statuses.first.isBusy, isTrue);
+    expect(statuses.last, SessionStatus.idle);
+  });
+
+  test('what the agent tells of the copy at once comes after the history', () async {
+    final hub = newHub(agentEnvironment: <String, String>{'FAKE_AGENT_FORK': 'early'});
+    final source = await hub.session(await newChat());
+    await hub.prompt(source.id, 'echo hello');
+    final history = source.store.events;
+    final fork = await newChat();
+    await hub.fork(source.id, into: fork);
+
+    final live = await hub.session(fork);
+    while (live.store.events.length == history.length) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    final kinds = live.store.events.map((e) => e.kind).toList();
+    expect(kinds.take(history.length), history.map((e) => e.kind));
+    expect(kinds.last, 'agent_message_chunk');
+    expect('${live.store.events.last.payload}', contains('a word of the agent'));
+    await live.store.flush();
+    final rows = await (database.select(
+      database.sessionEventsTable,
+    )..where((e) => e.sessionId.equals(fork))).get();
+    expect(rows, hasLength(kinds.length));
+  });
+
+  test('a copy has the commands of the chat until the agent tells its own', () async {
+    final hub = newHub(agentEnvironment: forks);
+    final source = await hub.session(await newChat());
+    await hub.prompt(source.id, 'echo hello');
+    source.availableCommands.value = <Map<String, Object?>>[
+      <String, Object?>{'name': 'review', 'description': ''},
+    ];
+    final fork = await newChat();
+    await hub.fork(source.id, into: fork);
+    expect((await hub.session(fork)).availableCommands.value.single['name'], 'review');
+  });
+
   test('a chat whose agent works is not forked', () async {
     final hub = newHub(agentEnvironment: forks);
     final source = await hub.session(await newChat());

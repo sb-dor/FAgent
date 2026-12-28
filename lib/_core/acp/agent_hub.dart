@@ -456,12 +456,13 @@ final class AgentHub {
 
   /// Makes the new, empty chat [into] a copy of chat [sessionId]: the agent copies its session with
   /// the context, the app the history and the settings (but not a mode that accepts everything).
-  /// Messages sent to either chat meanwhile wait.
+  /// [into] is named [title] with it. Chat [sessionId] is [SessionStatus.forking] meanwhile, and a
+  /// message sent to either chat waits.
   ///
   /// Throws [AgentBusyException] while the agent works in the chat and
   /// [ForkNotSupportedException] when it cannot copy sessions. After a failure [into] is as empty as
   /// before and not open; the caller deletes it.
-  Future<void> fork(int sessionId, {required int into}) async {
+  Future<void> fork(int sessionId, {required int into, String title = ''}) async {
     final source = await session(sessionId);
     // In the lane of the chat: no turn starts there until the copy is done.
     await _setupLane(source, () async {
@@ -471,18 +472,28 @@ final class AgentHub {
       }
       if (source.status.value.isBusy) throw const AgentBusyException();
       if (source.acpSessionId == null) throw StateError('Chat $sessionId has no agent session');
-      final live = await session(into);
+      final before = source.status.value;
+      _move(source, SessionStatus.forking);
       try {
-        await _setupLane(live, () async {
-          final connection = await _start(live);
-          if (!connection.supportsFork) throw const ForkNotSupportedException();
-          await _create(live, connection, forkOf: source);
-        });
-      } on Object {
-        await _discard(live);
-        rethrow;
+        await _copy(source, await session(into), title);
+      } finally {
+        // Its agent may have stopped, or the app closes.
+        if (source.status.value == SessionStatus.forking) _move(source, before);
       }
     });
+  }
+
+  Future<void> _copy(LiveSession source, LiveSession live, String title) async {
+    try {
+      await _setupLane(live, () async {
+        final connection = await _start(live);
+        if (!connection.supportsFork) throw const ForkNotSupportedException();
+        await _create(live, connection, forkOf: source, title: title);
+      });
+    } on Object {
+      await _discard(live);
+      rethrow;
+    }
   }
 
   /// Forgets chat [live], whose setup failed, as if it was never opened.
@@ -888,6 +899,7 @@ final class AgentHub {
     AgentConnection connection, {
     String? contextLostFrom,
     LiveSession? forkOf,
+    String? title,
   }) async {
     _move(live, SessionStatus.creating);
     AgentSlot? registered;
@@ -905,10 +917,14 @@ final class AgentHub {
       // defaults are applied, and `_route` drops what it cannot place.
       registered = _registry[live.agentId]?..byAcpId[acpId] = live;
       registeredId = acpId;
+      // Before the agent's first frame: that one follows the history.
+      final copies = forkOf == null ? const <SessionEvent>[] : _copiesOf(forkOf);
+      if (copies.isNotEmpty) live.store.showCopies(copies);
       await _database.transaction(() async {
         await (_database.update(_database.sessionsTable)..where((s) => s.id.equals(live.id))).write(
           SessionsTableCompanion(
             acpSessionId: Value<String?>(acpId),
+            title: title == null ? const Value<String>.absent() : Value<String>(title),
             updatedAt: Value<DateTime>(DateTime.now()),
           ),
         );
@@ -919,7 +935,7 @@ final class AgentHub {
             <String, Object?>{'type': 'context_lost', 'previousAcpSessionId': contextLostFrom},
           );
         }
-        if (forkOf != null) await live.store.addCopies(_copiesOf(forkOf));
+        if (copies.isNotEmpty) await live.store.writeCopies(copies);
       });
       if (contextLostFrom != null) _registry[live.agentId]?.byAcpId.remove(contextLostFrom);
       // A copied context has the rules from its first message.
@@ -927,6 +943,10 @@ final class AgentHub {
         ..acpSessionId = acpId
         ..firstMessageRules = forkOf == null ? context.firstMessageRules : null
         ..configOptions.value = _objects(_plain(response.toJson())['configOptions']);
+      // An agent may tell the commands of a copy only after its first turn.
+      if (forkOf != null && live.availableCommands.value.isEmpty) {
+        live.availableCommands.value = forkOf.availableCommands.value;
+      }
       // Still `creating`: the first prompt only runs once the defaults are in.
       if (forkOf == null) {
         await _applySessionDefaults(live, connection, acpId);
@@ -1436,7 +1456,9 @@ final class AgentHub {
       await live.store.flush().catchError((Object _) {});
       // `starting` means the chat is already starting the next generation.
       if (_isTerminal(live) || live.status.value == SessionStatus.starting) continue;
-      if (live.status.value.isBusy || live.status.value == SessionStatus.needsAuth) {
+      if (live.status.value == SessionStatus.idle || live.status.value == SessionStatus.forking) {
+        _move(live, SessionStatus.cold);
+      } else if (live.status.value.isBusy || live.status.value == SessionStatus.needsAuth) {
         await _failOnce(
           live,
           SessionProblem(
@@ -1447,8 +1469,6 @@ final class AgentHub {
             details: stderrTail,
           ),
         );
-      } else if (live.status.value == SessionStatus.idle) {
-        _move(live, SessionStatus.cold);
       }
     }
   }
@@ -1463,10 +1483,10 @@ final class AgentHub {
     for (final live in sessions) {
       final status = live.status.value;
       if (_isTerminal(live) || status == SessionStatus.needsAuth) continue;
-      if (status.isBusy) {
-        await _failOnce(live, SessionProblem(SessionProblemKind.crash, reason));
-      } else if (status == SessionStatus.idle) {
+      if (status == SessionStatus.idle || status == SessionStatus.forking) {
         _move(live, SessionStatus.cold);
+      } else if (status.isBusy) {
+        await _failOnce(live, SessionProblem(SessionProblemKind.crash, reason));
       }
     }
   }
@@ -1529,7 +1549,7 @@ final class AgentHub {
       throw error;
     }
     // It follows from the turn that ended: the next one, a stop or an error makes it stale.
-    if (next != SessionStatus.idle) live.suggestion.value = null;
+    if (next != SessionStatus.idle && next != SessionStatus.forking) live.suggestion.value = null;
     live.status.value = next;
     if (!_statusChanges.isClosed) {
       _statusChanges.add((sessionId: live.id, from: current, to: next));

@@ -149,17 +149,19 @@ final class SessionEventStore {
     return event;
   }
 
-  /// Fills an empty journal with [events] of another chat, as they are; later events follow them.
-  /// They become visible once they are written.
-  Future<void> addCopies(List<SessionEvent> events) async {
+  /// Fills an empty journal with [events] of another chat, as they are. They are visible at once and
+  /// every later event follows them; the caller writes them with [writeCopies].
+  void showCopies(List<SessionEvent> events) {
     _checkOpen();
     if (_nextSeq != 0) throw StateError('The journal of session $sessionId is not empty');
     if (events.isEmpty) return;
     _nextSeq = events.last.seq + 1;
-    _pending.addAll(events);
-    await _write();
     events.forEach(_show);
   }
+
+  /// Writes the [events] given to [showCopies], in the caller's transaction. It does not wait for
+  /// other writes of this store: one from outside would wait for that transaction.
+  Future<void> writeCopies(List<SessionEvent> events) => _insert(events);
 
   /// Writes all queued frames.
   Future<void> flush() {
@@ -212,19 +214,7 @@ final class SessionEventStore {
       batch = List<SessionEvent>.of(_pending)..sort((a, b) => a.seq.compareTo(b.seq));
       _pending.clear();
       if (batch.isEmpty) return Future<void>.value();
-      return _database.batch((b) {
-        b.insertAll(_database.sessionEventsTable, <SessionEventsTableCompanion>[
-          for (final event in batch)
-            SessionEventsTableCompanion.insert(
-              sessionId: sessionId,
-              seq: event.seq,
-              origin: event.origin.name,
-              kind: event.kind,
-              payload: jsonEncode(event.payload),
-              createdAt: Value<DateTime>(event.createdAt),
-            ),
-        ]);
-      });
+      return _insert(batch);
     });
     // A failed write must not block later ones; the caller of this write sees
     // the error.
@@ -237,6 +227,20 @@ final class SessionEventStore {
     });
     return write;
   }
+
+  Future<void> _insert(List<SessionEvent> events) => _database.batch((b) {
+    b.insertAll(_database.sessionEventsTable, <SessionEventsTableCompanion>[
+      for (final event in events)
+        SessionEventsTableCompanion.insert(
+          sessionId: sessionId,
+          seq: event.seq,
+          origin: event.origin.name,
+          kind: event.kind,
+          payload: jsonEncode(event.payload),
+          createdAt: Value<DateTime>(event.createdAt),
+        ),
+    ]);
+  });
 
   void _checkOpen() {
     if (_closed) throw StateError('SessionEventStore for session $sessionId is closed');

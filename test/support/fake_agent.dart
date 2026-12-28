@@ -72,7 +72,8 @@
 // otherwise, `late` always says `promptRequired`, `refuse` fails. The params are recorded in
 // FAKE_AGENT_REQUESTS_FILE.
 // With FAKE_AGENT_FORK set the agent declares `session/fork` and answers it with a session `f<n>`
-// that has the default settings; `refuse` fails it, `slow` answers after 300 ms. The params are
+// that has the default settings; `refuse` fails it, `slow` answers after 300 ms, `early` says something
+// right after the answer. The params are
 // recorded in FAKE_AGENT_REQUESTS_FILE.
 
 import 'dart:async';
@@ -363,6 +364,11 @@ Future<void> main(List<String> arguments) async {
             }
             if (forking == 'slow') await Future<void>.delayed(const Duration(milliseconds: 300));
             final session = 'f${nextFork++}';
+            if (forking == 'early') {
+              // Right behind the answer, before the client can have saved it.
+              final client = context.client;
+              Timer.run(() => say(client, SessionId(session), 'a word of the agent').ignore());
+            }
             return <String, Object?>{'sessionId': session, 'configOptions': configOptions(session)};
           })
           .onRequest(_rawRequest('_session/steering'), (context) {

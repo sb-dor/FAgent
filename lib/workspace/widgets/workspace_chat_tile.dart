@@ -15,6 +15,7 @@ AppStatusTone statusTone(SessionStatus status) => switch (status) {
   SessionStatus.starting ||
   SessionStatus.loading ||
   SessionStatus.creating ||
+  SessionStatus.forking ||
   SessionStatus.cancelling => AppStatusTone.active,
   SessionStatus.awaitingPermission => AppStatusTone.warn,
   SessionStatus.error ||

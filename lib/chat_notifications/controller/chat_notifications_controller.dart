@@ -90,7 +90,7 @@ final class ChatNotificationsController extends StateController<ChatNotification
       case SessionStatus.awaitingPermission:
         _alert(sessionId, to);
       case SessionStatus.error || SessionStatus.setupFailed || SessionStatus.needsAuth
-          when from.isBusy:
+          when from.isBusy && from != SessionStatus.forking:
         _alert(sessionId, to);
       case _:
         break;

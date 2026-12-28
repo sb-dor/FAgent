@@ -12,6 +12,9 @@ enum SessionStatus {
   /// `session/new` creates the agent session.
   creating,
 
+  /// The chat is being copied into a new one (`session/fork`); it goes back to the status it had.
+  forking,
+
   /// Ready for a prompt.
   idle,
 
@@ -38,24 +41,31 @@ enum SessionStatus {
 
   /// A turn or setup is in flight: closing the app interrupts it.
   bool get isBusy => switch (this) {
-    starting || loading || creating || running || awaitingPermission || cancelling => true,
+    starting ||
+    loading ||
+    creating ||
+    forking ||
+    running ||
+    awaitingPermission ||
+    cancelling => true,
     _ => false,
   };
 
   static const Map<SessionStatus, Set<SessionStatus>> _allowed =
       <SessionStatus, Set<SessionStatus>>{
-        cold: <SessionStatus>{starting},
+        cold: <SessionStatus>{starting, forking},
         starting: <SessionStatus>{loading, creating, needsAuth},
         loading: <SessionStatus>{idle, setupFailed, needsAuth},
         creating: <SessionStatus>{idle, setupFailed, needsAuth},
-        idle: <SessionStatus>{running, cold},
+        forking: <SessionStatus>{cold, idle, setupFailed, needsAuth},
+        idle: <SessionStatus>{running, cold, forking},
         running: <SessionStatus>{awaitingPermission, cancelling, idle, needsAuth},
         // `idle`: the turn ended while a request was still open.
         awaitingPermission: <SessionStatus>{running, cancelling, idle},
         cancelling: <SessionStatus>{idle},
-        setupFailed: <SessionStatus>{starting, loading, creating},
-        needsAuth: <SessionStatus>{starting, loading, creating, idle, cold},
-        error: <SessionStatus>{starting, cold},
+        setupFailed: <SessionStatus>{starting, loading, creating, forking},
+        needsAuth: <SessionStatus>{starting, loading, creating, idle, cold, forking},
+        error: <SessionStatus>{starting, cold, forking},
         disposed: <SessionStatus>{},
       };
 

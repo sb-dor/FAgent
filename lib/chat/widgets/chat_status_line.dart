@@ -32,6 +32,7 @@ class ChatStatusLine extends StatelessWidget {
       SessionStatus.starting => localization.statusStarting,
       SessionStatus.loading => localization.statusLoading,
       SessionStatus.creating => localization.statusCreating,
+      SessionStatus.forking => localization.statusForking,
       SessionStatus.running when preparing => localization.preparingTurn,
       SessionStatus.running => localization.statusRunning,
       SessionStatus.awaitingPermission when asksQuestion => localization.statusAwaitingAnswer,

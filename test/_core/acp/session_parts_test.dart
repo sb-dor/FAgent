@@ -49,6 +49,7 @@ void main() {
         SessionStatus.starting,
         SessionStatus.loading,
         SessionStatus.creating,
+        SessionStatus.forking,
         SessionStatus.running,
         SessionStatus.awaitingPermission,
         SessionStatus.cancelling,

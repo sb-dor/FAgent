@@ -1,4 +1,3 @@
-import 'package:drift/drift.dart';
 import 'package:flutter_code_agent/_core/acp/agent_hub.dart';
 import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:l/l.dart';
@@ -27,15 +26,11 @@ final class ChatForkRepositoryImpl implements IChatForkRepository {
     if (_hub.opened(sessionId)?.status.value.isBusy ?? false) throw const AgentBusyException();
     final id = await _insertCopy(sessionId);
     try {
-      await _hub.fork(sessionId, into: id);
+      await _hub.fork(sessionId, into: id, title: title);
     } on Object {
       await _delete(id);
       rethrow;
     }
-    // Named last: a chat the app left half way (it was closed) does not look like a fork.
-    await (_database.update(
-      _database.sessionsTable,
-    )..where((s) => s.id.equals(id))).write(SessionsTableCompanion(title: Value<String>(title)));
     return id;
   }
 
