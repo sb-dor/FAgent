@@ -72,6 +72,11 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
   default in Settings or per chat.
 - The agent's text, thinking, **tool calls**, **plan** and the files it changed arrive live. The
   **Changes** pane shows each change as a diff.
+- **Take a message back.** "Restore files to before this message" undoes what the agent did to the files
+  since then, whatever tool or command it used, and the restore itself has an Undo. Files that you or
+  another chat changed too are marked and stay unless you pick them. Needs a git repository; its index,
+  branches and stash are left alone, the snapshots lie in FAgent's own folder (30 days, 2 GB at most).
+  Files in `.gitignore`, databases and effects outside the project do not come back.
 - **Permission requests** in a dialog: allow once, always (as a rule you can edit later) or reject.
 - **Questions of the agent** in a card, with its options, their sketches and a field for your own
   answer: pick with ↑ ↓ or 1–9, answer with ↵, skip with Esc. Forms of MCP servers look the same.
