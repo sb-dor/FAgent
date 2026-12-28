@@ -5,6 +5,8 @@ import 'package:flutter_code_agent/_core/acp/live_session.dart';
 import 'package:flutter_code_agent/_core/acp/session_event_store.dart';
 import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
+import 'package:flutter_code_agent/turn_files/data/git_command.dart';
+import 'package:flutter_code_agent/turn_files/data/git_snapshots.dart';
 import 'package:flutter_code_agent/turn_files/data/git_turn_files_observer.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -14,7 +16,7 @@ void main() {
   late GitTurnFilesObserver observer;
 
   setUpAll(() async {
-    observer = GitTurnFilesObserver(environment: await ShellEnvironment.resolve());
+    observer = GitTurnFilesObserver(git: GitCommand(environment: await ShellEnvironment.resolve()));
   });
 
   void git(List<String> arguments) {
@@ -127,14 +129,12 @@ void main() {
 
   test('parseStatus keeps the new path of a rename', () {
     expect(
-      GitTurnFilesObserver.parseStatus('R  new.txt\u0000old.txt\u0000?? a b.txt\u0000'),
+      GitCommand.parseStatus('R  new.txt\u0000old.txt\u0000?? a b.txt\u0000'),
       <String, String>{'new.txt': 'R ', 'a b.txt': '??'},
     );
   });
 
   test('turn files carry the git root', () async {
-    final before = (await observer.snapshot(repo.path))!;
-    write('lib/a.dart', 'void main() {}\n');
     final database = AppDatabase(NativeDatabase.memory());
     addTearDown(database.close);
     final session = LiveSession(
@@ -144,11 +144,130 @@ void main() {
       store: await SessionEventStore.open(database, 1),
     );
 
+    final before = await observer.beforeTurn(session);
+    write('lib/a.dart', 'void main() {}\n');
     final payload = await observer.afterTurn(session, before);
 
-    expect(payload?['root'], before.root);
+    expect(payload?['root'], Directory(repo.path).resolveSymbolicLinksSync());
     expect(payload?['files'], <Object?>[
       <String, Object?>{'path': 'lib/a.dart', 'status': '??'},
     ]);
+  });
+
+  group('with snapshots', () {
+    late Directory store;
+    late GitCommand command;
+    late LiveSession session;
+
+    setUp(() async {
+      store = Directory.systemTemp.createTempSync('turn_snapshots');
+      addTearDown(() => store.deleteSync(recursive: true));
+      command = GitCommand(environment: await ShellEnvironment.resolve());
+      final database = AppDatabase(NativeDatabase.memory());
+      addTearDown(database.close);
+      session = LiveSession(
+        id: 1,
+        agentId: 'claude',
+        cwd: repo.path,
+        store: await SessionEventStore.open(database, 1),
+      );
+    });
+
+    GitTurnFilesObserver withSnapshots({int maxBytes = 1 << 20, Duration? timeout}) =>
+        GitTurnFilesObserver(
+          git: command,
+          snapshots: GitSnapshots(
+            git: command,
+            folder: store.path,
+            timeout: timeout ?? const Duration(seconds: 10),
+          ),
+          maxSnapshotBytes: maxBytes,
+        );
+
+    Future<Map<String, Object?>?> turn(
+      GitTurnFilesObserver observer,
+      void Function() action,
+    ) async {
+      final before = await observer.beforeTurn(session);
+      action();
+      return observer.afterTurn(session, before);
+    }
+
+    test('the payload names the snapshots before and after the turn', () async {
+      final payload = await turn(withSnapshots(), () => write('dirty.txt', 'v2\n'));
+      expect(payload?['before'], matches(RegExp(r'^[0-9a-f]{40}$')));
+      expect(payload?['after'], matches(RegExp(r'^[0-9a-f]{40}$')));
+      expect(payload?['before'], isNot(payload?['after']));
+    });
+
+    test('all steps before a turn share one time limit', () async {
+      // Each step alone stays within the limit.
+      final bin = Directory.systemTemp.createTempSync('slow_git');
+      addTearDown(() => bin.deleteSync(recursive: true));
+      final environment = await ShellEnvironment.resolve();
+      File(p.join(bin.path, 'git')).writeAsStringSync(
+        '#!/bin/sh\nfor a in "\$@"; do case "\$a" in config|check-attr|add) sleep 0.5;; esac; done\n'
+        'exec "${environment.which('git')}" "\$@"\n',
+      );
+      Process.runSync('chmod', <String>['+x', p.join(bin.path, 'git')]);
+      final slow = GitCommand(
+        environment: ShellEnvironment(<String, String>{
+          ...environment.variables,
+          'PATH': '${bin.path}:${environment.variables['PATH']}',
+        }),
+      );
+      write('dirty.txt', 'mine\n');
+      final payload = await turn(
+        GitTurnFilesObserver(
+          git: slow,
+          snapshots: GitSnapshots(
+            git: slow,
+            folder: store.path,
+            timeout: const Duration(milliseconds: 1200),
+          ),
+        ),
+        () => write('dirty.txt', 'agent\n'),
+      );
+      expect(payload?['files'], hasLength(1));
+      expect(payload, isNot(contains('before')));
+    });
+
+    test('files the turn committed itself are listed', () async {
+      final payload = await turn(withSnapshots(), () {
+        write('dirty.txt', 'v2\n');
+        write('lib/new.dart', 'new');
+        File(p.join(repo.path, 'gone.txt')).deleteSync();
+        git(<String>['add', '-A']);
+        git(<String>['commit', '-qm', 'agent']);
+      });
+      expect(payload?['files'], <Object?>[
+        <String, Object?>{'path': 'dirty.txt', 'status': 'M '},
+        <String, Object?>{'path': 'gone.txt', 'status': 'D '},
+        <String, Object?>{'path': 'lib/new.dart', 'status': 'A '},
+      ]);
+    });
+
+    test('a turn that changed nothing has no payload', () async {
+      write('dirty.txt', 'v2\n');
+      expect(await turn(withSnapshots(), () {}), isNull);
+    });
+
+    test('a snapshot that fails leaves the list as it is', () async {
+      final payload = await turn(
+        withSnapshots(timeout: Duration.zero),
+        () => write('dirty.txt', 'v2\n'),
+      );
+      expect(payload?['files'], hasLength(1));
+      expect(payload, isNot(contains('before')));
+      expect(payload, isNot(contains('after')));
+    });
+
+    test('a project with too much that is not committed has no snapshots', () async {
+      write('video.mp4', 'x' * 2000);
+      final payload = await turn(withSnapshots(maxBytes: 1000), () => write('dirty.txt', 'v2\n'));
+      expect(payload?['files'], hasLength(1));
+      expect(payload, isNot(contains('before')));
+      expect(store.listSync(), isEmpty);
+    });
   });
 }

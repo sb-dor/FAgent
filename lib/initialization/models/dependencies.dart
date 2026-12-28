@@ -33,6 +33,8 @@ import 'package:flutter_code_agent/session_context/data/session_context_reposito
 import 'package:flutter_code_agent/skills/data/chat_skills_repository.dart';
 import 'package:flutter_code_agent/skills/data/skills_repository.dart';
 import 'package:flutter_code_agent/snippets/data/snippets_repository.dart';
+import 'package:flutter_code_agent/turn_files/data/git_snapshots.dart';
+import 'package:flutter_code_agent/turn_files/data/snapshot_cleanup.dart';
 
 /// {@template dependencies}
 /// Application dependencies.
@@ -94,6 +96,12 @@ class Dependencies {
 
   /// The settings (model, mode, …) the agents reported, kept between runs.
   late final IAgentOptionsCatalog agentOptionsCatalog;
+
+  /// The snapshots every turn takes of its project, for taking the turn back.
+  late final GitSnapshots gitSnapshots;
+
+  /// Deletes the snapshots of deleted chats and old ones.
+  late final SnapshotCleanup snapshotCleanup;
 
   /// Agent processes and the runtime state of every chat.
   late final AgentHub agentHub;

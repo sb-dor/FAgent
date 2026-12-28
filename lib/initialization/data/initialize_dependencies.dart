@@ -52,7 +52,10 @@ import 'package:flutter_code_agent/skills/data/chat_skills_repository.dart';
 import 'package:flutter_code_agent/skills/data/skills_repository.dart';
 import 'package:flutter_code_agent/snippets/data/snippet_licenses.dart';
 import 'package:flutter_code_agent/snippets/data/snippets_repository.dart';
+import 'package:flutter_code_agent/turn_files/data/git_command.dart';
+import 'package:flutter_code_agent/turn_files/data/git_snapshots.dart';
 import 'package:flutter_code_agent/turn_files/data/git_turn_files_observer.dart';
+import 'package:flutter_code_agent/turn_files/data/snapshot_cleanup.dart';
 import 'package:l/l.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -181,13 +184,30 @@ final Map<String, InitializationStep> _initializationSteps = <String, Initializa
   // Remembers the settings every agent reports, for the Settings screen.
   'Create agent options catalog': (dependencies) =>
       dependencies.agentOptionsCatalog = AgentOptionsCatalogImpl(database: dependencies.database),
+  // In the app's own folder: the repositories of the user are only read.
+  'Prepare turn snapshots': (dependencies) async {
+    final snapshots = GitSnapshots(
+      git: GitCommand(environment: dependencies.shellEnvironment),
+      folder: p.join((await getApplicationSupportDirectory()).path, 'turn_snapshots'),
+    );
+    final cleanup = SnapshotCleanup(database: dependencies.database, snapshots: snapshots);
+    dependencies
+      ..gitSnapshots = snapshots
+      ..snapshotCleanup = cleanup;
+    unawaited(cleanup.start());
+  },
   'Create agent hub': (dependencies) => dependencies.agentHub = AgentHub(
     database: dependencies.database,
     environment: dependencies.shellEnvironment,
     agents: <String, AgentDefinition>{
       for (final agent in AgentDefinition.builtins) agent.id: agent,
     },
-    observers: <TurnObserver>[GitTurnFilesObserver(environment: dependencies.shellEnvironment)],
+    observers: <TurnObserver>[
+      GitTurnFilesObserver(
+        git: GitCommand(environment: dependencies.shellEnvironment),
+        snapshots: dependencies.gitSnapshots,
+      ),
+    ],
     // Read when a chat starts its agent session, after initialization has finished.
     sessionContext: (sessionId, agent, initializeResult) => dependencies.sessionContextRepository
         .forSession(sessionId: sessionId, agent: agent, initializeResult: initializeResult),
@@ -372,6 +392,7 @@ final Map<String, InitializationCloser> _initializationClosers = <String, Initia
     await dependencies.appRunRepository.dispose();
     await dependencies.devicesRepository.dispose();
   },
+  'Prepare turn snapshots': (dependencies) => dependencies.snapshotCleanup.dispose(),
   'Create agent hub': (dependencies) => dependencies.agentHub.dispose(),
   'Follow custom agents': (dependencies) => dependencies.stopFollowingCustomAgents(),
   'Create agents repository': (dependencies) => dependencies.agentProbe.dispose(),
