@@ -8,6 +8,7 @@ import 'package:flutter_code_agent/_core/acp/agent_exceptions.dart';
 import 'package:flutter_code_agent/_core/acp/agent_hub_types.dart';
 import 'package:flutter_code_agent/_core/acp/agent_preflight.dart';
 import 'package:flutter_code_agent/_core/flutter_daemon/flutter_exceptions.dart';
+import 'package:flutter_code_agent/_core/git/git_exceptions.dart';
 import 'package:flutter_code_agent/_core/localization/generated/generated_localization.dart';
 import 'package:flutter_code_agent/_core/unsaved_files/unsaved_files_exception.dart';
 import 'package:flutter_code_agent/agents/models/agents_exceptions.dart';
@@ -45,6 +46,9 @@ String errorText(GeneratedLocalization lcl, Object? error, {bool debug = kDebugM
       UnsavedFilesException() => lcl.errorUnsavedFiles,
       FilesChangedException(:final paths) => lcl.errorFilesChanged(paths.length),
       SnapshotsGoneException() => lcl.errorSnapshotsGone,
+      GitFailedException(output: '') => lcl.errorGitSilent,
+      GitFailedException(:final output) => lcl.errorGitFailed(output),
+      GitCancelledException() => lcl.errorGitCancelled,
       AgentStoppedException() => lcl.errorAgentStopped,
       AgentPreflightException(:final message, hint: final String hint) =>
         lcl.errorAgentPreflightHint(message, hint),

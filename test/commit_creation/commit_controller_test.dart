@@ -30,13 +30,13 @@ void main() {
     repository.gate = gate.future;
     commit();
     await pumpEventQueue();
-    expect(controller.state, const CommitState.inProgress('/p'));
+    expect(controller.state, const CommitState.inProgress());
     commit();
     controller.reset();
     gate.complete();
     await pumpEventQueue();
     expect(repository.commits, hasLength(1));
-    expect(controller.state, const CommitState.completed('/p', 'a1b2c3d'));
+    expect(controller.state, const CommitState.completed('a1b2c3d'));
     controller.reset();
     expect(controller.state, const CommitState.initial());
   });
@@ -45,10 +45,7 @@ void main() {
     repository.error = const GitFailedException('lint failed');
     commit();
     await pumpEventQueue();
-    expect(
-      controller.state,
-      const CommitState.error('/p', error: GitFailedException('lint failed')),
-    );
+    expect(controller.state, const CommitState.error(error: GitFailedException('lint failed')));
   });
 
   test('a cancelled commit is no failure', () async {

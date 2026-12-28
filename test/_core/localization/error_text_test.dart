@@ -8,6 +8,7 @@ import 'package:flutter_code_agent/_core/acp/agent_exceptions.dart';
 import 'package:flutter_code_agent/_core/acp/agent_hub_types.dart';
 import 'package:flutter_code_agent/_core/acp/agent_preflight.dart';
 import 'package:flutter_code_agent/_core/flutter_daemon/flutter_exceptions.dart';
+import 'package:flutter_code_agent/_core/git/git_exceptions.dart';
 import 'package:flutter_code_agent/_core/localization/error_text.dart';
 import 'package:flutter_code_agent/_core/localization/generated/generated_localization.dart';
 import 'package:flutter_code_agent/_core/unsaved_files/unsaved_files_exception.dart';
@@ -181,6 +182,9 @@ void main() {
       const UnsavedFilesException(),
       const FilesChangedException(<String>['a']),
       const SnapshotsGoneException(),
+      const GitFailedException('lint'),
+      const GitFailedException(''),
+      const GitCancelledException(),
       StateError('boom'),
     ];
     for (final error in errors) {

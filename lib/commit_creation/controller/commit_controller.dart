@@ -8,17 +8,16 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 part 'commit_controller.freezed.dart';
 
-/// [root] is the repository the state is about: the window may show another one by now.
 @freezed
 sealed class CommitState with _$CommitState {
   const factory CommitState.initial() = Commit$InitialState;
 
-  const factory CommitState.inProgress(String root) = Commit$InProgressState;
+  const factory CommitState.inProgress() = Commit$InProgressState;
 
-  const factory CommitState.error(String root, {Object? error}) = Commit$ErrorState;
+  const factory CommitState.error({Object? error}) = Commit$ErrorState;
 
   /// The commit with the short [hash] is made.
-  const factory CommitState.completed(String root, String hash) = Commit$CompletedState;
+  const factory CommitState.completed(String hash) = Commit$CompletedState;
 }
 
 /// Commits the files the user chose.
@@ -38,7 +37,7 @@ final class CommitController extends StateController<CommitState> with Droppable
   }) => handle(
     () async {
       final cancel = _cancel = Completer<void>();
-      setState(CommitState.inProgress(root));
+      setState(const CommitState.inProgress());
       final hash = await _repository.commit(
         root,
         projectId: projectId,
@@ -46,12 +45,12 @@ final class CommitController extends StateController<CommitState> with Droppable
         message: message,
         cancelled: cancel.future,
       );
-      setState(CommitState.completed(root, hash));
+      setState(CommitState.completed(hash));
     },
     error: (error, stackTrace) async => setState(
       error is GitCancelledException
           ? const CommitState.initial()
-          : CommitState.error(root, error: error),
+          : CommitState.error(error: error),
     ),
   );
 
