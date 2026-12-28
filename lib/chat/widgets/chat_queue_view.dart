@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// {@template chat_queue_view}
 /// The chat's queued messages above the composer, in the order they go: the first line of each
-/// with its number of attachments, ✎ (back into the field) and ✕. While [paused] a line says so
+/// with its number of attachments, ⚡ (into the running turn), ✎ (back into the field) and ✕. While [paused] a line says so
 /// with "Send next". Nothing while the queue is empty.
 /// {@endtemplate}
 class ChatQueueView extends StatelessWidget {
@@ -18,6 +18,7 @@ class ChatQueueView extends StatelessWidget {
     required this.onEdit,
     required this.onRemove,
     required this.onSendNext,
+    this.onSendNow,
     super.key,
   });
 
@@ -35,6 +36,9 @@ class ChatQueueView extends StatelessWidget {
 
   /// Sends the first message; `null` while the chat cannot take one.
   final VoidCallback? onSendNext;
+
+  /// ⚡ on the message at the index: it interrupts the running answer. `null` hides the button.
+  final ValueChanged<int>? onSendNow;
 
   @override
   Widget build(BuildContext context) {
@@ -82,6 +86,7 @@ class ChatQueueView extends StatelessWidget {
                   for (final (index, item) in items.indexed)
                     _QueueRow(
                       item: item,
+                      onSendNow: onSendNow == null ? null : () => onSendNow!(index),
                       onEdit: () => onEdit(index),
                       onRemove: () => onRemove(index),
                     ),
@@ -96,9 +101,15 @@ class ChatQueueView extends StatelessWidget {
 }
 
 class _QueueRow extends StatelessWidget {
-  const _QueueRow({required this.item, required this.onEdit, required this.onRemove});
+  const _QueueRow({
+    required this.item,
+    required this.onSendNow,
+    required this.onEdit,
+    required this.onRemove,
+  });
 
   final QueuedPrompt item;
+  final VoidCallback? onSendNow;
   final VoidCallback onEdit;
   final VoidCallback onRemove;
 
@@ -138,6 +149,14 @@ class _QueueRow extends StatelessWidget {
                   ],
                 ),
               ),
+            ),
+          if (onSendNow != null)
+            IconButton(
+              tooltip: localization.queueSendNow,
+              visualDensity: VisualDensity.compact,
+              iconSize: 16,
+              onPressed: onSendNow,
+              icon: const Icon(Icons.bolt_rounded),
             ),
           IconButton(
             tooltip: localization.queueEdit,

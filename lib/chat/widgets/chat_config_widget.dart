@@ -562,6 +562,9 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
 
   void sendNextQueued() => queueController.sendNext();
 
+  /// Puts the queued message at [index] into the running turn.
+  void sendQueuedNow(int index) => queueController.sendNow(index);
+
   /// Stops the turn; its end pauses the queue.
   void stop() {
     queueController.pauseAfterStop();

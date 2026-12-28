@@ -28,6 +28,7 @@ final class ChatRuntime {
     required this.bypassBlocked,
     required this.preparingTurn,
     required this.commands,
+    required this.canSteer,
   });
 
   /// `sessions.id`.
@@ -67,4 +68,7 @@ final class ChatRuntime {
 
   /// Slash commands of the agent.
   final List<SlashCommand> commands;
+
+  /// The agent takes messages into a running turn.
+  final bool canSteer;
 }

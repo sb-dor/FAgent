@@ -23,6 +23,7 @@
   "queueHint": "⌘↵ Queue",
   "queuePaused": "Queue paused",
   "queueSendNext": "Send next",
+  "queueSendNow": "Send now: interrupts the current answer",
   "queueEdit": "Back to the field",
   "queueRemove": "Remove from the queue",
   "queueAttachments": "{count, plural, =1{1 attachment} other{{count} attachments}}",

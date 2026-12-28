@@ -156,6 +156,7 @@ class _ChatScreenState extends State<ChatScreen> {
             onRemove: _scope.removeQueued,
             // While the agent works "Send next" resumes the queue for the end of the turn.
             onSendNext: _canSend(view) || view.status.isBusy ? _scope.sendNextQueued : null,
+            onSendNow: view.takesMessageNow ? _scope.sendQueuedNow : null,
           ),
         ),
         ValueListenableBuilder<int>(

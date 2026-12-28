@@ -25,6 +25,7 @@ class ChatView {
     this.preparingTurn = false,
     this.commands = const <SlashCommand>[],
     this.usage = ChatUsage.empty,
+    this.canSteer = false,
   });
 
   /// `sessions.id`.
@@ -63,6 +64,16 @@ class ChatView {
 
   /// The context, tokens and cost the agent reported.
   final ChatUsage usage;
+
+  /// The agent takes messages into a running turn.
+  final bool canSteer;
+
+  /// A queued message can go into the turn that runs now.
+  bool get takesMessageNow =>
+      canSteer &&
+      !preparingTurn &&
+      !bypassBlocked &&
+      (status == SessionStatus.running || status == SessionStatus.awaitingPermission);
 
   /// The latest request to the user that still waits for an answer, a [PermissionItem] or a
   /// [QuestionItem]: the one the keyboard answers.

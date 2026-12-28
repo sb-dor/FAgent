@@ -72,6 +72,7 @@ final class ChatRepositoryImpl implements IChatRepository {
           bypassBlocked: live.bypassBlocked,
           preparingTurn: live.preparingTurn.value,
           commands: commands,
+          canSteer: live.canSteer.value,
         ),
       );
     }
@@ -158,6 +159,7 @@ final class ChatRepositoryImpl implements IChatRepository {
     session.bypassAcknowledged,
     session.preparingTurn,
     session.availableCommands,
+    session.canSteer,
   ];
 
   @override

@@ -78,6 +78,25 @@ void main() {
   ChatConfigWidgetState chatState(WidgetTester tester) =>
       tester.state<ChatConfigWidgetState>(find.byType(ChatConfigWidget));
 
+  testWidgets('"Send now" shows while a turn runs that takes messages', (tester) async {
+    await setUpProject(tester);
+    final live = await show(tester, await newChat(tester));
+    live.status.value = SessionStatus.running;
+    await settle(tester);
+    await tester.enterText(find.byType(TextField), 'then add tests');
+    await commandEnter(tester);
+    final button = find.byTooltip('Send now: interrupts the current answer');
+    expect(button, findsNothing);
+
+    live.canSteer.value = true;
+    await settle(tester);
+    expect(button, findsOneWidget);
+
+    live.status.value = SessionStatus.cancelling;
+    await settle(tester);
+    expect(button, findsNothing);
+  });
+
   testWidgets('⌘↵ while the agent works shows the message above the composer', (tester) async {
     await setUpProject(tester);
     final live = await show(tester, await newChat(tester));

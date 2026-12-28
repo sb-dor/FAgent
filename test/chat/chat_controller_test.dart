@@ -55,6 +55,7 @@ ChatRuntime _runtime({
   bypassBlocked: false,
   preparingTurn: false,
   commands: commands,
+  canSteer: false,
 );
 
 SessionEvent _prompt(int seq, String text) => SessionEvent(

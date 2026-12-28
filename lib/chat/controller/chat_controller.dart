@@ -92,6 +92,7 @@ final class ChatController extends StateController<ChatState> with SequentialCon
           preparingTurn: runtime.preparingTurn,
           commands: runtime.commands,
           usage: ChatUsage.fold(runtime.events),
+          canSteer: runtime.canSteer,
         ),
       ),
     );

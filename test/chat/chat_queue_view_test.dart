@@ -37,6 +37,7 @@ void main() {
     ValueChanged<int>? onEdit,
     ValueChanged<int>? onRemove,
     VoidCallback? onSendNext,
+    ValueChanged<int>? onSendNow,
     Locale locale = const Locale('en'),
   }) => testApp(
     locale: locale,
@@ -46,8 +47,26 @@ void main() {
       onEdit: onEdit ?? (_) {},
       onRemove: onRemove ?? (_) {},
       onSendNext: onSendNext,
+      onSendNow: onSendNow,
     ),
   );
+
+  testWidgets('"Send now" says that it interrupts the answer and sends that message', (
+    tester,
+  ) async {
+    final sent = <int>[];
+    await tester.pumpWidget(view(onSendNow: sent.add));
+
+    final button = find.byTooltip('Send now: interrupts the current answer');
+    expect(button, findsNWidgets(2));
+    await tester.tap(button.last);
+    expect(sent, <int>[1]);
+  });
+
+  testWidgets('without a turn that takes messages there is no "Send now"', (tester) async {
+    await tester.pumpWidget(view());
+    expect(find.byIcon(Icons.bolt_rounded), findsNothing);
+  });
 
   testWidgets('a message of images only is named by its attachments', (tester) async {
     await tester.pumpWidget(

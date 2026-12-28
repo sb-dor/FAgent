@@ -16,6 +16,7 @@
   "queueHint": "⌘↵ В очередь",
   "queuePaused": "Очередь на паузе",
   "queueSendNext": "Отправить следующее",
+  "queueSendNow": "Отправить сейчас: прервёт текущий ответ",
   "queueEdit": "Вернуть в поле",
   "queueRemove": "Убрать из очереди",
   "queueAttachments": "{count, plural, one{{count} вложение} few{{count} вложения} many{{count} вложений} other{{count} вложения}}",
