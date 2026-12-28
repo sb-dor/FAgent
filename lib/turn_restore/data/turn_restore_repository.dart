@@ -97,6 +97,7 @@ final class TurnRestoreRepositoryImpl implements ITurnRestoreRepository {
 
   /// What [event] did to the files; `null` when nobody knows any more.
   Future<Map<String, SnapshotChange>?> _step(int sessionId, String root, SessionEvent event) async {
+    if (isCopiedEvent(event)) return null;
     final payload = event.payload;
     if (event.kind == SessionEventKind.restoredFiles) {
       final files = payload['files'];

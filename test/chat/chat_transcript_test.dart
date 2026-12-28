@@ -525,6 +525,10 @@ void main() {
     ];
     expect(canRestore(const <String, Object?>{'before': '1', 'after': '2'}), <bool>[true]);
     expect(canRestore(const <String, Object?>{'before': '1'}), <bool>[false]);
+    // The turn of another chat, copied by a fork.
+    expect(canRestore(const <String, Object?>{'before': '1', 'after': '2', 'copied': true}), <bool>[
+      false,
+    ]);
     expect(canRestore(const <String, Object?>{}), <bool>[false]);
   });
 
@@ -568,6 +572,20 @@ void main() {
               'claudeCode': <String, Object?>{'parentToolUseId': parent},
             },
         };
+
+    test('a restore copied by a fork cannot be undone there', () {
+      bool canUndo(Map<String, Object?> payload) =>
+          (ChatTranscript.fold(<SessionEvent>[
+                    _app(0, SessionEventKind.restoredFiles, <String, Object?>{
+                      'root': '/p',
+                      ...payload,
+                    }),
+                  ]).single
+                  as RestoredFilesItem)
+              .canUndo;
+      expect(canUndo(const <String, Object?>{}), isTrue);
+      expect(canUndo(const <String, Object?>{'copied': true}), isFalse);
+    });
 
     test('a call of a subagent knows the call that started it', () {
       final items = ChatTranscript.fold(<SessionEvent>[

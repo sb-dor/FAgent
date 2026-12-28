@@ -436,6 +436,7 @@ final class RestoredFilesItem extends ChatItem {
     required this.files,
     this.root,
     this.failed = const <String, String>{},
+    this.canUndo = true,
   });
 
   /// The files that are back, sorted by path.
@@ -446,6 +447,9 @@ final class RestoredFilesItem extends ChatItem {
 
   /// The files that could not be restored, with the reason.
   final Map<String, String> failed;
+
+  /// What the restore replaced is kept, so it can be undone.
+  final bool canUndo;
 }
 
 /// A turn ended in a way worth showing (cancelled, refused, limits hit), or with the tokens it

@@ -138,7 +138,10 @@ abstract final class ChatTranscript {
                 event.seq,
                 files: files,
                 root: _string(payload['root']),
-                canRestore: payload['before'] is String && payload['after'] is String,
+                canRestore:
+                    payload['before'] is String &&
+                    payload['after'] is String &&
+                    !isCopiedEvent(event),
               ),
             );
           }
@@ -146,6 +149,7 @@ abstract final class ChatTranscript {
           items.add(
             RestoredFilesItem(
               event.seq,
+              canUndo: !isCopiedEvent(event),
               root: _string(payload['root']),
               files: <RestoredFile>[
                 for (final file in (_list(payload['files']) ?? const <Object?>[]).map(_map))

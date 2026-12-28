@@ -246,6 +246,20 @@ void main() {
     expect(repo.read('kept.txt'), 'kept\n');
   });
 
+  test('a turn copied by a fork has no snapshots here', () async {
+    repo.write('dirty.txt', 'mine\n');
+    final seq = await turn(() => repo.write('dirty.txt', 'agent\n'));
+    final own = chat.store.events.singleWhere((event) => event.seq == seq);
+    final copy = await chat.store.addDurable(own.origin, own.kind, <String, Object?>{
+      ...own.payload,
+      'copied': true,
+    });
+    await expectLater(
+      repository.preview(chat.id, copy.seq),
+      throwsA(isA<SnapshotsGoneException>()),
+    );
+  });
+
   test('snapshots that are gone say so', () async {
     repo.write('dirty.txt', 'mine\n');
     final seq = await turn(() => repo.write('dirty.txt', 'agent\n'));

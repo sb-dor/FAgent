@@ -175,7 +175,7 @@ class ChatItemView extends StatelessWidget {
       ),
       final RestoredFilesItem restored => RestoredFilesCard(
         item: restored,
-        showUndo: onRestore != null,
+        showUndo: restored.canUndo && onRestore != null,
         onUndo: canRestore ? () => onRestore?.call(item) : null,
       ),
       TurnEndItem(:final stopReason, :final usage) => TurnEndLine(
