@@ -19,6 +19,7 @@ final class MemoryBranchPushRepository implements IBranchPushRepository {
     String root, {
     required String remote,
     required String branch,
+    required String head,
     Future<void>? cancelled,
   }) async {
     if (gate case final gate?) {

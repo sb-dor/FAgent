@@ -225,10 +225,13 @@ void main() {
     state.dataController.selectPaneTab(RightPaneTab.changes);
     await tester.pump();
     expect(button('Committing…'), findsOneWidget);
+    final before = git.folders.length;
     await tester.tap(button('Cancel'));
     await settle(tester);
     expect(enabled(tester, 'Commit 1 file'), isTrue);
     expect(commits.commits, isEmpty);
+    // A hook may have changed files.
+    expect(git.folders.length, before + 1);
     await disposeTestApp(tester, dependencies);
   });
 
@@ -255,6 +258,7 @@ void main() {
   GitChanges ahead({List<GitFile> files = const <GitFile>[]}) => GitChanges(
     root: '/p',
     files: files,
+    head: 'a1b2c3d',
     branch: 'feature',
     mainBranch: 'main',
     remote: origin,

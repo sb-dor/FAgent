@@ -192,18 +192,19 @@ class _PullRequestFields extends StatelessWidget {
     final changes = form.changes;
     final remote = changes.remote!;
     final target = changes.target!;
-    Widget field(TextEditingController controller, String label, {int lines = 1}) => Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: TextField(
-        controller: controller,
-        enabled: enabled,
-        minLines: lines,
-        maxLines: lines == 1 ? 1 : lines * 2,
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: context.colors.text),
-        cursorColor: context.colors.accent,
-        decoration: outlinedInput(context, label: label),
-      ),
-    );
+    Widget field(TextEditingController controller, String label, {int lines = 1, String? error}) =>
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: TextField(
+            controller: controller,
+            enabled: enabled,
+            minLines: lines,
+            maxLines: lines == 1 ? 1 : lines * 2,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: context.colors.text),
+            cursorColor: context.colors.accent,
+            decoration: outlinedInput(context, label: label, error: error),
+          ),
+        );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -213,7 +214,11 @@ class _PullRequestFields extends StatelessWidget {
         if (target.address != remote.address)
           GitPlaceRow(label: localization.pullRequestInto, value: target.address),
         if (form.needsBranch) ...<Widget>[
-          field(form.branch, localization.pullRequestNewBranch),
+          field(
+            form.branch,
+            localization.pullRequestNewBranch,
+            error: form.isSameBranch ? localization.pullRequestSameBranch : null,
+          ),
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text(localization.pullRequestNewBranchHint, style: muted),

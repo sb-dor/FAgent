@@ -18,7 +18,8 @@ abstract interface class IPullRequestRepository {
   /// be repeated.
   ///
   /// Throws [FilesInUseException] when an agent works in the repository and a branch has to be
-  /// made, and a `GitFailedException` with what git or `gh` said.
+  /// made, [BranchMovedException] when there are other commits than those of [changes], and a
+  /// `GitFailedException` with what git or `gh` said.
   Future<Uri> open(
     GitChanges changes, {
     required String base,
@@ -50,18 +51,17 @@ final class PullRequestRepositoryImpl implements IPullRequestRepository {
   Future<PullRequestDraft> prepare(GitChanges changes) async {
     final target = changes.target!;
     final main = changes.mainBranch;
-    final (log, hasCli) = await (
-      _operations.run(changes.root, <String>[
-        'log',
-        '-z',
-        '--format=%s%n%b',
-        '--max-count=${GitChanges.maxSubjects}',
-        'HEAD',
-        '--not',
-        if (main == null) '--remotes=${target.name}' else 'refs/remotes/${target.name}/$main',
-      ]),
-      _isSignedIn(changes.root, target),
-    ).wait;
+    final hasCli = _isSignedIn(changes.root, target);
+    final log = await _operations.run(changes.root, <String>[
+      'log',
+      '--no-show-signature',
+      '-z',
+      '--format=%s%n%b',
+      '--max-count=${GitChanges.maxSubjects}',
+      changes.head!,
+      '--not',
+      if (main == null) '--remotes=${target.name}' else 'refs/remotes/${target.name}/$main',
+    ]);
     final commits = <String>[
       for (final commit in log.split('\u0000'))
         if (commit.trim().isNotEmpty) commit.trim(),
@@ -73,7 +73,7 @@ final class PullRequestRepositoryImpl implements IPullRequestRepository {
           ? _withoutTrailers(commits.single.split('\n').skip(1).join('\n').trim())
           : subjects.reversed.map((subject) => '- $subject').join('\n'),
       subjects: subjects,
-      hasCli: hasCli,
+      hasCli: await hasCli,
     );
   }
 
@@ -115,9 +115,15 @@ final class PullRequestRepositoryImpl implements IPullRequestRepository {
     final GitChanges(:root) = changes;
     final remote = changes.remote!;
     final target = changes.target!;
-    if (newBranch != null) await _switchTo(root, newBranch, cancelled);
+    if (newBranch != null) await _switchTo(changes, newBranch, cancelled);
     final branch = newBranch ?? changes.branch!;
-    await _push.push(root, remote: remote.name, branch: branch, cancelled: cancelled);
+    await _push.push(
+      root,
+      remote: remote.name,
+      branch: branch,
+      head: changes.head!,
+      cancelled: cancelled,
+    );
     if (!withCli) {
       return comparePage(remote: remote, target: target, branch: branch, base: base)!;
     }
@@ -153,9 +159,13 @@ final class PullRequestRepositoryImpl implements IPullRequestRepository {
     return match == null ? null : Uri.parse(match[0]!);
   }
 
-  /// Makes the branch [name] here, unless an earlier try did.
-  Future<void> _switchTo(String root, String name, Future<void>? cancelled) =>
-      _hub.whileIdle(root, () async {
+  /// Makes the branch [name] here, unless an earlier try did. Git refuses a name that is taken,
+  /// also the one of the branch the commits are on.
+  Future<void> _switchTo(GitChanges changes, String name, Future<void>? cancelled) =>
+      _hub.whileIdle(changes.root, () async {
+        final GitChanges(:root) = changes;
+        final now = await _operations.run(root, const <String>['rev-parse', 'HEAD']);
+        if (now.trim() != changes.head) throw const BranchMovedException();
         try {
           final current = await _operations.run(root, const <String>[
             'symbolic-ref',
@@ -163,7 +173,7 @@ final class PullRequestRepositoryImpl implements IPullRequestRepository {
             '--short',
             'HEAD',
           ]);
-          if (current.trim() == name) return;
+          if (current.trim() == name && name != changes.branch) return;
         } on GitFailedException {
           // No branch is checked out.
         }

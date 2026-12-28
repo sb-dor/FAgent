@@ -51,7 +51,7 @@ void main() {
 
   test('sends the commits', () async {
     change('v2\n');
-    await repository.push(repo.root, remote: 'origin', branch: 'main');
+    await repository.push(repo.root, remote: 'origin', branch: 'main', head: head('main'));
     expect(remote('main'), head('main'));
     expect(head('refs/remotes/origin/main'), head('main'));
   });
@@ -60,7 +60,12 @@ void main() {
     repo.git(<String>['switch', '-qc', 'feature/a', '--track', 'origin/main']);
     final main = remote('main');
     change('v2\n');
-    await repository.push(repo.root, remote: 'origin', branch: 'feature/a');
+    await repository.push(
+      repo.root,
+      remote: 'origin',
+      branch: 'feature/a',
+      head: head('feature/a'),
+    );
     expect(remote('main'), main);
     expect(remote('feature/a'), head('HEAD'));
     expect(repo.git(<String>['rev-parse', '--abbrev-ref', '@{upstream}']).trim(), 'origin/main');
@@ -68,11 +73,28 @@ void main() {
 
   test('a branch that follows nothing follows the pushed one', () async {
     repo.git(<String>['switch', '-qc', 'feature/b']);
-    await repository.push(repo.root, remote: 'origin', branch: 'feature/b');
+    await repository.push(
+      repo.root,
+      remote: 'origin',
+      branch: 'feature/b',
+      head: head('feature/b'),
+    );
     expect(
       repo.git(<String>['rev-parse', '--abbrev-ref', '@{upstream}']).trim(),
       'origin/feature/b',
     );
+  });
+
+  test('commits the user has not seen are not sent', () async {
+    change('v2\n');
+    final shown = head('main');
+    change('v3\n');
+    final before = remote('main');
+    await expectLater(
+      repository.push(repo.root, remote: 'origin', branch: 'main', head: shown),
+      throwsA(isA<BranchMovedException>()),
+    );
+    expect(remote('main'), before);
   });
 
   test('settings of the user do not make it a forced push', () async {
@@ -80,14 +102,14 @@ void main() {
       ..git(<String>['config', 'remote.origin.push', '+refs/heads/*:refs/heads/*'])
       ..git(<String>['config', 'push.default', 'matching']);
     change('v2\n');
-    await repository.push(repo.root, remote: 'origin', branch: 'main');
+    await repository.push(repo.root, remote: 'origin', branch: 'main', head: head('main'));
     final pushed = remote('main');
     repo
       ..git(<String>['reset', '-q', '--hard', 'HEAD~1'])
       ..write('dirty.txt', 'other\n')
       ..commit();
     await expectLater(
-      repository.push(repo.root, remote: 'origin', branch: 'main'),
+      repository.push(repo.root, remote: 'origin', branch: 'main', head: head('main')),
       throwsA(isA<GitFailedException>().having((e) => e.output, 'output', contains('rejected'))),
     );
     expect(remote('main'), pushed);
@@ -99,7 +121,7 @@ void main() {
       ..executable('.git/hooks/pre-push', on: true);
     change('v2\n');
     await expectLater(
-      repository.push(repo.root, remote: 'origin', branch: 'main'),
+      repository.push(repo.root, remote: 'origin', branch: 'main', head: head('main')),
       throwsA(
         isA<GitFailedException>().having((e) => e.output, 'output', contains('tests failed')),
       ),
@@ -114,7 +136,13 @@ void main() {
     final before = remote('main');
     final cancel = Completer<void>();
     final failed = expectLater(
-      repository.push(repo.root, remote: 'origin', branch: 'main', cancelled: cancel.future),
+      repository.push(
+        repo.root,
+        remote: 'origin',
+        branch: 'main',
+        head: head('main'),
+        cancelled: cancel.future,
+      ),
       throwsA(isA<GitCancelledException>()),
     );
     while (!repo.exists('started')) {

@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:io' as io;
 
 import 'package:flutter_code_agent/_core/git/git_command.dart';
+import 'package:flutter_code_agent/_core/git/git_exceptions.dart';
+import 'package:flutter_code_agent/_core/git/git_operations.dart';
 import 'package:flutter_code_agent/git_changes/models/git_changes.dart';
 import 'package:flutter_code_agent/git_changes/models/git_file.dart';
 import 'package:flutter_code_agent/git_changes/models/git_remote.dart';
@@ -25,26 +28,22 @@ final class GitChangesRepositoryImpl implements IGitChangesRepository {
     // A folder that is gone fails like one outside git.
     final root = await _git.root(folder);
     if (root == null || root.isEmpty) return null;
-    final (status, branch, head, config, remotes) = await (
-      _git.output(
-        root,
-        const <String>['status', '--porcelain=v1', '-z', '--untracked-files=all'],
-        // Git would write the dates it found into the index of the user.
-        variables: const <String, String>{'GIT_OPTIONAL_LOCKS': '0'},
-        timeout: _timeout,
-      ),
+    final status = _status(root)..ignore();
+    final (branch, head, config, remotes) = await (
       _line(root, const <String>['symbolic-ref', '-q', '--short', 'HEAD']),
       _line(root, const <String>['rev-parse', '-q', '--verify', 'HEAD^{commit}']),
       _config(root),
       _line(root, const <String>['remote']),
     ).wait;
-    final files = GitFile.parse(status);
+    final files = GitFile.parse(await status);
     final names = <String>[
       for (final name in (remotes ?? '').split('\n'))
         if (name.isNotEmpty) name,
     ];
     final name = _remoteOf(branch, config, names);
-    if (name == null) return GitChanges(root: root, files: files, branch: branch);
+    if (name == null) {
+      return GitChanges(root: root, files: files, head: head, branch: branch);
+    }
 
     final targetName = names.contains('upstream') ? 'upstream' : name;
     final (remote, target, mainBranch, published) = await (
@@ -71,6 +70,7 @@ final class GitChangesRepositoryImpl implements IGitChangesRepository {
         : await (
             _line(root, <String>[
               'log',
+              '--no-show-signature',
               '--format=%s',
               '--max-count=${GitChanges.maxSubjects}',
               ...unpushed,
@@ -81,6 +81,7 @@ final class GitChangesRepositoryImpl implements IGitChangesRepository {
     return GitChanges(
       root: root,
       files: files,
+      head: head,
       branch: branch,
       mainBranch: mainBranch,
       remote: remote,
@@ -92,16 +93,34 @@ final class GitChangesRepositoryImpl implements IGitChangesRepository {
     );
   }
 
-  /// The remote git would push [branch] to.
+  /// Throws a [GitFailedException] with what git said.
+  Future<String> _status(String root) async {
+    try {
+      return await _git.output(
+        root,
+        const <String>['status', '--porcelain=v1', '-z', '--untracked-files=all'],
+        // Git would write the dates it found into the index of the user.
+        variables: const <String, String>{'GIT_OPTIONAL_LOCKS': '0'},
+        timeout: _timeout,
+      );
+    } on io.ProcessException catch (error) {
+      throw GitFailedException(GitOperations.withoutPasswords(error.message));
+    } on TimeoutException {
+      throw const GitFailedException('');
+    }
+  }
+
+  /// The remote git would push [branch] to. One that is configured but has no name, like the URL
+  /// of a fork, is none: the commits must not go to another place instead.
   static String? _remoteOf(String? branch, Map<String, String> config, List<String> names) {
-    final wanted = <String?>[
+    final configured = <String?>[
       if (branch != null) config['branch.$branch.pushremote'],
       config['remote.pushdefault'],
       if (branch != null) config['branch.$branch.remote'],
-      'origin',
-      if (names.length == 1) names.single,
-    ];
-    return wanted.where(names.contains).firstOrNull;
+      // `.` is this repository: the branch follows another local one.
+    ].nonNulls.where((name) => name != '.').firstOrNull;
+    if (configured != null) return names.contains(configured) ? configured : null;
+    return names.contains('origin') ? 'origin' : (names.length == 1 ? names.single : null);
   }
 
   Future<GitRemote?> _remote(String root, String name) async {
@@ -131,7 +150,7 @@ final class GitChangesRepositoryImpl implements IGitChangesRepository {
     ]);
     // `<key>\n<value>\0`; sections and names come in small letters, branches as they are.
     return <String, String>{
-      for (final entry in '${result.stdout}'.split('\u0000'))
+      for (final entry in '${result?.stdout ?? ''}'.split('\u0000'))
         if (entry.indexOf('\n') case final end when end > 0)
           entry.substring(0, end): entry.substring(end + 1),
     };
@@ -143,9 +162,15 @@ final class GitChangesRepositoryImpl implements IGitChangesRepository {
   /// What git says, without the last line end; `null` when it fails.
   Future<String?> _line(String root, List<String> arguments) async {
     final result = await _run(root, arguments);
-    return result.exitCode == 0 ? '${result.stdout}'.trimRight() : null;
+    return result == null || result.exitCode != 0 ? null : '${result.stdout}'.trimRight();
   }
 
-  Future<io.ProcessResult> _run(String root, List<String> arguments) =>
-      _git.run(root, arguments, timeout: _timeout);
+  /// `null` when git takes too long; the status does too then, and tells it.
+  Future<io.ProcessResult?> _run(String root, List<String> arguments) async {
+    try {
+      return await _git.run(root, arguments, timeout: _timeout);
+    } on TimeoutException {
+      return null;
+    }
+  }
 }

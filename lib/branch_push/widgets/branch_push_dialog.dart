@@ -112,7 +112,12 @@ class _BranchPushDialogState extends State<BranchPushDialog> {
               FilledButton(
                 onPressed: isRunning
                     ? null
-                    : () => _controller.push(root, remote: remote.name, branch: branch),
+                    : () => _controller.push(
+                        root,
+                        remote: remote.name,
+                        branch: branch,
+                        head: widget.changes.head!,
+                      ),
                 child: Text(localization.pushAction),
               ),
             ],

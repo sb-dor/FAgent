@@ -167,6 +167,8 @@
   "pullRequestOpenPage": "Open the page",
   "pullRequestFailed": "The pull request was not created:",
   "pullRequestNotPrepared": "The commits could not be read:",
+  "errorBranchMoved": "The branch has new commits since this list was made. Close this window and look at them first.",
+  "pullRequestSameBranch": "This is the main branch",
   "errorGitFailed": "Git failed: {output}",
   "@errorGitFailed": {"placeholders": {"output": {"type": "String"}}},
   "errorGitSilent": "Git failed without saying why.",

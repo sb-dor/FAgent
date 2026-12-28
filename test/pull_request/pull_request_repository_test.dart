@@ -185,6 +185,34 @@ void main() {
     expect(await open(), Uri.parse('https://github.com/a/b/pull/3'));
   });
 
+  test('the main branch is no new branch', () async {
+    commit('a.txt', 'a');
+    final main = remote('main');
+    await expectLater(
+      open(withCli: false, newBranch: 'main'),
+      throwsA(isA<GitFailedException>().having((e) => e.output, 'output', contains('exists'))),
+    );
+    expect(remote('main'), main);
+  });
+
+  test('commits the user has not seen get no branch', () async {
+    commit('a.txt', 'a');
+    final shown = await changes();
+    commit('b.txt', 'b');
+    await expectLater(
+      repository.open(shown, base: 'main', title: 't', body: '', withCli: false, newBranch: 'x'),
+      throwsA(isA<BranchMovedException>()),
+    );
+    expect(repo.git(<String>['branch', '--show-current']).trim(), 'main');
+  });
+
+  test('a history that cannot be read is told in the words of git', () async {
+    commit('a.txt', 'a');
+    final shown = await changes();
+    repo.git(<String>['update-ref', '-d', 'refs/remotes/origin/main']);
+    await expectLater(repository.prepare(shown), throwsA(isA<GitFailedException>()));
+  });
+
   for (final name in const <String>['taken', 'bad name', '-x', 'a..b', '']) {
     test('git refuses the name "$name"', () async {
       repo.git(<String>['branch', 'taken']);
@@ -207,6 +235,7 @@ final class _FolderPush implements IBranchPushRepository {
     String root, {
     required String remote,
     required String branch,
+    required String head,
     Future<void>? cancelled,
   }) => _operations.run(root, <String>['push', '-q', _folder, 'refs/heads/$branch']);
 }

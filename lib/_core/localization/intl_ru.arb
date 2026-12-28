@@ -129,6 +129,8 @@
   "pullRequestOpenPage": "Открыть страницу",
   "pullRequestFailed": "Pull request не создан:",
   "pullRequestNotPrepared": "Не удалось прочитать коммиты:",
+  "errorBranchMoved": "В ветке появились новые коммиты с тех пор, как составлен этот список. Закройте окно и сначала посмотрите их.",
+  "pullRequestSameBranch": "Это основная ветка",
   "errorGitFailed": "Ошибка git: {output}",
   "errorGitSilent": "Git завершился с ошибкой без объяснения.",
   "errorGitCancelled": "Остановлено.",

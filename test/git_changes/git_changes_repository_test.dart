@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_code_agent/_core/git/git_command.dart';
+import 'package:flutter_code_agent/_core/git/git_exceptions.dart';
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
 import 'package:flutter_code_agent/git_changes/data/git_changes_repository.dart';
 import 'package:flutter_code_agent/git_changes/models/git_changes.dart';
@@ -188,5 +189,27 @@ void main() {
     final before = repo.gitFolderHashes();
     await read();
     expect(repo.gitFolderHashes(), before);
+  });
+
+  test('a remote without a name is not replaced by another one', () async {
+    addRemote();
+    repo
+      ..git(<String>['switch', '-qc', 'fork'])
+      ..git(<String>['config', 'branch.fork.pushRemote', 'https://github.com/fork/b.git']);
+    expect((await read()).remote, isNull);
+  });
+
+  test('a branch that follows a local one goes to origin', () async {
+    addRemote();
+    repo.git(<String>['switch', '-qc', 'mine', '--track', 'main']);
+    expect((await read()).remote?.name, 'origin');
+  });
+
+  test('a status git cannot read is told in its words', () async {
+    repo.write('.git/index', 'broken');
+    await expectLater(
+      repository.changes(repo.root),
+      throwsA(isA<GitFailedException>().having((e) => e.output, 'output', contains('index'))),
+    );
   });
 }

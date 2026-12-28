@@ -6,11 +6,13 @@ abstract interface class IBranchPushRepository {
   /// Pushes [branch] of the repository [root] to the branch of the same name on [remote], and lets
   /// it follow that one when it follows none. Never forced.
   ///
-  /// Throws a `GitFailedException` with what git or a hook said. [cancelled] stops git.
+  /// Throws a [BranchMovedException] when the branch is not at [head] any more, the last commit
+  /// the user has seen, and a [GitFailedException] with what git or a hook said. [cancelled] stops git.
   Future<void> push(
     String root, {
     required String remote,
     required String branch,
+    required String head,
     Future<void>? cancelled,
   });
 }
@@ -27,8 +29,11 @@ final class BranchPushRepositoryImpl implements IBranchPushRepository {
     String root, {
     required String remote,
     required String branch,
+    required String head,
     Future<void>? cancelled,
   }) async {
+    final now = await _operations.run(root, <String>['rev-parse', 'refs/heads/$branch']);
+    if (now.trim() != head) throw const BranchMovedException();
     final follows = await _follows(root, branch);
     await _operations.run(
       root,
@@ -37,6 +42,8 @@ final class BranchPushRepositoryImpl implements IBranchPushRepository {
       <String>[
         'push',
         '--no-force',
+        // Tags are not shown.
+        '--no-follow-tags',
         if (!follows) '--set-upstream',
         remote,
         'refs/heads/$branch:refs/heads/$branch',

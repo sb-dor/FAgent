@@ -42,7 +42,15 @@ class PullRequestForm with ChangeNotifier {
   bool isComplete({required bool withTitle}) =>
       (!withTitle || title.text.trim().isNotEmpty) &&
       base.text.trim().isNotEmpty &&
-      (!needsBranch || branch.text.trim().isNotEmpty);
+      (!needsBranch || branch.text.trim().isNotEmpty) &&
+      !isSameBranch;
+
+  /// The new branch would be the one the pull request goes into, or the one the commits are on.
+  bool get isSameBranch {
+    final name = branch.text.trim();
+    if (!needsBranch || name.isEmpty) return false;
+    return name == base.text.trim() || name == changes.mainBranch || name == changes.branch;
+  }
 
   /// Starts with [draft].
   void fill(PullRequestDraft draft) {

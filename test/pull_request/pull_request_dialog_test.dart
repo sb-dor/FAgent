@@ -39,6 +39,7 @@ void main() {
               GitChanges(
                 root: '/p',
                 files: const <GitFile>[],
+                head: 'a1b2c3d',
                 branch: branch,
                 mainBranch: main,
                 remote: origin,
@@ -100,6 +101,14 @@ void main() {
       expect(repository.opened.single.newBranch, 'mine');
     });
   }
+
+  testWidgets('the main branch is not a new one', (tester) async {
+    await open(tester, branch: 'main');
+    await tester.enterText(field('New branch'), 'main');
+    await tester.pump();
+    expect(find.text('This is the main branch'), findsOneWidget);
+    expect(canCreate(tester), isFalse);
+  });
 
   testWidgets('without gh the page opens, and nothing is asked twice', (tester) async {
     repository.draft = const PullRequestDraft(

@@ -30,20 +30,27 @@ final class BranchPushController extends StateController<BranchPushState>
   final IBranchPushRepository _repository;
   Completer<void>? _cancel;
 
-  /// Pushes [branch] of the repository [root] to [remote].
-  void push(String root, {required String remote, required String branch}) => handle(
-    () async {
-      final cancel = _cancel = Completer<void>();
-      setState(const BranchPushState.inProgress());
-      await _repository.push(root, remote: remote, branch: branch, cancelled: cancel.future);
-      setState(const BranchPushState.completed());
-    },
-    error: (error, stackTrace) async => setState(
-      error is GitCancelledException
-          ? const BranchPushState.initial()
-          : BranchPushState.error(error: error),
-    ),
-  );
+  /// Pushes [branch] of the repository [root], up to [head], to [remote].
+  void push(String root, {required String remote, required String branch, required String head}) =>
+      handle(
+        () async {
+          final cancel = _cancel = Completer<void>();
+          setState(const BranchPushState.inProgress());
+          await _repository.push(
+            root,
+            remote: remote,
+            branch: branch,
+            head: head,
+            cancelled: cancel.future,
+          );
+          setState(const BranchPushState.completed());
+        },
+        error: (error, stackTrace) async => setState(
+          error is GitCancelledException
+              ? const BranchPushState.initial()
+              : BranchPushState.error(error: error),
+        ),
+      );
 
   /// Stops the running push.
   void cancel() {

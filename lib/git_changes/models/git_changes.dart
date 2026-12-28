@@ -11,6 +11,7 @@ final class GitChanges {
   const GitChanges({
     required this.root,
     required this.files,
+    this.head,
     this.branch,
     this.mainBranch,
     this.remote,
@@ -26,6 +27,9 @@ final class GitChanges {
 
   /// The files that differ from the last commit.
   final List<GitFile> files;
+
+  /// The hash of the last commit; `null` without one.
+  final String? head;
 
   /// The branch that is checked out; `null` when a commit is ("detached HEAD").
   final String? branch;
@@ -65,8 +69,10 @@ final class GitChanges {
   bool get canPush =>
       remote != null &&
       branch != null &&
+      head != null &&
       (unpushedCount > 0 || (!isPublished && proposedCount > 0));
 
   /// There is something to propose, on a site whose pages FAgent knows.
-  bool get canPropose => remote != null && target?.forge != null && proposedCount > 0;
+  bool get canPropose =>
+      remote != null && head != null && target?.forge != null && proposedCount > 0;
 }

@@ -43,6 +43,7 @@ String errorText(GeneratedLocalization lcl, Object? error, {bool debug = kDebugM
       FlutterDoctorFailedException(:final output) => lcl.errorFlutterDoctorFailed(output),
       ChatBusyException() => lcl.errorChatBusy,
       FilesInUseException() => lcl.errorFilesInUse,
+      BranchMovedException() => lcl.errorBranchMoved,
       UnsavedFilesException() => lcl.errorUnsavedFiles,
       FilesChangedException(:final paths) => lcl.errorFilesChanged(paths.length),
       SnapshotsGoneException() => lcl.errorSnapshotsGone,

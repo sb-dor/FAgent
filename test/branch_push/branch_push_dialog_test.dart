@@ -35,6 +35,7 @@ void main() {
               GitChanges(
                 root: '/p',
                 files: const <GitFile>[],
+                head: 'a1b2c3d',
                 branch: branch,
                 mainBranch: 'main',
                 isPublished: isPublished,

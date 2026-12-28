@@ -20,3 +20,12 @@ final class GitCancelledException extends ExpectedException {
   @override
   String toString() => 'GitCancelledException: the command was stopped';
 }
+
+/// The branch is not where it was when its commits were shown, so they are not all of them.
+final class BranchMovedException extends ExpectedException {
+  /// Creates the exception.
+  const BranchMovedException();
+
+  @override
+  String toString() => 'The branch has moved since its commits were shown';
+}

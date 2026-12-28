@@ -185,6 +185,7 @@ void main() {
       const GitFailedException('lint'),
       const GitFailedException(''),
       const GitCancelledException(),
+      const BranchMovedException(),
       StateError('boom'),
     ];
     for (final error in errors) {
