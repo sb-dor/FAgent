@@ -18,7 +18,7 @@ import 'package:material_ui/material_ui.dart';
 
 enum _ProjectAction { reveal, settings, addToProject, remove }
 
-enum _ChatAction { rename, delete }
+enum _ChatAction { rename, fork, delete }
 
 enum _AddProjectAction { openFolder, newFlutter, clone }
 
@@ -80,6 +80,12 @@ class _WorkspaceSidebarState extends State<WorkspaceSidebar> {
               title: localization.chatRename,
               icon: Icons.edit_outlined,
             ),
+            if (_scope.canFork(session))
+              AppMenuItem<_ChatAction>(
+                value: _ChatAction.fork,
+                title: localization.chatFork,
+                icon: Icons.call_split,
+              ),
             AppMenuItem<_ChatAction>(
               value: _ChatAction.delete,
               title: localization.chatDelete,
@@ -94,6 +100,8 @@ class _WorkspaceSidebarState extends State<WorkspaceSidebar> {
     switch (action) {
       case _ChatAction.rename:
         setState(() => _renaming = session.id);
+      case _ChatAction.fork:
+        _scope.forkChat(session);
       case _ChatAction.delete:
         _scope.deleteChat(session).ignore();
       case null:

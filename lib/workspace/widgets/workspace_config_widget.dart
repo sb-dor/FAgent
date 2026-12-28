@@ -23,6 +23,7 @@ import 'package:flutter_code_agent/app_run/widgets/run_arguments_dialog.dart';
 import 'package:flutter_code_agent/app_settings/controller/app_settings_controller.dart';
 import 'package:flutter_code_agent/app_settings/models/app_settings.dart';
 import 'package:flutter_code_agent/app_settings/widgets/app_settings_config_widget.dart';
+import 'package:flutter_code_agent/chat_fork/controller/chat_fork_controller.dart';
 import 'package:flutter_code_agent/chat_notifications/widgets/chat_notifications_listener.dart';
 import 'package:flutter_code_agent/chat_search/widgets/chat_search_dialog.dart';
 import 'package:flutter_code_agent/code_view/controller/code_workspace.dart';
@@ -104,6 +105,9 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
 
   /// Renames and deletes chats from the sidebar.
   late final ChatActionsController chatActionsController;
+
+  /// Copies a chat; the copy opens.
+  late final ChatForkController chatForkController;
 
   /// Offers the app's rules to projects without `docs/rules`.
   late final ProjectRulesController projectRulesController;
@@ -210,6 +214,8 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
         queuedChats: dependencies.chatQueues,
       ),
     )..addListener(_onChatAction);
+    chatForkController = ChatForkController(repository: dependencies.chatForkRepository)
+      ..addListener(_onChatFork);
     projectRulesController = ProjectRulesController(repository: dependencies.projectRulesRepository)
       ..addListener(_onProjectRules);
     agentsController = AgentsController(repository: dependencies.agentsRepository)..watch();
@@ -320,6 +326,9 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
       ..dispose();
     chatActionsController
       ..removeListener(_onChatAction)
+      ..dispose();
+    chatForkController
+      ..removeListener(_onChatFork)
       ..dispose();
     projectRulesController
       ..removeListener(_onProjectRules)
@@ -893,6 +902,34 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
 
   /// Names chat [sessionId] [title] from the sidebar; an empty name changes nothing.
   void renameChat(int sessionId, String title) => chatActionsController.rename(sessionId, title);
+
+  /// Whether [chat] can be copied: its agent has it and copies chats.
+  bool canFork(ChatSession chat) =>
+      chat.hasAgentSession &&
+      agentsController.agents.any((agent) => agent.id == chat.agentId && agent.canFork);
+
+  /// Copies [chat] into a new one that goes on from its end, and opens that.
+  void forkChat(ChatSession chat) {
+    final localization = Localization.of(context);
+    chatForkController.fork(
+      projectId: chat.projectId,
+      sessionId: chat.id,
+      title: localization.chatForkTitle(
+        chat.title.isEmpty ? localization.untitledChat : chat.title,
+      ),
+    );
+  }
+
+  void _onChatFork() {
+    switch (chatForkController.state) {
+      case ChatFork$CompletedState(:final projectId, :final sessionId):
+        openChat(projectId, sessionId);
+      case ChatFork$ErrorState(:final error):
+        _showMessage(errorText(Localization.of(context), error));
+      default:
+        break;
+    }
+  }
 
   /// Asks, then deletes [chat] with its history.
   Future<void> deleteChat(ChatSession chat) async {

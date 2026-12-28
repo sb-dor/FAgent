@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_code_agent/_core/acp/agent_hub_types.dart';
 import 'package:flutter_code_agent/_core/acp/session_status.dart';
 import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/_core/widget/status.dart';
@@ -16,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/memory_agents_repository.dart';
+import '../support/memory_chat_fork_repository.dart';
 import '../support/test_app.dart';
 
 /// Lets drift's real-async work finish, then rebuilds.
@@ -50,12 +52,13 @@ void main() {
       .insert(ProjectsTableCompanion.insert(path: '/work/$name', name: name));
 
   /// Inserts a chat updated [minutes] after midnight and returns its id.
-  Future<int> addChat(int projectId, String title, {int minutes = 0}) => database
+  Future<int> addChat(int projectId, String title, {int minutes = 0, String? acpId}) => database
       .into(database.sessionsTable)
       .insert(
         SessionsTableCompanion.insert(
           projectId: projectId,
           agentId: 'claude',
+          acpSessionId: Value<String?>(acpId),
           title: Value<String>(title),
           updatedAt: Value<DateTime>(DateTime(2026, 10, 28).add(Duration(minutes: minutes))),
         ),
@@ -414,6 +417,64 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Rename'), findsOneWidget);
+      await disposeTestApp(tester, dependencies);
+    });
+
+    testWidgets('Fork copies the chat and opens the copy', (tester) async {
+      useWindow(tester, 1280, 800);
+      late int chat;
+      await tester.runAsync(() async {
+        chat = await addChat(await addProject('avera-hotel'), 'Booking screen', acpId: 's0');
+      });
+      await pumpSidebar(tester);
+      await rightClick(tester, 'Booking screen');
+      await tester.tap(find.text('Fork'));
+      await settle(tester);
+      await settle(tester);
+
+      final forks = dependencies.chatForkRepository as MemoryChatForkRepository;
+      expect(forks.forks, <(int, String)>[(chat, 'Booking screen (fork)')]);
+      final open = scopeOf(tester).dataController.sessionId;
+      expect(open, isNot(chat));
+      expect(await tester.runAsync(() => titleOf(open!)), 'Booking screen (fork)');
+      await disposeTestApp(tester, dependencies);
+    });
+
+    testWidgets('a fork that fails says why and opens nothing', (tester) async {
+      useWindow(tester, 1280, 800);
+      await tester.runAsync(
+        () async => addChat(await addProject('avera-hotel'), 'Booking screen', acpId: 's0'),
+      );
+      (dependencies.chatForkRepository as MemoryChatForkRepository).error =
+          const AgentBusyException();
+      await pumpSidebar(tester);
+      await rightClick(tester, 'Booking screen');
+      await tester.tap(find.text('Fork'));
+      await settle(tester);
+
+      expect(find.text('The agent is still working in this chat. Stop it first.'), findsOneWidget);
+      expect(scopeOf(tester).dataController.sessionId, isNull);
+      await disposeTestApp(tester, dependencies);
+    });
+
+    testWidgets('no Fork without a message, or for an agent that cannot', (tester) async {
+      useWindow(tester, 1280, 800);
+      await tester.runAsync(() async {
+        final project = await addProject('avera-hotel');
+        await addChat(project, 'Empty');
+        final other = await addChat(project, 'Other agent', acpId: 's0');
+        await (database.update(database.sessionsTable)..where((s) => s.id.equals(other))).write(
+          const SessionsTableCompanion(agentId: Value<String>('gemini')),
+        );
+      });
+      await pumpSidebar(tester);
+      for (final title in <String>['Empty', 'Other agent']) {
+        await rightClick(tester, title);
+        expect(find.text('Rename'), findsOneWidget);
+        expect(find.text('Fork'), findsNothing);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+      }
       await disposeTestApp(tester, dependencies);
     });
 
