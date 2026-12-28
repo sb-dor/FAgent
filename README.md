@@ -89,7 +89,15 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
 - **Notifications** of macOS while FAgent is in the background: an agent finished, waits for you or
   stopped. A click opens its chat.
 - Mention files with `@`, drop files and images into the chat, queue the next message with ⌘↵ while
-  the agent is still working, stop a turn.
+  the agent is still working, stop a turn. **Send now** on a queued message puts it into the running
+  turn: the agent interrupts its answer for it (Claude Code and Codex).
+- **Subagents** of Claude Code take one row each, with their state and number of steps; a click shows what
+  they did.
+- **The next message, suggested** by Claude Code after its answer: gray in the empty field, Tab takes it.
+  A switch in Settings turns it off.
+- **Fork a chat** from its menu: a new chat goes on from the end of this one with the same context, and
+  this one stays as it is. The agent has to support it, as Claude Code and Codex do. Files changed in the
+  copied part are restored from the first chat.
 - Projects, chats and messages are kept locally (drift); a chat continues where it stopped with ACP
   `session/load` when the agent supports it. Search your chats.
 

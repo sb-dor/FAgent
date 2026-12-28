@@ -36,15 +36,15 @@ so the feed groups them when it is folded. The fork is a feature of its own, `li
 
 ## Tasks
 
-- [ ] 1. `parentToolCallId` of a call; text around calls of a subagent stays one message.
-- [ ] 2. `groupFeed`: `SubagentEntry`, nested; the row in the feed.
-- [ ] 3. `AgentHub.steer`, `canSteer`.
-- [ ] 4. The queue: `sendNow`; the button and its tooltip.
-- [ ] 5. The setting; `_meta` of the session; the suggestion in the live session and in the chat.
-- [ ] 6. The composer: gray text, Tab.
-- [ ] 7. `AgentHub.fork`; `canFork` of an agent.
-- [ ] 8. `lib/chat_fork/`; "Fork" in the chat's menu.
-- [ ] 9. Review, full suite, build, README, `docs/PLAN.md`.
+- [x] 1. `parentToolCallId` of a call; text around calls of a subagent stays one message.
+- [x] 2. `groupFeed`: `SubagentEntry`, nested; the row in the feed.
+- [x] 3. `AgentHub.steer`, `canSteer`.
+- [x] 4. The queue: `sendNow`; the button and its tooltip.
+- [x] 5. The setting; `_meta` of the session; the suggestion in the live session and in the chat.
+- [x] 6. The composer: gray text, Tab.
+- [x] 7. `AgentHub.fork`; `canFork` of an agent.
+- [x] 8. `lib/chat_fork/`; "Fork" in the chat's menu.
+- [x] 9. Review, full suite, build, README, `docs/PLAN.md`.
 
 ## Review focus
 
