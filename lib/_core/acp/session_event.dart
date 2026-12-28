@@ -35,6 +35,10 @@ abstract final class SessionEventKind {
 
   /// Files changed during a turn.
   static const String turnFiles = 'turn_files';
+
+  /// The user took changes of the chat back; payload holds the `root` of the work tree and its
+  /// `files` (`path`, `status`, and the version `before` and `after`, `null` for no file).
+  static const String restoredFiles = 'restored_files';
 }
 
 /// {@template session_event}

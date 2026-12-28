@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' as io;
 
 import 'package:characters/characters.dart';
 import 'package:dart_acp_sdk/dart_acp_sdk.dart' hide Error;
@@ -18,6 +19,7 @@ import 'package:flutter_code_agent/_core/acp/permission_broker.dart';
 import 'package:flutter_code_agent/_core/acp/prompt_images.dart';
 import 'package:flutter_code_agent/_core/acp/question_form.dart';
 import 'package:flutter_code_agent/_core/acp/raw_acp_message.dart';
+import 'package:flutter_code_agent/_core/acp/restored_files.dart';
 import 'package:flutter_code_agent/_core/acp/session_context.dart';
 import 'package:flutter_code_agent/_core/acp/session_event.dart';
 import 'package:flutter_code_agent/_core/acp/session_event_store.dart';
@@ -26,6 +28,7 @@ import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
 import 'package:l/l.dart';
 import 'package:meta/meta.dart';
+import 'package:path/path.dart' as p;
 
 export 'package:flutter_code_agent/_core/acp/agent_hub_types.dart';
 export 'package:flutter_code_agent/_core/acp/app_tool_permission.dart';
@@ -177,6 +180,57 @@ final class AgentHub {
   /// Chats with a turn or setup in flight.
   Future<List<LiveSession>> busySessions() async =>
       (await liveSessions).where((s) => s.status.value.isBusy).toList();
+
+  /// The actions of [whileIdle] that run now; a turn in their folder waits for them.
+  final List<({String root, Future<void> done})> _filesHeld =
+      <({String root, Future<void> done})>[];
+
+  List<Future<void>> _heldIn(String folder) => <Future<void>>[
+    for (final held in _filesHeld)
+      if (_overlap(held.root, folder)) held.done,
+  ];
+
+  static bool _overlap(String a, String b) =>
+      p.equals(a, b) || p.isWithin(a, b) || p.isWithin(b, a);
+
+  /// Runs [action], which changes files in [folder], while no agent works there: a prompt sent
+  /// meanwhile waits for it.
+  ///
+  /// Throws [FilesInUseException], and does not run it, when an agent already works in [folder], in
+  /// a folder inside it or in one around it.
+  Future<T> whileIdle<T>(String folder, Future<T> Function() action) async {
+    final root = _resolved(folder);
+    while (true) {
+      _checkNotDisposed();
+      final here = <LiveSession>[
+        for (final live in _opened.values)
+          if (_overlap(root, _resolved(live.cwd))) live,
+      ];
+      if (here.any((live) => live.status.value.isBusy)) throw const FilesInUseException();
+      // A turn that has ended may still be listing the files it changed.
+      final ending = <Future<void>>[..._heldIn(root), for (final live in here) ?live.turn];
+      if (ending.isEmpty) break;
+      await ending.wait;
+    }
+    // Nothing was awaited since the check, so no turn has started.
+    final done = Completer<void>();
+    final held = (root: root, done: done.future);
+    _filesHeld.add(held);
+    try {
+      return await action();
+    } finally {
+      _filesHeld.remove(held);
+      done.complete();
+    }
+  }
+
+  static String _resolved(String folder) {
+    try {
+      return io.Directory(folder).resolveSymbolicLinksSync();
+    } on io.FileSystemException {
+      return p.normalize(folder);
+    }
+  }
 
   // --- Sessions ----------------------------------------------------------------
 
@@ -370,6 +424,12 @@ final class AgentHub {
     live.preparingTurn.value = true;
     try {
       if (previous != null) await previous;
+      if (_filesHeld.isNotEmpty) {
+        final cwd = _resolved(live.cwd);
+        for (var held = _heldIn(cwd); held.isNotEmpty; held = _heldIn(cwd)) {
+          await held.wait;
+        }
+      }
       for (final observer in _observers) {
         tokens.add(
           await observer.beforeTurn(live).catchError((Object error) {
@@ -393,6 +453,11 @@ final class AgentHub {
       }
       final blocks = live.lastPrompt;
       if (blocks == null) return;
+      // Only now: files may have been restored while this turn waited.
+      blocks.removeWhere(isRestoredFilesResource);
+      if (restoredFilesNote(live.store.eventsView) case final note?) {
+        blocks.insert(text.isEmpty ? 0 : 1, note);
+      }
       final request = PromptRequest.fromJson(<String, Object?>{
         'sessionId': live.acpSessionId,
         'prompt': <Map<String, Object?>>[for (final block in blocks) promptBlockForAgent(block)],
@@ -1255,6 +1320,9 @@ final class AgentHub {
     if (_disposing) return;
     // From here on no new chat, prompt, login or agent start is accepted.
     _disposing = true;
+    // Files may be half way back, and their journal must learn of it.
+    await <Future<void>>[for (final held in _filesHeld) held.done].wait
+        .timeout(const Duration(seconds: 10), onTimeout: () => const <void>[]);
     final sessions = await liveSessions;
     for (final live in sessions) {
       if (live.status.value == SessionStatus.running ||

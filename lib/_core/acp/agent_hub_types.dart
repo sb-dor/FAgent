@@ -63,3 +63,12 @@ final class BypassNotAllowedException extends ExpectedException {
   @override
   String toString() => 'BypassNotAllowedException: bypassPermissions is not allowed for this chat';
 }
+
+/// The files of a project were left alone: an agent works there ([AgentHub.whileIdle]).
+final class FilesInUseException extends ExpectedException {
+  /// Creates the exception.
+  const FilesInUseException();
+
+  @override
+  String toString() => 'FilesInUseException: an agent works in this project';
+}
