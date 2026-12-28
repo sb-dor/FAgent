@@ -268,7 +268,7 @@ void main() {
     git.next = ahead();
     await pump(tester);
     expect(field(), findsNothing);
-    expect(find.text('→ github.com/a/b'), findsOneWidget);
+    expect(find.text('feature  →  github.com/a/b'), findsOneWidget);
     await tester.tap(button('Push · 1'));
     await settle(tester);
     final before = git.folders.length;
@@ -306,7 +306,7 @@ void main() {
 
   testWidgets('without a remote there is no push', (tester) async {
     await pump(tester);
-    expect(find.text('→ no remote'), findsOneWidget);
+    expect(find.text('main  →  no remote'), findsOneWidget);
     expect(button('Push'), findsNothing);
     expect(button('Create pull request'), findsNothing);
     await disposeTestApp(tester, dependencies);

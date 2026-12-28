@@ -44,18 +44,17 @@ class BranchBar extends StatelessWidget {
           children: <Widget>[
             Icon(Icons.commit, size: 14, color: colors.muted),
             const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                branch ?? localization.gitDetachedHead,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: branch == null ? small : AppText.mono(context, size: 12),
-              ),
-            ),
-            const SizedBox(width: 6),
             Expanded(
-              child: Text(
-                '→ ${remote?.address ?? localization.gitNoRemote}',
+              child: Text.rich(
+                TextSpan(
+                  children: <InlineSpan>[
+                    TextSpan(
+                      text: branch ?? localization.gitDetachedHead,
+                      style: branch == null ? null : AppText.mono(context, size: 12),
+                    ),
+                    TextSpan(text: '  →  ${remote?.address ?? localization.gitNoRemote}'),
+                  ],
+                ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: small,

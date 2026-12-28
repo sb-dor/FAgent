@@ -45,7 +45,7 @@ class CommitSubjects extends StatelessWidget {
                       subject,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: small,
+                      style: small?.copyWith(color: colors.text),
                     ),
                   ),
                 if (count > subjects.length)

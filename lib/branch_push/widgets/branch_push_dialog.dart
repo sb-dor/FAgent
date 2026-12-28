@@ -1,5 +1,6 @@
 import 'package:control/control.dart';
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
+import 'package:flutter_code_agent/_core/design/app_theme.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
 import 'package:flutter_code_agent/_core/widget/git_error.dart';
 import 'package:flutter_code_agent/branch_push/controller/branch_push_controller.dart';
@@ -65,6 +66,7 @@ class _BranchPushDialogState extends State<BranchPushDialog> {
         return PopScope(
           canPop: !isRunning,
           child: AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.large)),
             title: Text(localization.pushTitle(remote.name)),
             content: SizedBox(
               width: 480,

@@ -3,6 +3,7 @@ import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
 import 'package:flutter_code_agent/_core/widget/compact_button.dart';
 import 'package:flutter_code_agent/_core/widget/git_error.dart';
+import 'package:flutter_code_agent/_core/widget/outlined_input.dart';
 import 'package:flutter_code_agent/commit_creation/controller/commit_controller.dart';
 import 'package:flutter_code_agent/commit_creation/widgets/controllers/commit_draft.dart';
 import 'package:flutter_code_agent/git_changes/models/git_file.dart';
@@ -70,12 +71,9 @@ class CommitPanel extends StatelessWidget {
               readOnly: _isRunning,
               minLines: 1,
               maxLines: 5,
-              style: small,
-              decoration: InputDecoration(
-                hintText: localization.commitMessageHint,
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              ),
+              style: small?.copyWith(color: colors.text),
+              decoration: outlinedInput(context, hint: localization.commitMessageHint),
+              cursorColor: colors.accent,
             ),
           ),
           if (secrets.isNotEmpty)

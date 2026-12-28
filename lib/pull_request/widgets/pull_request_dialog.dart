@@ -1,7 +1,9 @@
 import 'package:control/control.dart';
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
+import 'package:flutter_code_agent/_core/design/app_theme.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
 import 'package:flutter_code_agent/_core/widget/git_error.dart';
+import 'package:flutter_code_agent/_core/widget/outlined_input.dart';
 import 'package:flutter_code_agent/git_changes/models/git_changes.dart';
 import 'package:flutter_code_agent/git_changes/widgets/commit_subjects.dart';
 import 'package:flutter_code_agent/git_changes/widgets/git_place_row.dart';
@@ -108,6 +110,7 @@ class _PullRequestDialogState extends State<PullRequestDialog> {
     return PopScope(
       canPop: !isRunning,
       child: AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.large)),
         title: Text(localization.pullRequestTitle),
         content: SizedBox(
           width: 520,
@@ -196,7 +199,9 @@ class _PullRequestFields extends StatelessWidget {
         enabled: enabled,
         minLines: lines,
         maxLines: lines == 1 ? 1 : lines * 2,
-        decoration: InputDecoration(labelText: label, isDense: true),
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: context.colors.text),
+        cursorColor: context.colors.accent,
+        decoration: outlinedInput(context, label: label),
       ),
     );
     return Column(
