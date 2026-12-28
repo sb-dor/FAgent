@@ -3,6 +3,7 @@ import 'package:flutter_code_agent/_core/acp/session_status.dart';
 import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/_core/widget/diff_view.dart';
 import 'package:flutter_code_agent/changes_pane/models/changed_file.dart';
+import 'package:flutter_code_agent/changes_pane/models/changes_entry.dart';
 import 'package:flutter_code_agent/changes_pane/widgets/changes_view.dart';
 import 'package:flutter_code_agent/chat/models/chat_handle.dart';
 import 'package:flutter_code_agent/chat/models/chat_item.dart';
@@ -42,7 +43,7 @@ void main() {
     ValueChanged<String>? onOpenFile,
   }) => testApp(
     ChangesView(
-      files: changes ?? files,
+      entries: mergeChanges(changes ?? files, null, projectRoot: '/p'),
       projectRoot: '/p',
       selectedPath: selected,
       onSelect: onSelect ?? (_) {},

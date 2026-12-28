@@ -27,8 +27,10 @@ import 'package:flutter_code_agent/code_view/controller/code_workspace.dart';
 import 'package:flutter_code_agent/code_view/data/code_files_repository.dart';
 import 'package:flutter_code_agent/code_view/data/code_view_state_repository.dart';
 import 'package:flutter_code_agent/code_view/data/dart_analysis_repository.dart';
+import 'package:flutter_code_agent/commit_creation/data/commit_repository.dart';
 import 'package:flutter_code_agent/flutter_sdk/data/flutter_sdk_repository.dart';
 import 'package:flutter_code_agent/flutter_sdk/data/flutter_sdk_repository_impl.dart';
+import 'package:flutter_code_agent/git_changes/data/git_changes_repository.dart';
 import 'package:flutter_code_agent/initialization/models/dependencies.dart';
 import 'package:flutter_code_agent/mcp_servers/data/mcp_probe.dart';
 import 'package:flutter_code_agent/mcp_servers/data/mcp_servers_repository.dart';
@@ -50,8 +52,10 @@ import 'fake_project_rules.dart';
 import 'flutter_version_runner.dart';
 import 'memory_agents_repository.dart';
 import 'memory_code_view_state_repository.dart';
+import 'memory_commit_repository.dart';
 import 'memory_dart_analysis_repository.dart';
 import 'memory_devices_repository.dart';
+import 'memory_git_changes_repository.dart';
 import 'memory_permission_rules_repository.dart';
 import 'memory_project_creation_repository.dart';
 import 'memory_project_opening_repository.dart';
@@ -118,6 +122,8 @@ Dependencies testDependencies({
   IProjectRulesRepository? projectRulesRepository,
   UrlOpener? openUrl,
   ITurnRestoreRepository? turnRestoreRepository,
+  IGitChangesRepository? gitChangesRepository,
+  ICommitRepository? commitRepository,
 }) {
   final database = AppDatabase(NativeDatabase.memory());
   const environment = ShellEnvironment(<String, String>{'PATH': '/usr/bin:/bin'});
@@ -153,6 +159,8 @@ Dependencies testDependencies({
     ..agentOptionsCatalog = AgentOptionsCatalogImpl(database: database)
     ..agentHub = hub
     ..turnRestoreRepository = turnRestoreRepository ?? MemoryTurnRestoreRepository()
+    ..gitChangesRepository = gitChangesRepository ?? MemoryGitChangesRepository()
+    ..commitRepository = commitRepository ?? MemoryCommitRepository()
     ..chatQueues = ChatQueueRegistry(
       create: (sessionId) => ChatQueueController(
         sessionId: sessionId,

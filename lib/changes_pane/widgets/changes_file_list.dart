@@ -3,6 +3,7 @@ import 'package:flutter_code_agent/_core/design/app_text.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
 import 'package:flutter_code_agent/changes_pane/models/changed_file.dart';
+import 'package:flutter_code_agent/changes_pane/models/changes_entry.dart';
 import 'package:flutter_code_agent/chat/models/tool_row_label.dart';
 import 'package:flutter_code_agent/chat/widgets/tool_path_text.dart';
 import 'package:flutter_code_agent/turn_files/models/file_change_kind.dart';
@@ -11,23 +12,28 @@ import 'package:material_ui/material_ui.dart';
 
 /// {@template changes_file_list}
 /// The files of the Changes tab: name (mono) with its folder (muted), what happened to the file
-/// and the `+N −M` of its diffs. The [selected] row is highlighted.
+/// and the `+N −M` of its diffs. The [selected] row is highlighted. The files other than those of
+/// the chat follow under a heading.
+///
+/// With [isChecked] a file that can be committed has a checkbox.
 /// {@endtemplate}
 class ChangesFileList extends StatelessWidget {
   /// {@macro changes_file_list}
   const ChangesFileList({
-    required this.files,
+    required this.entries,
     required this.counters,
     required this.selected,
     required this.projectRoot,
     required this.onSelect,
+    this.isChecked,
+    this.onToggle,
     super.key,
   });
 
   /// Files in display order.
-  final List<ChangedFile> files;
+  final List<ChangesEntry> entries;
 
-  /// `+N −M` of each of [files]; `null` for a file without diffs.
+  /// `+N −M` of each of [entries]; `null` for a file without diffs.
   final List<({int added, int removed})?> counters;
 
   /// Absolute path of the highlighted file.
@@ -39,38 +45,109 @@ class ChangesFileList extends StatelessWidget {
   /// Called with the path of the tapped file.
   final ValueChanged<String> onSelect;
 
+  /// Whether a file goes into the commit; `null` when nothing can be committed here.
+  final bool Function(ChangesEntry entry)? isChecked;
+
+  /// Called when the checkbox of a file is clicked; `null` disables them.
+  final ValueChanged<ChangesEntry>? onToggle;
+
   @override
-  Widget build(BuildContext context) => ListView.builder(
-    shrinkWrap: true,
-    padding: const EdgeInsets.all(8),
-    itemCount: files.length,
-    itemBuilder: (context, index) => _FileRow(
-      file: files[index],
-      counter: counters[index],
-      selected: files[index].path == selected,
-      projectRoot: projectRoot,
-      onTap: () => onSelect(files[index].path),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final others = entries.indexWhere((entry) => !entry.ofChat);
+    return ListView.builder(
+      shrinkWrap: true,
+      padding: const EdgeInsets.all(8),
+      itemCount: entries.length + (others < 0 ? 0 : 1),
+      itemBuilder: (context, row) {
+        if (row == others) {
+          return Padding(
+            padding: EdgeInsets.fromLTRB(10, row == 0 ? 2 : 10, 10, 4),
+            child: Text(
+              Localization.of(context).changesOther,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(color: context.colors.muted),
+            ),
+          );
+        }
+        final index = others < 0 || row < others ? row : row - 1;
+        final entry = entries[index];
+        return _FileRow(
+          entry: entry,
+          counter: counters[index],
+          selected: entry.file.path == selected,
+          projectRoot: projectRoot,
+          onTap: () => onSelect(entry.file.path),
+          leading: isChecked == null
+              ? null
+              : _CommitCheckbox(
+                  entry: entry,
+                  isChecked: isChecked!(entry),
+                  onToggle: onToggle == null ? null : () => onToggle!(entry),
+                ),
+        );
+      },
+    );
+  }
+}
+
+/// The checkbox of a file, or why it has none.
+class _CommitCheckbox extends StatelessWidget {
+  const _CommitCheckbox({required this.entry, required this.isChecked, required this.onToggle});
+
+  final ChangesEntry entry;
+  final bool isChecked;
+  final VoidCallback? onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final localization = Localization.of(context);
+    final colors = context.colors;
+    final git = entry.git;
+    return SizedBox.square(
+      dimension: 28,
+      child: git == null || git.isConflict
+          ? Tooltip(
+              message: git == null
+                  ? localization.changesNothingToCommit
+                  : localization.changesConflict,
+              child: Icon(
+                git == null ? Icons.check : Icons.call_split,
+                size: 14,
+                color: git == null ? colors.muted : colors.danger,
+              ),
+            )
+          : Transform.scale(
+              scale: 0.8,
+              child: Checkbox(
+                value: isChecked,
+                onChanged: onToggle == null ? null : (_) => onToggle!(),
+                semanticLabel: entry.file.path,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+            ),
+    );
+  }
 }
 
 class _FileRow extends StatelessWidget {
   const _FileRow({
-    required this.file,
+    required this.entry,
     required this.counter,
     required this.selected,
     required this.projectRoot,
     required this.onTap,
+    required this.leading,
   });
 
-  final ChangedFile file;
+  final ChangesEntry entry;
   final ({int added, int removed})? counter;
   final bool selected;
   final String projectRoot;
   final VoidCallback onTap;
+  final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
+    final file = entry.file;
     final colors = context.colors;
     final radius = BorderRadius.circular(AppRadius.small);
     final counter = this.counter;
@@ -89,15 +166,25 @@ class _FileRow extends StatelessWidget {
           borderRadius: radius,
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            padding: leading == null
+                ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)
+                : const EdgeInsets.fromLTRB(2, 1, 10, 1),
             child: Row(
               children: <Widget>[
+                if (leading case final leading?) ...<Widget>[leading, const SizedBox(width: 2)],
                 Expanded(
                   child: ToolPathText(
                     label: toolRowLabel(title: '', path: file.path, projectRoot: projectRoot),
                   ),
                 ),
                 const SizedBox(width: 8),
+                if (entry.git?.isSecret ?? false) ...<Widget>[
+                  Tooltip(
+                    message: Localization.of(context).changesLooksSecret,
+                    child: Icon(Icons.key, size: 14, color: colors.warn),
+                  ),
+                  const SizedBox(width: 6),
+                ],
                 Text(
                   fileChangeLabel(Localization.of(context), kind),
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(color: colors.muted),

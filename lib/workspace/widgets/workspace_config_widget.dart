@@ -28,7 +28,9 @@ import 'package:flutter_code_agent/chat_search/widgets/chat_search_dialog.dart';
 import 'package:flutter_code_agent/code_view/controller/code_workspace.dart';
 import 'package:flutter_code_agent/code_view/models/code_view_state.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_quick_open.dart';
+import 'package:flutter_code_agent/commit_creation/controller/commit_controller.dart';
 import 'package:flutter_code_agent/file_mention/data/project_files_repository.dart';
+import 'package:flutter_code_agent/git_changes/controller/git_changes_controller.dart';
 import 'package:flutter_code_agent/initialization/models/dependencies.dart';
 import 'package:flutter_code_agent/project_creation/controller/project_creation_controller.dart';
 import 'package:flutter_code_agent/project_creation/widgets/add_member_dialog.dart';
@@ -53,6 +55,7 @@ import 'package:flutter_code_agent/workspace/controller/project_files_controller
 import 'package:flutter_code_agent/workspace/models/workspace_layout.dart';
 import 'package:flutter_code_agent/workspace/widgets/controllers/pending_chat_draft.dart';
 import 'package:flutter_code_agent/workspace/widgets/controllers/workspace_data_controller.dart';
+import 'package:flutter_code_agent/workspace/widgets/controllers/workspace_git_link.dart';
 import 'package:flutter_code_agent/workspace/widgets/controllers/workspace_run_link.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_sidebar_order.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_widget.dart';
@@ -136,6 +139,13 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
   late final ProjectFilesController projectFilesController;
 
   final WorkspaceDataController dataController = WorkspaceDataController();
+
+  /// The repository of the selected project, and the commit the user started from Changes.
+  late final GitChangesController gitChangesController;
+  late final CommitController commitController;
+
+  /// Ties the repository to the window, and keeps the commits being prepared.
+  late final WorkspaceGitLink gitLink;
 
   /// The run of the selected project and its ties to the selected chat.
   late final WorkspaceRunLink runLink;
@@ -227,6 +237,16 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
       selectedDevice: () => selectedDevice,
       isPreview: runIsPreview,
     );
+    gitChangesController = GitChangesController(repository: dependencies.gitChangesRepository);
+    commitController = CommitController(repository: dependencies.commitRepository);
+    gitLink = WorkspaceGitLink(
+      data: dataController,
+      changes: gitChangesController,
+      commit: commitController,
+      projects: projectsController,
+      savedFiles: dependencies.codeViews,
+      projectRoot: () => selectedProject?.path,
+    );
     skillLibraryController = SkillLibraryController(repository: dependencies.skillsRepository);
     projectFilesController = ProjectFilesController(
       repository: ProjectFilesRepositoryImpl(environment: dependencies.shellEnvironment),
@@ -262,6 +282,9 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
   void dispose() {
     settingsController.removeListener(_followClosingLabels);
     runLink.dispose();
+    gitLink.dispose();
+    gitChangesController.dispose();
+    commitController.dispose();
     projectsController
       ..removeListener(_followCodeWorkspace)
       ..removeListener(_followSkills)

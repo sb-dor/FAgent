@@ -4,6 +4,7 @@ import 'package:flutter_code_agent/_core/app_mcp/app_mcp_server.dart';
 import 'package:flutter_code_agent/_core/app_mcp/app_mcp_tokens.dart';
 import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/_core/drop_zone/drop_zone.dart';
+import 'package:flutter_code_agent/_core/git/git_operations.dart';
 import 'package:flutter_code_agent/_core/notifications/system_notifications.dart';
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
 import 'package:flutter_code_agent/_core/telemetry/telemetry.dart';
@@ -20,7 +21,9 @@ import 'package:flutter_code_agent/chat/controller/chat_queue_controller.dart';
 import 'package:flutter_code_agent/code_view/controller/code_workspace.dart';
 import 'package:flutter_code_agent/code_view/data/code_files_repository.dart';
 import 'package:flutter_code_agent/code_view/data/code_view_state_repository.dart';
+import 'package:flutter_code_agent/commit_creation/data/commit_repository.dart';
 import 'package:flutter_code_agent/flutter_sdk/data/flutter_sdk_repository.dart';
+import 'package:flutter_code_agent/git_changes/data/git_changes_repository.dart';
 import 'package:flutter_code_agent/initialization/widget/dependencies_scope.dart';
 import 'package:flutter_code_agent/mcp_servers/data/mcp_probe.dart';
 import 'package:flutter_code_agent/mcp_servers/data/mcp_servers_repository.dart';
@@ -106,6 +109,15 @@ class Dependencies {
 
   /// Takes back what a chat did to the files of its project.
   late final ITurnRestoreRepository turnRestoreRepository;
+
+  /// Runs the git commands the user starts; ends them when the app closes.
+  late final GitOperations gitOperations;
+
+  /// Reads the repositories of the projects.
+  late final IGitChangesRepository gitChangesRepository;
+
+  /// Commits the files the user chose.
+  late final ICommitRepository commitRepository;
 
   /// Agent processes and the runtime state of every chat.
   late final AgentHub agentHub;

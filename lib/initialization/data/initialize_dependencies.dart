@@ -13,6 +13,7 @@ import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/_core/drop_zone/drop_zone.dart';
 import 'package:flutter_code_agent/_core/flutter_daemon/flutter_executable.dart';
 import 'package:flutter_code_agent/_core/git/git_command.dart';
+import 'package:flutter_code_agent/_core/git/git_operations.dart';
 import 'package:flutter_code_agent/_core/notifications/system_notifications.dart';
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
 import 'package:flutter_code_agent/_core/utils/error_util.dart';
@@ -33,7 +34,9 @@ import 'package:flutter_code_agent/code_view/controller/code_workspace.dart';
 import 'package:flutter_code_agent/code_view/data/code_files_repository.dart';
 import 'package:flutter_code_agent/code_view/data/code_view_state_repository.dart';
 import 'package:flutter_code_agent/code_view/data/dart_analysis_repository.dart';
+import 'package:flutter_code_agent/commit_creation/data/commit_repository.dart';
 import 'package:flutter_code_agent/flutter_sdk/data/flutter_sdk_repository_impl.dart';
+import 'package:flutter_code_agent/git_changes/data/git_changes_repository.dart';
 import 'package:flutter_code_agent/initialization/data/error_log_step.dart';
 import 'package:flutter_code_agent/initialization/data/platform_initialization.dart';
 import 'package:flutter_code_agent/initialization/models/dependencies.dart';
@@ -311,6 +314,20 @@ final Map<String, InitializationStep> _initializationSteps = <String, Initializa
         snapshots: dependencies.gitSnapshots,
         unsavedFiles: dependencies.codeViews,
       ),
+  // After the code views, like the restore: a commit takes the files as they are on the disk.
+  'Create git repositories': (dependencies) {
+    final operations = GitOperations(environment: dependencies.shellEnvironment);
+    dependencies
+      ..gitOperations = operations
+      ..gitChangesRepository = GitChangesRepositoryImpl(
+        git: GitCommand(environment: dependencies.shellEnvironment),
+      )
+      ..commitRepository = CommitRepositoryImpl(
+        operations: operations,
+        hub: dependencies.agentHub,
+        unsavedFiles: dependencies.codeViews,
+      );
+  },
   // The SDK path, the Flutter version, the fvm version and the doctor report are read from the machine.
   'Create Flutter SDK repository': (dependencies) =>
       dependencies.flutterSdkRepository = FlutterSdkRepositoryImpl(
@@ -403,6 +420,7 @@ final Map<String, InitializationCloser> _initializationClosers = <String, Initia
     await dependencies.devicesRepository.dispose();
   },
   'Prepare turn snapshots': (dependencies) => dependencies.snapshotCleanup.dispose(),
+  'Create git repositories': (dependencies) => dependencies.gitOperations.dispose(),
   'Create agent hub': (dependencies) => dependencies.agentHub.dispose(),
   'Follow custom agents': (dependencies) => dependencies.stopFollowingCustomAgents(),
   'Create agents repository': (dependencies) => dependencies.agentProbe.dispose(),
