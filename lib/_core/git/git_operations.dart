@@ -31,7 +31,8 @@ final class GitOperations {
   /// it open.
   static const Duration _outputGrace = Duration(milliseconds: 500);
 
-  static final RegExp _userInUrl = RegExp(r'(?<=://)[^/\s@]+@');
+  /// A password may hold an `@`, or a `/` it should have escaped; `host:8080/` is no password.
+  static final RegExp _userInUrl = RegExp(r'(?<=://)(?:[^/\s]+|[^/\s:@]+:(?!\d+(?:/|\s|$))\S+)@');
 
   /// [text] without the user and password of the URLs in it.
   static String withoutPasswords(String text) => text.replaceAll(_userInUrl, '');
@@ -42,7 +43,8 @@ final class GitOperations {
   /// Runs [executable] in [folder] and returns its standard output.
   ///
   /// Throws a [GitFailedException] with all it said when it fails, and a [GitCancelledException]
-  /// when [cancelled] completes before it ends.
+  /// when [cancelled] completes before it ends. One that [isShort] runs even after [dispose]: it
+  /// finishes a [job].
   Future<String> run(
     String folder,
     List<String> arguments, {
@@ -50,12 +52,23 @@ final class GitOperations {
     Map<String, String> variables = const <String, String>{},
     String? input,
     Future<void>? cancelled,
+    bool isShort = false,
   }) async {
-    if (_disposed.isCompleted) throw const GitCancelledException();
+    if (_disposed.isCompleted && !isShort) throw const GitCancelledException();
+    return job(
+      () => _run(folder, arguments, executable, variables, input, <Future<void>>[
+        if (!isShort) _disposed.future,
+        ?cancelled,
+      ]),
+    );
+  }
+
+  /// Runs [body], several commands that belong together: [dispose] waits for its end.
+  Future<T> job<T>(Future<T> Function() body) async {
     final done = Completer<void>();
     _running.add(done.future);
     try {
-      return await _run(folder, arguments, executable, variables, input, cancelled);
+      return await body();
     } finally {
       _running.remove(done.future);
       done.complete();
@@ -68,7 +81,7 @@ final class GitOperations {
     String executable,
     Map<String, String> variables,
     String? input,
-    Future<void>? cancelled,
+    List<Future<void>> cancelled,
   ) async {
     final process = await GroupedProcess.start(
       _environment.which(executable) ?? executable,
@@ -92,8 +105,7 @@ final class GitOperations {
 
     final exitCode = await Future.any(<Future<int?>>[
       process.exitCode,
-      _disposed.future.then((_) => null),
-      ?cancelled?.then((_) => null),
+      for (final cancelled in cancelled) cancelled.then((_) => null),
     ]);
     if (exitCode == null) {
       await process.stop(exitAfterEof: Duration.zero, gracePeriod: const Duration(seconds: 2));

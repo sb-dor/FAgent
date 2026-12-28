@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:io' as io;
 
 import 'package:flutter_code_agent/_core/process/bounded_line_splitter.dart';
@@ -46,7 +47,7 @@ final class GroupedProcess {
       workingDirectory: workingDirectory,
     );
     final pgid = Completer<int>();
-    final stderr = StreamController<String>.broadcast(sync: true);
+    final stderr = _EarlyLines();
     process.stderr
         .transform(BoundedLineSplitter(maxLineBytes: maxStderrLineBytes))
         .listen(
@@ -76,7 +77,8 @@ final class GroupedProcess {
   /// Process group id of the job (equals its pid).
   final int pgid;
 
-  /// Child stderr, line by line (bounded, ANSI-stripped). Broadcast.
+  /// Child stderr, line by line (bounded, ANSI-stripped). Broadcast; the first listener also gets
+  /// what was said before it came.
   final Stream<String> stderrLines;
 
   /// The child's stdin.
@@ -138,5 +140,45 @@ final class GroupedProcess {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
     return true;
+  }
+}
+
+/// A broadcast stream of lines that keeps the latest ones for its first listener.
+final class _EarlyLines {
+  static const int _maxKept = 1000;
+
+  late final StreamController<String> _lines = StreamController<String>.broadcast(
+    sync: true,
+    onListen: _onListen,
+  );
+  final Queue<String> _kept = Queue<String>();
+  bool _isKeeping = true;
+  bool _isListened = false;
+  bool _isClosed = false;
+
+  Stream<String> get stream => _lines.stream;
+
+  void add(String line) {
+    if (!_isKeeping) return _lines.add(line);
+    _kept.add(line);
+    if (_kept.length > _maxKept) _kept.removeFirst();
+  }
+
+  void close() {
+    _isClosed = true;
+    if (!_isKeeping) _lines.close().ignore();
+  }
+
+  /// Not at once: whoever listens has no subscription yet.
+  void _onListen() {
+    if (_isListened) return;
+    _isListened = true;
+    scheduleMicrotask(() {
+      _isKeeping = false;
+      _kept
+        ..forEach(_lines.add)
+        ..clear();
+      if (_isClosed) _lines.close().ignore();
+    });
   }
 }

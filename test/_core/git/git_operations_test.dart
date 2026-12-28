@@ -143,4 +143,28 @@ void main() {
       '${repo.root}\na b\n',
     );
   });
+
+  for (final (text, clean) in const <(String, String)>[
+    ('to https://me:pw@github.com/a', 'to https://github.com/a'),
+    ('to https://me:p@ss@github.com/a', 'to https://github.com/a'),
+    ('to https://me:p/ss@github.com/a', 'to https://github.com/a'),
+    ('https://token@github.com/a and x@y.z', 'https://github.com/a and x@y.z'),
+    ('http://localhost:8080/@scope/b', 'http://localhost:8080/@scope/b'),
+    ('https://registry.npmjs.org/@scope/b', 'https://registry.npmjs.org/@scope/b'),
+  ]) {
+    test('without passwords: $text', () => expect(GitOperations.withoutPasswords(text), clean));
+  }
+
+  test('what a quick failure says is not lost while the app is busy', () async {
+    hook('pre-commit', 'echo "lint failed" >&2; exit 1');
+    for (var i = 0; i < 8; i++) {
+      final failed = expectLater(
+        commit(),
+        throwsA(isA<GitFailedException>().having((e) => e.output, 'output', 'lint failed')),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      sleep(const Duration(milliseconds: 60));
+      await failed;
+    }
+  });
 }
