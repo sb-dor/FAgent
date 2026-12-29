@@ -79,10 +79,7 @@ void main() {
   /// The folder the agent was given for its session.
   String? cwd() {
     for (final line in requests.readAsLinesSync().where((line) => line.isNotEmpty)) {
-      if (jsonDecode(line) case {
-        'method': 'session/new',
-        'params': {'cwd': final String cwd},
-      }) {
+      if (jsonDecode(line) case {'method': 'session/new', 'params': {'cwd': final String cwd}}) {
         return cwd;
       }
     }

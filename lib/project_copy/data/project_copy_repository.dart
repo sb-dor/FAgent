@@ -213,10 +213,9 @@ final class ProjectCopyRepositoryImpl implements IProjectCopyRepository {
     final parentId = copy.parentId;
     if (parentId == null) return;
     final project = await _project(parentId);
-    final others =
-        await (_database.select(_database.sessionsTable)
-              ..where((row) => row.projectId.equals(copy.id) & row.id.equals(sessionId).not()))
-            .get();
+    final others = await (_database.select(
+      _database.sessionsTable,
+    )..where((row) => row.projectId.equals(copy.id) & row.id.equals(sessionId).not())).get();
     if (others.isEmpty && await _hasWork(copy)) throw const CopyHasWorkException();
 
     await _moveRow(sessionId, from: copy.id, to: project.id);
@@ -259,11 +258,8 @@ final class ProjectCopyRepositoryImpl implements IProjectCopyRepository {
       name = '$_prefix$words-$number';
     }
     await _operations.run(copy.path, <String>['branch', '-m', branch, name]);
-    await (_database.update(
-      _database.projectsTable,
-    )..where((row) => row.id.equals(projectId))).write(
-      ProjectsTableCompanion(branch: Value<String?>(name)),
-    );
+    await (_database.update(_database.projectsTable)..where((row) => row.id.equals(projectId)))
+        .write(ProjectsTableCompanion(branch: Value<String?>(name)));
   }
 
   /// The row of a chat that has not started.
@@ -277,9 +273,8 @@ final class ProjectCopyRepositoryImpl implements IProjectCopyRepository {
     return row;
   }
 
-  Future<ProjectRow> _project(int id) => (_database.select(
-    _database.projectsTable,
-  )..where((row) => row.id.equals(id))).getSingle();
+  Future<ProjectRow> _project(int id) =>
+      (_database.select(_database.projectsTable)..where((row) => row.id.equals(id))).getSingle();
 
   /// Moves the row of chat [sessionId] while it has no agent session.
   Future<void> _moveRow(int sessionId, {required int from, required int to}) async {

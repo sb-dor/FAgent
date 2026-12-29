@@ -19,13 +19,9 @@ sealed class ProjectCopyState with _$ProjectCopyState {
 }
 
 /// Makes copies of projects for the chats of the window, several at a time but one per chat.
-final class ProjectCopyController extends StateController<ProjectCopyState>
-    with ConcurrentControllerHandler {
+final class ProjectCopyController extends StateController<ProjectCopyState> {
   /// Creates the controller.
-  ProjectCopyController({
-    required this._repository,
-    super.initialState = const ProjectCopyState(),
-  });
+  ProjectCopyController({required this._repository, super.initialState = const ProjectCopyState()});
 
   final IProjectCopyRepository _repository;
 
@@ -42,18 +38,12 @@ final class ProjectCopyController extends StateController<ProjectCopyState>
   void _run(int sessionId, Future<String?> Function() action) {
     if (state.working.contains(sessionId)) return;
     setState(
-      state.copyWith(
-        working: <int>{...state.working, sessionId},
-        notes: _without(sessionId),
-      ),
+      state.copyWith(working: <int>{...state.working, sessionId}, notes: _without(sessionId)),
     );
-    handle(
-      () async {
-        final warning = await action();
-        _end(sessionId, warning == null ? null : (error: null, warning: warning));
-      },
-      error: (error, stackTrace) async => _end(sessionId, (error: error, warning: null)),
-    ).ignore();
+    handle(() async {
+      final warning = await action();
+      _end(sessionId, warning == null ? null : (error: null, warning: warning));
+    }, error: (error, stackTrace) async => _end(sessionId, (error: error, warning: null))).ignore();
   }
 
   void _end(int sessionId, CopyNote? note) => setState(
@@ -63,8 +53,7 @@ final class ProjectCopyController extends StateController<ProjectCopyState>
     ),
   );
 
-  Map<int, CopyNote> _without(int sessionId) =>
-      <int, CopyNote>{...state.notes}..remove(sessionId);
+  Map<int, CopyNote> _without(int sessionId) => <int, CopyNote>{...state.notes}..remove(sessionId);
 
   /// Takes the note of chat [sessionId] away.
   void dismiss(int sessionId) => setState(state.copyWith(notes: _without(sessionId)));

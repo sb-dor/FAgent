@@ -47,9 +47,8 @@ void main() {
         ),
       );
 
-  Future<ProjectRow> project(int id) => (database.select(
-    database.projectsTable,
-  )..where((row) => row.id.equals(id))).getSingle();
+  Future<ProjectRow> project(int id) =>
+      (database.select(database.projectsTable)..where((row) => row.id.equals(id))).getSingle();
 
   Future<int> projectOf(int chat) async => (await (database.select(
     database.sessionsTable,
@@ -73,7 +72,10 @@ void main() {
   setUp(() async {
     repo = TestRepository.create()
       ..git(<String>['branch', '-M', 'main'])
-      ..write('.gitignore', '*.g.dart\nbuild/\n.dart_tool/\n.env\n.claude/settings.local.json\n.fvm/\n')
+      ..write(
+        '.gitignore',
+        '*.g.dart\nbuild/\n.dart_tool/\n.env\n.claude/settings.local.json\n.fvm/\n',
+      )
       ..write('pubspec.yaml', 'name: app\n')
       ..commit();
     home = Directory(
@@ -170,10 +172,7 @@ void main() {
 
       expect(File('$path/.env').readAsStringSync(), 'KEY=1');
       expect(File('$path/packages/a/.env').readAsStringSync(), 'KEY=2');
-      expect(
-        File('$path/name with ünicode "and" quotes/.env').readAsStringSync(),
-        'KEY=3',
-      );
+      expect(File('$path/name with ünicode "and" quotes/.env').readAsStringSync(), 'KEY=3');
       expect(File('$path/notes.txt').existsSync(), isFalse);
     });
 
@@ -218,10 +217,7 @@ void main() {
       final first = await addChat(projectId);
       final second = await addChat(projectId);
 
-      final copies = await <Future<MadeCopy>>[
-        repository.make(first),
-        repository.make(second),
-      ].wait;
+      final copies = await <Future<MadeCopy>>[repository.make(first), repository.make(second)].wait;
 
       final paths = <String>{for (final copy in copies) (await project(copy.projectId)).path};
       expect(paths, hasLength(2));

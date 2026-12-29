@@ -3,13 +3,13 @@ import 'package:flutter_code_agent/project_copy/data/project_copy_repository.dar
 /// Copies for tests: [makes] says how a chat's copy ends, [calls] what was asked for.
 final class MemoryProjectCopyRepository implements IProjectCopyRepository {
   /// The copy of each chat; one that is missing here is made at once.
-  final Map<int, Future<MadeCopy>> makes = <int, Future<MadeCopy>>{};
+  final Map<int, Future<MadeCopy> Function()> makes = <int, Future<MadeCopy> Function()>{};
 
   /// `make 1`, `leave 1`, `name 10 Fix it`.
   final List<String> calls = <String>[];
 
   /// Thrown by [nameBranch].
-  Object? nameError;
+  Exception? nameError;
 
   /// Runs in place of [leave].
   Future<void> Function(int sessionId)? onLeave;
@@ -17,7 +17,8 @@ final class MemoryProjectCopyRepository implements IProjectCopyRepository {
   @override
   Future<MadeCopy> make(int sessionId) {
     calls.add('make $sessionId');
-    return makes[sessionId] ?? Future<MadeCopy>.value((projectId: 100 + sessionId, warning: null));
+    return makes[sessionId]?.call() ??
+        Future<MadeCopy>.value((projectId: 100 + sessionId, warning: null));
   }
 
   @override

@@ -21,7 +21,8 @@ void main() {
   test('knows every chat it works for', () async {
     final first = Completer<MadeCopy>();
     final second = Completer<MadeCopy>();
-    repository.makes.addAll(<int, Future<MadeCopy>>{1: first.future, 2: second.future});
+    repository.makes[1] = () => first.future;
+    repository.makes[2] = () => second.future;
 
     controller
       ..make(1)
@@ -40,7 +41,7 @@ void main() {
   });
 
   test('a second click for the same chat does nothing', () async {
-    repository.makes[1] = Completer<MadeCopy>().future;
+    repository.makes[1] = () => Completer<MadeCopy>().future;
 
     controller
       ..make(1)
@@ -52,10 +53,8 @@ void main() {
   });
 
   test('a failure and a warning are the note of their chat until the next try', () async {
-    repository.makes.addAll(<int, Future<MadeCopy>>{
-      1: Future<MadeCopy>.error(const NoCopyException(NoCopyReason.noGit)),
-      2: Future<MadeCopy>.value((projectId: 10, warning: 'no version of foo')),
-    });
+    repository.makes[1] = () async => throw const NoCopyException(NoCopyReason.noGit);
+    repository.makes[2] = () async => (projectId: 10, warning: 'no version of foo');
 
     controller
       ..make(1)
@@ -69,7 +68,7 @@ void main() {
     controller.dismiss(2);
     expect(controller.state.notes.keys, <int>[1]);
 
-    repository.makes[1] = Future<MadeCopy>.value((projectId: 11, warning: null));
+    repository.makes[1] = () async => (projectId: 11, warning: null);
     controller.make(1);
     await pumpEventQueue();
     expect(controller.state.notes, isEmpty);
@@ -84,7 +83,7 @@ void main() {
   });
 
   test('a branch that cannot be named does not hold the message', () async {
-    repository.nameError = StateError('git');
+    repository.nameError = Exception('git');
 
     await controller.nameBranch(10, 'Fix it');
 

@@ -82,15 +82,6 @@ class Project {
       other.baseCommit == baseCommit;
 
   @override
-  int get hashCode => Object.hash(
-    id,
-    path,
-    name,
-    isFlutter,
-    trustedAt,
-    rulesOffered,
-    parentId,
-    branch,
-    baseCommit,
-  );
+  int get hashCode =>
+      Object.hash(id, path, name, isFlutter, trustedAt, rulesOffered, parentId, branch, baseCommit);
 }
