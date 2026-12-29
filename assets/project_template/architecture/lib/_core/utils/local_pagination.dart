@@ -1,11 +1,14 @@
 import 'package:flutter/foundation.dart';
 
+/// Shows a list that is already loaded page by page.
 class LocalPagination<T> with ChangeNotifier {
-  LocalPagination({required List<T> items, this.itemsPerPage = 20}) : _allItems = items {
+  LocalPagination({required List<T> items, this.itemsPerPage = 20})
+    : _allItems = List<T>.of(items) {
     _loadNextPage();
   }
 
-  final List<T> _allItems;
+  /// A copy: the list of the caller stays its own.
+  List<T> _allItems;
   final int itemsPerPage;
 
   final List<T> _currentItems = [];
@@ -38,12 +41,10 @@ class LocalPagination<T> with ChangeNotifier {
     _loadNextPage();
   }
 
+  /// Replaces every item with [items] (with none, removes them) and starts from the first page.
   void resetAllItems({List<T>? items}) {
-    _allItems.clear();
-    if (items != null) {
-      _allItems.addAll(items);
-    }
-    notifyListeners();
+    _allItems = <T>[...?items];
+    reset();
   }
 
   void _loadNextPage() {
