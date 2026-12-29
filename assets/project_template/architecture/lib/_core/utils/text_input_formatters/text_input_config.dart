@@ -22,4 +22,10 @@ String? separateNumbersRegexFromString(String? number) {
   );
 }
 
+/// The whole number [digits] with a space between its thousands and without leading zeros. It is
+/// never parsed, so it can be longer than an `int`.
+String separateDigits(String digits) => digits
+    .replaceFirst(RegExp(r'^0+(?=\d)'), '')
+    .replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+(?!\d))'), (match) => '${match[1]} ');
+
 String clearSeparatedNumbers(String value) => value.replaceAll(' ', '');

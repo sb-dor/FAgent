@@ -16,8 +16,7 @@ class IntegerTextInputSpaceFormatter extends TextInputFormatter {
       return oldValue;
     }
 
-    // format with grouping (using your existing global function)
-    final formattedText = separateNumbersRegex(int.tryParse(rawText)) ?? '';
+    final formattedText = separateDigits(rawText);
 
     // adjust the cursor position
     final diff = formattedText.length - newValue.text.length;

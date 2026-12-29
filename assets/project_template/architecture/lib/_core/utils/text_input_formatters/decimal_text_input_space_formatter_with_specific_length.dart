@@ -24,9 +24,9 @@ class DecimalTextInputSpaceFormatterWithSpecificLength extends TextInputFormatte
     final intPart = parts[0];
     final decimalPart = parts.length > 1 ? parts[1] : null;
 
-    final formattedIntPart = separateNumbersRegex(int.tryParse(intPart));
+    final formattedIntPart = separateDigits(intPart);
 
-    var formattedText = formattedIntPart ?? '';
+    var formattedText = formattedIntPart;
     if (decimalPart != null) {
       formattedText += '.$decimalPart';
     }

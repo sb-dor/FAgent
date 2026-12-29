@@ -1,5 +1,9 @@
 import 'package:flutter/services.dart';
 
+/// Lets only a number with up to two decimals be typed, and none above [maxValue].
+///
+/// [minValue] does not stop the typing: with a minimum of 5 the `1` of `10` is already below it.
+/// Check the finished text with [isInRange].
 class DecimalTextInputFormatter extends TextInputFormatter {
   DecimalTextInputFormatter({this.minValue, this.maxValue});
 
@@ -24,11 +28,14 @@ class DecimalTextInputFormatter extends TextInputFormatter {
       if (maxValue != null && numericValue > maxValue!) {
         return oldValue;
       }
-      if (minValue != null && numericValue < minValue!) {
-        return oldValue;
-      }
     }
 
     return newValue;
+  }
+
+  /// Whether [text] is a number between [minValue] and [maxValue]: for the validator of the field.
+  bool isInRange(String text) {
+    final value = double.tryParse(text);
+    return value != null && value >= (minValue ?? value) && value <= (maxValue ?? value);
   }
 }
