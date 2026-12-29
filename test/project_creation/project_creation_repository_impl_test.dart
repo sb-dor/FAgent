@@ -884,6 +884,14 @@ void main() {
       },
     );
 
+    test('skeleton names the local files a copy of the project needs', () async {
+      await build().create(request(gitInit: false)).toList();
+      expect(
+        File(p.join(path(), '.worktreeinclude')).readAsStringSync().split('\n'),
+        containsAllInOrder(<String>['.env', 'config/*.local.json', 'key.properties']),
+      );
+    });
+
     test('skeleton replaces the README of flutter create and brings CI', () async {
       await build().create(request(gitInit: false)).toList();
       expect(File(p.join(path(), 'README.md')).readAsStringSync(), contains('make generate'));
@@ -1480,6 +1488,8 @@ void main() {
       );
       expect(read('apps/app/.gitignore'), contains('config/sentry.local.json'));
       expect(read('apps/app/.gitignore'), contains('\n/reports/\n'));
+      expect(read('.worktreeinclude'), contains('\nconfig/*.local.json\n'));
+      expect(read('apps/app/.worktreeinclude'), contains('\nconfig/*.local.json\n'));
       expect(read('README.md'), contains('A monorepo'));
       expect(read('apps/app/README.md'), startsWith('# shop_app\n'));
       // `make run` passes the root's config/sentry.local.json.

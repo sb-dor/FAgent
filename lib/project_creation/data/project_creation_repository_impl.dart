@@ -751,7 +751,7 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
     return constraint;
   }
 
-  /// The root of a monorepo: its `pubspec.yaml`, `.gitignore`, scripts, `Makefile`,
+  /// The root of a monorepo: its `pubspec.yaml`, `.gitignore`, `.worktreeinclude`, scripts, `Makefile`,
   /// `analysis_options.yaml` and `CHANGELOG.md`. Creates the project folder.
   Future<void> _writeWorkspace(_Run run, int index) async {
     final request = run.request;
@@ -772,6 +772,8 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
     run.addLine(index, '✎ pubspec.yaml');
     await File(p.join(request.path, '.gitignore')).writeAsString(_workspaceGitignore);
     run.addLine(index, '✎ .gitignore');
+    await File(p.join(request.path, '.worktreeinclude')).writeAsString(_worktreeInclude);
+    run.addLine(index, '✎ .worktreeinclude');
     await _copyTemplate(
       run,
       index,
@@ -1135,6 +1137,7 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
       );
     }
     await _ignoreLocalFiles(File(p.join(appPath, '.gitignore')));
+    await File(p.join(appPath, '.worktreeinclude')).writeAsString(_worktreeInclude);
     await _editPlatformFiles(run, index, appPath: appPath, crashReporter: crashReporter);
     final pubspec = File(p.join(appPath, 'pubspec.yaml'));
     final lines = (await pubspec.readAsString()).split('\n');
@@ -1306,6 +1309,15 @@ build/
 .DS_Store
 
 $_privateGitignore''';
+
+/// The `.worktreeinclude` next to them: which of these files a copy of the project gets.
+const String _worktreeInclude = '''
+# Local files a git worktree of this project gets too, in the syntax of .gitignore: only files git
+# ignores are copied. FAgent and Claude Code read this file.
+.env
+config/*.local.json
+key.properties
+''';
 
 /// The constraint `^<major>.<minor>.0` for [dartVersion] (`3.15.2`); `null` when it is not one.
 String? _constraintOf(String? dartVersion) {
