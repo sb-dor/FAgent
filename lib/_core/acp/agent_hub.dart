@@ -304,6 +304,18 @@ final class AgentHub {
     return true;
   }
 
+  /// Makes [folder] the one chat [sessionId] works in; the caller has moved its row. `false`, and
+  /// nothing changes, when the chat has an agent session or is starting one ([canChangeAgent]).
+  Future<bool> moveTo(int sessionId, String folder) async {
+    if (_disposing) return false;
+    // A chat that is not open yet reads its folder when it opens.
+    final live = (await _sessions[sessionId])?.live;
+    if (live == null) return true;
+    if (!identical(_opened[sessionId], live) || !_agentChangeable(live)) return false;
+    live.cwd = folder;
+    return true;
+  }
+
   Future<LiveSession> _open(int sessionId) async {
     final record = await (_database.select(
       _database.sessionsTable,

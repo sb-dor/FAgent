@@ -43,8 +43,8 @@ final class LiveSession {
   /// Agent that runs the chat.
   final String agentId;
 
-  /// Project folder (`session/new` cwd).
-  final String cwd;
+  /// Project folder (`session/new` cwd). Only `AgentHub.moveTo` changes it.
+  String cwd;
 
   /// The chat journal.
   final SessionEventStore store;
