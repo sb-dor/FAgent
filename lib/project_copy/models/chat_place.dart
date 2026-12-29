@@ -1,6 +1,15 @@
 import 'package:flutter_code_agent/project_copy/models/project_copy_exception.dart';
 import 'package:meta/meta.dart';
 
+/// What is being done to the copy of a chat.
+enum CopyWork {
+  /// It is being made.
+  making,
+
+  /// It is being removed: the chat goes back to its project.
+  removing,
+}
+
 /// {@template chat_place}
 /// Where a chat works: in its project, or in a copy of it.
 /// {@endtemplate}
@@ -10,7 +19,7 @@ final class ChatPlace {
   const ChatPlace({
     this.isCopy = false,
     this.branch,
-    this.isWorking = false,
+    this.work,
     this.uncommitted = 0,
     this.noCopy,
     this.error,
@@ -23,8 +32,8 @@ final class ChatPlace {
   /// The branch that is checked out there; `null` when a commit is, or outside git.
   final String? branch;
 
-  /// The copy is being made or removed: the chat takes no message.
-  final bool isWorking;
+  /// What is being done to the copy: the chat takes no message meanwhile.
+  final CopyWork? work;
 
   /// The files of the project that are not in a commit, and would not be in a copy.
   final int uncommitted;
@@ -43,12 +52,12 @@ final class ChatPlace {
       other is ChatPlace &&
       other.isCopy == isCopy &&
       other.branch == branch &&
-      other.isWorking == isWorking &&
+      other.work == work &&
       other.uncommitted == uncommitted &&
       other.noCopy == noCopy &&
       other.error == error &&
       other.warning == warning;
 
   @override
-  int get hashCode => Object.hash(isCopy, branch, isWorking, uncommitted, noCopy, error, warning);
+  int get hashCode => Object.hash(isCopy, branch, work, uncommitted, noCopy, error, warning);
 }

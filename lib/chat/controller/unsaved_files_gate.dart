@@ -13,7 +13,9 @@ final class UnsavedFilesGate {
   }
 
   final IUnsavedFiles _files;
-  final int _projectId;
+
+  /// The project of the chat: it changes when the chat moves into a copy.
+  final int Function() _projectId;
 
   /// The unsaved files while a message is held; `0` when nothing is held.
   final ValueNotifier<int> held = ValueNotifier<int>(0);
@@ -27,7 +29,7 @@ final class UnsavedFilesGate {
   /// [saveAll] runs: files turning saved must not drop the held message it is about to send.
   bool _saving = false;
 
-  int get _count => _files.count(projectId: _projectId);
+  int get _count => _files.count(projectId: _projectId());
 
   /// Holds the message [resume] sends when the project has unsaved files; `false` (nothing held)
   /// when it has none, or for the held message itself.
@@ -47,7 +49,7 @@ final class UnsavedFilesGate {
     if (resume == null) return;
     _saving = true;
     try {
-      await _files.saveAll(projectId: _projectId);
+      await _files.saveAll(projectId: _projectId());
     } finally {
       _saving = false;
     }

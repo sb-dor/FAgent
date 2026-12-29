@@ -1,5 +1,6 @@
 import 'package:control/control.dart';
 import 'package:flutter_code_agent/project_copy/data/project_copy_repository.dart';
+import 'package:flutter_code_agent/project_copy/models/chat_place.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:l/l.dart';
 
@@ -13,7 +14,7 @@ typedef CopyNote = ({Object? error, String? warning});
 sealed class ProjectCopyState with _$ProjectCopyState {
   /// The chats a copy is being made or removed for, and the notes of the others.
   const factory ProjectCopyState({
-    @Default(<int>{}) Set<int> working,
+    @Default(<int, CopyWork>{}) Map<int, CopyWork> working,
     @Default(<int, CopyNote>{}) Map<int, CopyNote> notes,
   }) = _ProjectCopyState;
 }
@@ -27,18 +28,21 @@ final class ProjectCopyController extends StateController<ProjectCopyState> {
 
   /// Gives chat [sessionId] a copy of its project.
   void make(int sessionId) =>
-      _run(sessionId, () async => (await _repository.make(sessionId)).warning);
+      _run(sessionId, CopyWork.making, () async => (await _repository.make(sessionId)).warning);
 
   /// Puts chat [sessionId] back into its project.
-  void leave(int sessionId) => _run(sessionId, () async {
+  void leave(int sessionId) => _run(sessionId, CopyWork.removing, () async {
     await _repository.leave(sessionId);
     return null;
   });
 
-  void _run(int sessionId, Future<String?> Function() action) {
-    if (state.working.contains(sessionId)) return;
+  void _run(int sessionId, CopyWork work, Future<String?> Function() action) {
+    if (state.working.containsKey(sessionId)) return;
     setState(
-      state.copyWith(working: <int>{...state.working, sessionId}, notes: _without(sessionId)),
+      state.copyWith(
+        working: <int, CopyWork>{...state.working, sessionId: work},
+        notes: _without(sessionId),
+      ),
     );
     handle(() async {
       final warning = await action();
@@ -48,7 +52,7 @@ final class ProjectCopyController extends StateController<ProjectCopyState> {
 
   void _end(int sessionId, CopyNote? note) => setState(
     state.copyWith(
-      working: <int>{...state.working}..remove(sessionId),
+      working: <int, CopyWork>{...state.working}..remove(sessionId),
       notes: <int, CopyNote>{..._without(sessionId), sessionId: ?note},
     ),
   );

@@ -34,10 +34,13 @@ class ProjectCopyChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final localization = Localization.of(context);
     final icon = place.isCopy ? _copyIcon : _projectIcon;
-    if (place.isWorking) {
+    if (place.work case final work?) {
       return SelectorChip<bool>(
-        label: place.isCopy ? localization.copyPlaceRemoving : localization.copyPlaceMaking,
-        icon: icon,
+        label: switch (work) {
+          CopyWork.making => localization.copyPlaceMaking,
+          CopyWork.removing => localization.copyPlaceRemoving,
+        },
+        icon: _copyIcon,
       );
     }
     if (locked) {
@@ -75,9 +78,10 @@ class ProjectCopyChip extends StatelessWidget {
                 NoCopyReason.noGit => localization.copyPlaceNoGit,
                 NoCopyReason.noCommit => localization.copyPlaceNoCommit,
                 null => <String>[
-                  branch == null
-                      ? localization.copyPlaceHintDetached
-                      : localization.copyPlaceHint(branch),
+                  if (branch == null)
+                    localization.copyPlaceHintDetached
+                  else
+                    localization.copyPlaceHint(branch),
                   if (place.uncommitted > 0) localization.copyPlaceUncommitted(place.uncommitted),
                 ].join('\n'),
               },

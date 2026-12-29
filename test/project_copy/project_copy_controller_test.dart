@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_code_agent/project_copy/controller/project_copy_controller.dart';
 import 'package:flutter_code_agent/project_copy/data/project_copy_repository.dart';
+import 'package:flutter_code_agent/project_copy/models/chat_place.dart';
 import 'package:flutter_code_agent/project_copy/models/project_copy_exception.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -28,11 +29,11 @@ void main() {
       ..make(1)
       ..make(2);
     await pumpEventQueue();
-    expect(controller.state.working, <int>{1, 2});
+    expect(controller.state.working, <int, CopyWork>{1: CopyWork.making, 2: CopyWork.making});
 
     first.complete((projectId: 10, warning: null));
     await pumpEventQueue();
-    expect(controller.state.working, <int>{2});
+    expect(controller.state.working, <int, CopyWork>{2: CopyWork.making});
 
     second.complete((projectId: 11, warning: null));
     await pumpEventQueue();

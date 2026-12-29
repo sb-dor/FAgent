@@ -68,7 +68,7 @@ void main() {
   }
 
   testWidgets('while the copy is made there is no menu', (tester) async {
-    await pump(tester, const ChatPlace(isWorking: true));
+    await pump(tester, const ChatPlace(work: CopyWork.making));
 
     await tester.tap(find.text('Making the copy…'));
     await tester.pump(const Duration(milliseconds: 400));

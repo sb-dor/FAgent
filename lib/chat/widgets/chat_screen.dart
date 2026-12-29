@@ -21,6 +21,9 @@ import 'package:flutter_code_agent/chat/widgets/chat_status_line.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_unsaved_files_bar.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_usage_meter.dart';
 import 'package:flutter_code_agent/file_mention/controller/file_mention_controller.dart';
+import 'package:flutter_code_agent/project_copy/models/chat_place.dart';
+import 'package:flutter_code_agent/project_copy/widgets/project_copy_chip.dart';
+import 'package:flutter_code_agent/project_copy/widgets/project_copy_note.dart';
 import 'package:flutter_code_agent/prompt_sending/models/composer_file.dart';
 import 'package:flutter_code_agent/prompt_sending/models/composer_image.dart';
 import 'package:flutter_code_agent/prompt_sending/models/run_mentions.dart';
@@ -175,9 +178,18 @@ class _ChatScreenState extends State<ChatScreen> {
                   onSendAnyway: () => _scope.unsavedGate.sendAnyway().ignore(),
                 ),
         ),
+        ValueListenableBuilder<ChatPlace?>(
+          valueListenable: _scope.place,
+          builder: (context, place, _) => place == null
+              ? const SizedBox.shrink()
+              : ProjectCopyNote(
+                  place: place,
+                  onDismiss: () => _scope.widget.onPlaceNoteClosed?.call(),
+                ),
+        ),
         // The switch in Settings hides the suggestion of an open chat at once.
         ListenableBuilder(
-          listenable: Listenable.merge(<Listenable?>[_settings]),
+          listenable: Listenable.merge(<Listenable?>[_settings, _scope.place]),
           builder: (context, _) => StateConsumer<FileMentionController, FileMentionState>(
             controller: _scope.fileMentionController,
             builder: (context, _, _) => ValueListenableBuilder<RunMentions?>(
@@ -207,7 +219,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                     ),
                                     controller: _scope.textController,
                                     focusNode: _scope.composerFocus,
-                                    canSend: _canSend(view),
+                                    canSend: _canSend(view) && _scope.place.value?.work == null,
                                     canStop:
                                         view.status == SessionStatus.running ||
                                         view.status == SessionStatus.awaitingPermission,
@@ -257,6 +269,15 @@ class _ChatScreenState extends State<ChatScreen> {
                                           agents: _scope.agentsController.agents,
                                           onAgentSelected: _scope.setAgent,
                                           agentLocked: !view.agentChangeable,
+                                          place: switch (_scope.place.value) {
+                                            null => null,
+                                            final place => ProjectCopyChip(
+                                              place: place,
+                                              locked: !view.agentChangeable,
+                                              onChanged: (copy) =>
+                                                  _scope.widget.onPlaceChanged?.call(copy),
+                                            ),
+                                          },
                                           options: view.configOptions,
                                           enabled: view.canChangeConfig,
                                           onChanged: _scope.setConfig,

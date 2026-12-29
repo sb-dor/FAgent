@@ -27,6 +27,7 @@ import 'package:flutter_code_agent/file_mention/models/file_mention.dart';
 import 'package:flutter_code_agent/initialization/models/dependencies.dart';
 import 'package:flutter_code_agent/permission_request/controller/permission_answer_controller.dart';
 import 'package:flutter_code_agent/permission_request/data/permission_answer_repository.dart';
+import 'package:flutter_code_agent/project_copy/models/chat_place.dart';
 import 'package:flutter_code_agent/project_trust/widgets/project_trust_dialog.dart';
 import 'package:flutter_code_agent/projects/models/project.dart';
 import 'package:flutter_code_agent/prompt_sending/controller/prompt_sending_controller.dart';
@@ -104,6 +105,10 @@ class ChatConfigWidget extends StatefulWidget {
     this.onAppCommand,
     this.chatSkills = ChatSkills.empty,
     this.onOpenSkills,
+    this.place,
+    this.onPlaceChanged,
+    this.onPlaceNoteClosed,
+    this.beforeFirstMessage,
     super.key,
   });
 
@@ -142,6 +147,19 @@ class ChatConfigWidget extends StatefulWidget {
   /// Shows the skill library: on the skill [itemId] when given, for the chat's project. `null`
   /// hides the 🧩 chip and leaves the skill lines of the feed plain.
   final void Function({String? itemId, int? projectId})? onOpenSkills;
+
+  /// Where the chat works; `null` hides its chip. May change while the chat is open, and so may
+  /// [project] with it, as long as the chat has not started.
+  final ChatPlace? place;
+
+  /// The user chose the copy (`true`) or the project (`false`) in the chip of the [place].
+  final ValueChanged<bool>? onPlaceChanged;
+
+  /// The user closed the note about the [place].
+  final VoidCallback? onPlaceNoteClosed;
+
+  /// Runs before the first message of the chat goes to the agent, with its text.
+  final Future<void> Function(String message)? beforeFirstMessage;
 
   @override
   State<ChatConfigWidget> createState() => ChatConfigWidgetState();
@@ -203,6 +221,9 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
   /// [ChatConfigWidget.chatSkills], as something the composer can listen to. Equal skills do not
   /// notify, so a library that emits the same content again rebuilds nothing.
   late final ValueNotifier<ChatSkills> chatSkills = ValueNotifier<ChatSkills>(widget.chatSkills);
+
+  /// [ChatConfigWidget.place], as something the composer can listen to.
+  late final ValueNotifier<ChatPlace?> place = ValueNotifier<ChatPlace?>(widget.place);
   ChatView? _publishedView;
   bool _publishScheduled = false;
 
@@ -215,7 +236,10 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
     final hub = dependencies.agentHub;
     _queues = dependencies.chatQueues;
     queueController = _queues.acquire(sessionId);
-    unsavedGate = UnsavedFilesGate(files: dependencies.codeViews, projectId: widget.project.id);
+    unsavedGate = UnsavedFilesGate(
+      files: dependencies.codeViews,
+      projectId: () => widget.project.id,
+    );
     chatController = ChatController(repository: ChatRepositoryImpl(hub: hub));
     chatController
       ..addListener(_schedulePublish)
@@ -291,6 +315,7 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
     files.dispose();
     runContext.dispose();
     chatSkills.dispose();
+    place.dispose();
     super.dispose();
   }
 
@@ -299,6 +324,8 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
     super.didUpdateWidget(oldWidget);
     runContext.value = widget.runContext;
     chatSkills.value = widget.chatSkills;
+    place.value = widget.place;
+    if (oldWidget.project.path != widget.project.path) refreshFiles();
     if (canOpenSkills) chatSkillsController.watch(sessionId);
   }
 
@@ -330,7 +357,7 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
 
   /// Shows the skill library for the chat's project, on the skill [itemId] when given.
   void openSkills({String? itemId}) =>
-      widget.onOpenSkills?.call(itemId: itemId, projectId: widget.project.id);
+      widget.onOpenSkills?.call(itemId: itemId, projectId: widget.project.settingsId);
 
   /// Lets the user bring the files back to before [item]: the changed files of a turn, or an
   /// earlier restore.
@@ -484,26 +511,47 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
     return true;
   }
 
+  /// Whether the chat is on its way into a copy of the project or out of it: a message would go to
+  /// the wrong folder.
+  bool get _isMoving => place.value?.work != null;
+
   /// Sends the composer text ([promptFor]); the first prompt in a folder asks for trust.
   Future<void> send() async {
     final text = textController.text.trim();
     // Images or cards alone are a message too.
-    if ((text.isEmpty && images.value.isEmpty && files.value.isEmpty) || _refuseImagesForAgent()) {
+    if ((text.isEmpty && images.value.isEmpty && files.value.isEmpty) ||
+        _isMoving ||
+        _sending ||
+        _refuseImagesForAgent()) {
       return;
     }
     if (unsavedGate.hold(send)) return;
-    if (!widget.project.isTrusted) {
-      final trusted = await ProjectTrustDialog.show(context, widget.project);
-      if (!trusted || !mounted) return;
+    _sending = true;
+    try {
+      if (!widget.project.isTrusted) {
+        final trusted = await ProjectTrustDialog.show(context, widget.project);
+        if (!trusted || !mounted) return;
+      }
+      await _beforeFirstMessage(text);
+      if (!mounted) return;
+      final attached = images.value;
+      final cards = files.value;
+      final prompt = await promptFor(text);
+      if (!mounted) return;
+      textController.clear();
+      _clearImages(attached);
+      _clearFiles(cards);
+      promptController.send(sessionId, prompt.text, attachments: prompt.attachments);
+    } finally {
+      _sending = false;
     }
-    final attached = images.value;
-    final cards = files.value;
-    final prompt = await promptFor(text);
-    if (!mounted) return;
-    textController.clear();
-    _clearImages(attached);
-    _clearFiles(cards);
-    promptController.send(sessionId, prompt.text, attachments: prompt.attachments);
+  }
+
+  /// [send] is preparing a message.
+  bool _sending = false;
+
+  Future<void> _beforeFirstMessage(String text) async {
+    if (_view?.agentChangeable ?? false) await widget.beforeFirstMessage?.call(text);
   }
 
   /// Queues the composer text ([promptFor], as it is now) to go after the running turn; the
@@ -512,6 +560,7 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
     final draft = textController.text.trim();
     // A second ⌘↵ while the first is being prepared would queue the same text again.
     if ((draft.isEmpty && images.value.isEmpty && files.value.isEmpty) ||
+        _isMoving ||
         _queueing ||
         _refuseImagesForAgent()) {
       return;
@@ -523,6 +572,8 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
         final trusted = await ProjectTrustDialog.show(context, widget.project);
         if (!trusted || !mounted) return;
       }
+      await _beforeFirstMessage(draft);
+      if (!mounted) return;
       final attached = images.value;
       final cards = files.value;
       // The images and cards are kept as such; their blocks are built when the message goes.

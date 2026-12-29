@@ -29,6 +29,7 @@ class ComposerToolbar extends StatelessWidget {
     required this.onAttach,
     required this.onMakeDefault,
     this.onAgentSelected,
+    this.place,
     this.chatSkills = ChatSkills.empty,
     this.chatSkillStates = const <String, bool>{},
     this.onToggleChatSkill,
@@ -51,6 +52,9 @@ class ComposerToolbar extends StatelessWidget {
 
   /// The chat's agent cannot be changed (any more): a message was sent or is on its way.
   final bool agentLocked;
+
+  /// The chip that says where the chat works, after the one of the agent.
+  final Widget? place;
 
   /// Settings to show; empty until the agent has started.
   final List<ConfigOption> options;
@@ -94,6 +98,7 @@ class ComposerToolbar extends StatelessWidget {
       children: <Widget>[
         SelectorChip<String>(label: '＋', tooltip: localization.attach, onPressed: onAttach),
         _agentChip(localization),
+        ?place,
         if (options.isEmpty) ...<Widget>[
           SelectorChip<String>(
             label: localization.modelLabel,
