@@ -169,5 +169,5 @@ abstract interface class IProjectCopyDeletionRepository {
 
 ### Task 9: The end
 
-- [ ] The full suite, `flutter analyze`, format, a review by a fresh agent, and the check with a real
+- [x] The full suite, `flutter analyze`, format, a review by a fresh agent, and the check with a real
       agent: two chats of one project, one in a copy, both running, then the merge.
