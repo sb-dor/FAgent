@@ -8,6 +8,7 @@ import '../../generated_migrations/schema_v1.dart' as v1;
 import '../../generated_migrations/schema_v10.dart' as v10;
 import '../../generated_migrations/schema_v11.dart' as v11;
 import '../../generated_migrations/schema_v12.dart' as v12;
+import '../../generated_migrations/schema_v13.dart' as v13;
 import '../../generated_migrations/schema_v2.dart' as v2;
 import '../../generated_migrations/schema_v3.dart' as v3;
 import '../../generated_migrations/schema_v4.dart' as v4;
@@ -254,9 +255,12 @@ void main() {
     addTearDown(database.close);
     await verifier.migrateAndValidate(database, 12);
 
-    final project = await database.select(database.projectsTable).getSingle();
-    expect(project.path, '/work/app');
-    expect(project.rulesOffered, isFalse);
+    // Columns of v12 only: today's table class has columns later versions added.
+    final project = await database
+        .customSelect('SELECT path, rules_offered FROM projects')
+        .getSingle();
+    expect(project.read<String>('path'), '/work/app');
+    expect(project.read<bool>('rules_offered'), isFalse);
   });
 
   test('migration v12 → v13 keeps arguments and the selected configuration', () async {
@@ -298,5 +302,24 @@ void main() {
           RunConfigsTableCompanion.insert(projectId: 1, appFolder: const Value('apps/desktop')),
         );
     expect(await database.select(database.runConfigsTable).get(), hasLength(3));
+  });
+
+  test('v13 → v14 keeps projects, which are no copies', () async {
+    final schema = await verifier.schemaAt(13);
+    final old = v13.DatabaseAtV13(schema.newConnection());
+    await old.customStatement(
+      "INSERT INTO projects (path, name, created_at) VALUES ('/work/app', 'app', 0)",
+    );
+    await old.close();
+
+    final database = AppDatabase(schema.newConnection());
+    addTearDown(database.close);
+    await verifier.migrateAndValidate(database, 14);
+
+    final project = await database.select(database.projectsTable).getSingle();
+    expect(project.path, '/work/app');
+    expect(project.parentId, isNull);
+    expect(project.branch, isNull);
+    expect(project.baseCommit, isNull);
   });
 }

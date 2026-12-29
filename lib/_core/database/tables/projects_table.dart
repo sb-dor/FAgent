@@ -1,6 +1,6 @@
 import 'package:drift/drift.dart';
 
-/// Flutter projects opened in the app (the sidebar list).
+/// Flutter projects opened in the app (the sidebar list), and the copies of them chats work in.
 @DataClassName('ProjectRow')
 class ProjectsTable extends Table {
   @override
@@ -28,4 +28,14 @@ class ProjectsTable extends Table {
   /// Whether the app already offered to write its rules into the project's `docs/rules` (the
   /// user added them, declined, or the app created the project with them).
   BoolColumn get rulesOffered => boolean().withDefault(const Constant(false))();
+
+  /// The project this row is a copy of (a git worktree); `null` for a project.
+  IntColumn get parentId =>
+      integer().nullable().references(ProjectsTable, #id, onDelete: KeyAction.cascade)();
+
+  /// The branch of a copy.
+  TextColumn get branch => text().nullable()();
+
+  /// The commit a copy started from.
+  TextColumn get baseCommit => text().nullable()();
 }

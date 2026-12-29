@@ -52,7 +52,7 @@ class AppDatabase extends _$AppDatabase {
       );
 
   @override
-  int get schemaVersion => 13;
+  int get schemaVersion => 14;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -107,6 +107,11 @@ class AppDatabase extends _$AppDatabase {
             ],
           ),
         );
+      },
+      from13To14: (m, schema) async {
+        await m.addColumn(schema.projects, schema.projects.parentId);
+        await m.addColumn(schema.projects, schema.projects.branch);
+        await m.addColumn(schema.projects, schema.projects.baseCommit);
       },
     ),
     // SQLite ignores foreign keys (and ON DELETE CASCADE) unless enabled per connection.
