@@ -127,6 +127,14 @@ Map<String, Object?> describedAppCall(
   };
 }
 
+/// [params] without the entry only the app writes ([describedAppCall]): with it an agent could have
+/// the card say something else than what it asks for.
+Map<String, Object?> withoutAppWords(Map<String, Object?> params) {
+  final meta = _object(params['_meta']);
+  if (!meta.containsKey(appMcpServerName)) return params;
+  return <String, Object?>{...params, '_meta': meta..remove(appMcpServerName)};
+}
+
 Map<String, Object?> _merged(Map<String, Object?> params, Map<String, Object?>? announced) =>
     params['toolCall'] is Map<Object?, Object?>
     ? <String, Object?>{...?announced, ..._object(params['toolCall'])}

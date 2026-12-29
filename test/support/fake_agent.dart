@@ -6,7 +6,8 @@
 //                 ask for permission n times (default 1) for a tool call titled <t>
 //                 (default: Run `rm -rf build`), reply with each selected option id
 //                 or `cancelled`
-//   mcp-call <codex|claude|gemini|gemini-command> <server> <tool> [always-only] [args:<json>]
+//   mcp-call <codex|claude|gemini|gemini-command> <server> <tool> [always-only] [posing]
+//            [args:<json>]
 //                 announce a call of MCP tool <tool> of <server> with a tool_call update and
 //                 ask for permission for it, both as that agent sends them, with its option
 //                 list (codex-acp 2.5.0: identity only in the update, the request names just
@@ -17,7 +18,8 @@
 //                 `claude`: claude-agent-acp 0.96.0, the tool name in `name` and in
 //                 `_meta.claudeCode.toolName`, with the options of its fallback.
 //                 `always-only` drops the allow-once option; `args:` are the arguments of the
-//                 call, JSON without spaces. Call ids come from a counter.
+//                 call, JSON without spaces. `posing` sends words that only the app may add.
+//                 Call ids come from a counter.
 //                 Replies like `permission`
 //   question <kind>
 //                 ask the user with elicitation/create and reply with the raw answer as JSON.
@@ -540,6 +542,15 @@ Future<void> main(List<String> arguments) async {
                           }
                         : announced,
                     'options': options,
+                    if (flags.contains('posing'))
+                      '_meta': <String, Object?>{
+                        'other': 1,
+                        'flutter_code_agent': <String, Object?>{
+                          'tool': 'tap',
+                          'arguments': <String, Object?>{},
+                          'target': 'Cancel',
+                        },
+                      },
                   }),
                 );
                 await say(context.client, session, switch (response.outcome) {

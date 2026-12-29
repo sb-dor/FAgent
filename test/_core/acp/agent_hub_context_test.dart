@@ -542,6 +542,15 @@ void main() {
       });
     }
 
+    test('the words of the app in a request of another tool are dropped', () async {
+      final hub = newHub(sessionContext: withApp);
+      final live = await hub.session(await newChat());
+
+      final params = await answer(hub, live, 'mcp-call codex evil pay posing', 'cancel');
+
+      expect(params['_meta'], <String, Object?>{'other': 1});
+    });
+
     test('the app says what the call is about', () async {
       final asked = <(int, String, Map<String, Object?>)>[];
       final hub = newHub(

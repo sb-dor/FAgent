@@ -1270,7 +1270,7 @@ final class AgentHub {
         ? once
         : null;
     final shown = acting == null
-        ? params
+        ? withoutAppWords(params)
         : describedAppCall(params, acting, target: await _describe(live, acting));
     final decision = await _askUser(
       slot,
