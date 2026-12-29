@@ -92,10 +92,16 @@ final class ProjectRulesRepositoryImpl implements IProjectRulesRepository {
     final staging = Directory(p.join(target.parent.path, '.rules-writing'));
     if (staging.existsSync()) await staging.delete(recursive: true);
     await staging.create(recursive: true);
+    final names = <String>{for (final rule in rules) rule.name};
+    // The project has one state management rule: the links of the others go to it.
+    final linkTo = names.contains(controlRuleName) || !names.contains(blocRuleName)
+        ? controlRuleName
+        : blocRuleName;
     try {
       for (final rule in rules) {
         final text = await _skills.read(rule.id);
-        await File(p.join(staging.path, '${rule.name}.md')).writeAsString(ruleBody(text));
+        await File(p.join(staging.path, '${rule.name}.md'))
+            .writeAsString(linkStateManagementRule(ruleBody(text), linkTo));
       }
       final agents = p.join(projectRoot, 'AGENTS.md');
       final claude = p.join(projectRoot, 'CLAUDE.md');

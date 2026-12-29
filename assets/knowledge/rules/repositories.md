@@ -55,8 +55,8 @@ description: "Stateless repositories: interface plus Impl, no StreamController f
   an answer (a 401 with `invalid_credentials` on sign-in, a request sent without a token), it
   reads `error.data` with a map pattern and throws the app's exception. A failure the user can
   read and act on (a wrong password, a used coupon) is thrown as a subtype of `ExpectedException`
-  (`expected_exception.dart` in `docs/rules/controllers.md`): the controller shows it and does not
-  report it. An unknown code, or no body, is rethrown: it keeps its own type and is reported. A
+  (see "Expected and unexpected errors" in `docs/rules/controllers.md`): the controller shows it
+  and does not report it. An unknown code, or no body, is rethrown: it keeps its own type and is reported. A
   local query that found no row throws the feature's `NotFoundException`. Keep the original stack
   trace with `Error.throwWithStackTrace`:
 

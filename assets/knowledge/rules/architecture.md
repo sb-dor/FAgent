@@ -14,11 +14,10 @@ description: "Project layout and layers, and the shape of list, creation, deleti
   member of `apps/` is laid out as an app, every member of `packages/` as a package. A project
   that already has another layout (`lib/src/`, `common/`, `feature/`) keeps it. See "Project
   structure".
-- A project has one state management package, chosen when it is created: `control` (its rule is
-  `docs/rules/controllers.md`) or `bloc` (its rule is `docs/rules/bloc.md`). `docs/rules/` holds
-  only the rule of the one the project uses. In a bloc project read "bloc" wherever these rules say
-  "controller", `bloc/` for `controller/`, and the section of the same name in `bloc.md` wherever
-  they point to `controllers.md`. Never mix the two, and never add a third.
+- A project has one state management package, chosen when it is created: `control` or `bloc`.
+  `docs/rules/` holds only the rule of the one the project uses: `controllers.md` or `bloc.md`. In
+  a bloc project read "bloc" wherever these rules say "controller", and `bloc/` for `controller/`.
+  Never mix the two, and never add a third.
 - A feature has `models/`, `data/` (repository), `controller/` (`bloc/` in a bloc project),
   `widgets/`. Name files `<feature>_<role>.dart`.
 - Dependencies point one way: widgets -> controller -> repository. A widget never touches a
@@ -379,8 +378,7 @@ StateConsumer<ExampleDeletionController, ExampleDeletionState>(
 )
 ```
 
-Runnable pieces: `docs/rules/controllers.md` (`example_deletion_controller.dart`,
-`example_deletion_dialog.dart`).
+Runnable pieces: "Mutation features (creation, deletion)" in `docs/rules/controllers.md`.
 
 ### By-id loader feature
 

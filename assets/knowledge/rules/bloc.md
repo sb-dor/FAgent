@@ -6,14 +6,11 @@ description: "Blocs with package:bloc: one file per bloc, one sealed event and o
 # Bloc
 
 This is the state management rule of a project that uses `package:bloc` (`flutter_bloc`). A
-project uses one state management package: `control` follows `docs/rules/controllers.md`, a bloc
-project follows this file, and has only one of the two in `docs/rules/`. The ideas are the same as
-in a `control` project; only the code differs. Where another rule says "controller", read "bloc";
+project uses one state management package, and `docs/rules/` has only the rule of that one. The
+ideas are the same as in a `control` project; only the code differs. Where another rule says "controller", read "bloc";
 where it says `StateConsumer`, read `BlocBuilder` / `BlocListener`; where it says
 `Controller.observer`, read `Bloc.observer`; where it says `handle(...)`, read the handler recipe
-below. Where another rule points to a section of `docs/rules/controllers.md`, read the section of
-the same name here ("Paginated controllers" is "Paginated blocs"); a bloc project has no
-`controllers.md`.
+below.
 
 ## Rules
 

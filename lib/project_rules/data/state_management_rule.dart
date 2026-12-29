@@ -42,6 +42,33 @@ String? stateManagementRuleOf(String root) {
   return app ? controlRuleName : null;
 }
 
+/// The sections of the `controllers` rule that have another name in the `bloc` rule and that other
+/// rules point to.
+const Map<String, String> _blocSections = <String, String>{
+  'Multiple controllers in one feature': 'Blocs talk through widgets',
+  'Testing a controller': 'Testing a bloc',
+  'Mutation features (creation, deletion)': 'One file per bloc',
+};
+
+/// A rule or a template file as a project with the state management rule [ruleName] gets it: they
+/// are written for [controlRuleName], and a [blocRuleName] project has no
+/// `docs/rules/controllers.md`, so their links go to the section of the same meaning in
+/// `docs/rules/bloc.md`.
+String linkStateManagementRule(String text, String ruleName) {
+  if (ruleName != blocRuleName) return text;
+  var linked = text;
+  for (final MapEntry(key: section, value: blocSection) in _blocSections.entries) {
+    // The words of a title may be on two lines, and so may the link.
+    linked = linked.replaceAllMapped(
+      RegExp(
+        '"${RegExp.escape(section).replaceAll(' ', r'\s+')}"(\\s+(?:in|of)\\s+`?docs/rules/controllers\\.md)',
+      ),
+      (match) => '"$blocSection"${match[1]}',
+    );
+  }
+  return linked.replaceAll('docs/rules/$controlRuleName.md', 'docs/rules/$blocRuleName.md');
+}
+
 /// Whether [pubspec] lists [package] as a dependency: a `  <package>:` key indented under a
 /// section.
 bool _dependsOn(String pubspec, String package) =>

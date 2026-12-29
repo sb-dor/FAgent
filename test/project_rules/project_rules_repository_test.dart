@@ -92,7 +92,8 @@ void main() {
           memoryRule('bloc', description: 'bloc.'),
         ],
         texts: {
-          'rule:builtin:architecture': '# Arch\n',
+          'rule:builtin:architecture':
+              '# Arch\nsee "Reporting an error" in `docs/rules/controllers.md`\n',
           'rule:builtin:controllers': '# Controllers\n',
           'rule:builtin:bloc': '# Bloc\n',
         },
@@ -109,6 +110,19 @@ void main() {
       expect(written, <String>['architecture', 'bloc']);
       expect(File(p.join(project.path, 'docs/rules/controllers.md')).existsSync(), isFalse);
       expect(read('AGENTS.md'), isNot(contains('controllers.md')));
+    });
+
+    test('the rules of a bloc project link to its rule', () async {
+      const link = 'see "Reporting an error" in `docs/rules/controllers.md`';
+      await repository.writeBuiltinRules(project.path, without: const <String>{'controllers'});
+      expect(
+        read('docs/rules/architecture.md'),
+        contains('see "Reporting an error" in `docs/rules/bloc.md`'),
+      );
+
+      Directory(p.join(project.path, 'docs')).deleteSync(recursive: true);
+      await repository.writeBuiltinRules(project.path, without: const <String>{'bloc'});
+      expect(read('docs/rules/architecture.md'), contains(link));
     });
 
     test('builtinRules of a project on flutter_bloc checks bloc and not controllers', () async {
