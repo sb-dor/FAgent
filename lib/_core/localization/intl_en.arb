@@ -1131,6 +1131,6 @@
   "copyDeleteChanged": "Something has changed since you were asked. This is how it is now.",
   "copyDeleteFailed": "The copy was not deleted:",
   "copyGoneTitle": "The copy is gone",
-  "copyGoneHint": "Its folder is not there any more. The chat can be read or deleted.",
+  "copyGoneHint": "Its folder is not there any more, or git can't read it. The chat can be read or deleted.",
   "copyGoneDelete": "Delete the chat"
 }

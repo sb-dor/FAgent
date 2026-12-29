@@ -1,8 +1,10 @@
+import 'dart:async';
+
 import 'package:control/control.dart';
+import 'package:flutter_code_agent/_core/utils/error_util.dart';
 import 'package:flutter_code_agent/project_copy/data/project_copy_repository.dart';
 import 'package:flutter_code_agent/project_copy/models/chat_place.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:l/l.dart';
 
 part 'project_copy_controller.freezed.dart';
 
@@ -67,8 +69,10 @@ final class ProjectCopyController extends StateController<ProjectCopyState> {
   Future<void> nameBranch(int projectId, String message) async {
     try {
       await _repository.nameBranch(projectId, message);
-    } on Object catch (error, stackTrace) {
-      l.w('ProjectCopyController | the branch keeps its number: ${error.runtimeType}', stackTrace);
+    } on Exception catch (error, stackTrace) {
+      unawaited(
+        ErrorUtil.logError(error, stackTrace, hint: 'the branch of a copy keeps its number'),
+      );
     }
   }
 }
