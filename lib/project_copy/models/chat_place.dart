@@ -18,6 +18,7 @@ final class ChatPlace {
   /// {@macro chat_place}
   const ChatPlace({
     this.isCopy = false,
+    this.isGone = false,
     this.branch,
     this.work,
     this.uncommitted = 0,
@@ -28,6 +29,9 @@ final class ChatPlace {
 
   /// It works in a copy.
   final bool isCopy;
+
+  /// Its copy is not there any more: the chat can only be read or deleted.
+  final bool isGone;
 
   /// The branch that is checked out there; `null` when a commit is, or outside git.
   final String? branch;
@@ -51,6 +55,7 @@ final class ChatPlace {
   bool operator ==(Object other) =>
       other is ChatPlace &&
       other.isCopy == isCopy &&
+      other.isGone == isGone &&
       other.branch == branch &&
       other.work == work &&
       other.uncommitted == uncommitted &&
@@ -59,5 +64,6 @@ final class ChatPlace {
       other.warning == warning;
 
   @override
-  int get hashCode => Object.hash(isCopy, branch, work, uncommitted, noCopy, error, warning);
+  int get hashCode =>
+      Object.hash(isCopy, isGone, branch, work, uncommitted, noCopy, error, warning);
 }

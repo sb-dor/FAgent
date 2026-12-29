@@ -23,6 +23,7 @@ import 'package:flutter_code_agent/chat/widgets/chat_usage_meter.dart';
 import 'package:flutter_code_agent/file_mention/controller/file_mention_controller.dart';
 import 'package:flutter_code_agent/project_copy/models/chat_place.dart';
 import 'package:flutter_code_agent/project_copy/widgets/project_copy_chip.dart';
+import 'package:flutter_code_agent/project_copy/widgets/project_copy_gone.dart';
 import 'package:flutter_code_agent/project_copy/widgets/project_copy_note.dart';
 import 'package:flutter_code_agent/prompt_sending/models/composer_file.dart';
 import 'package:flutter_code_agent/prompt_sending/models/composer_image.dart';
@@ -182,6 +183,8 @@ class _ChatScreenState extends State<ChatScreen> {
           valueListenable: _scope.place,
           builder: (context, place, _) => place == null
               ? const SizedBox.shrink()
+              : place.isGone
+              ? ProjectCopyGone(onDelete: () => _scope.widget.onDelete?.call())
               : ProjectCopyNote(
                   place: place,
                   onDismiss: () => _scope.widget.onPlaceNoteClosed?.call(),
@@ -190,115 +193,117 @@ class _ChatScreenState extends State<ChatScreen> {
         // The switch in Settings hides the suggestion of an open chat at once.
         ListenableBuilder(
           listenable: Listenable.merge(<Listenable?>[_settings, _scope.place]),
-          builder: (context, _) => StateConsumer<FileMentionController, FileMentionState>(
-            controller: _scope.fileMentionController,
-            builder: (context, _, _) => ValueListenableBuilder<RunMentions?>(
-              valueListenable: _scope.runContext,
-              builder: (context, runContext, _) => ValueListenableBuilder<ChatSkills>(
-                valueListenable: _scope.chatSkills,
-                builder: (context, chatSkills, _) =>
-                    StateConsumer<ChatSkillsController, ChatSkillsState>(
-                      controller: _scope.chatSkillsController,
-                      builder: (context, chatSkillsState, _) =>
-                          ValueListenableBuilder<List<ComposerImage>>(
-                            valueListenable: _scope.images,
-                            builder: (context, images, _) =>
-                                ValueListenableBuilder<List<ComposerFile>>(
-                                  valueListenable: _scope.files,
-                                  builder: (context, files, _) => PromptComposer(
-                                    images: images,
-                                    onRemoveImage: _scope.removeImage,
-                                    files: files,
-                                    onRemoveFile: _scope.removeFile,
-                                    onPasteImage: _scope.pasteImage,
-                                    runContext: runContext,
-                                    onAppCommand: _scope.widget.onAppCommand,
-                                    // The `/` menu offers the skills this chat has on.
-                                    chatSkills: chatSkills.forChat(
-                                      _scope.chatSkillsController.states,
-                                    ),
-                                    controller: _scope.textController,
-                                    focusNode: _scope.composerFocus,
-                                    canSend: _canSend(view) && _scope.place.value?.work == null,
-                                    canStop:
-                                        view.status == SessionStatus.running ||
-                                        view.status == SessionStatus.awaitingPermission,
-                                    stopping: view.status == SessionStatus.cancelling,
-                                    busy: view.status.isBusy,
-                                    suggestion: _settings?.settings.promptSuggestions ?? true
-                                        ? view.suggestion
-                                        : null,
-                                    onQueue: _scope.queue,
-                                    onSend: _scope.send,
-                                    onStop: _scope.stop,
-                                    mentionFiles: _scope.fileMentionController.files,
-                                    onMentionStart: _scope.refreshFiles,
-                                    commands: view.commands,
-                                    onAcceptPending: _answerPending(
-                                      view.pendingRequest,
-                                      accept: true,
-                                    ),
-                                    onRejectPending: _answerPending(
-                                      view.pendingRequest,
-                                      accept: false,
-                                    ),
-                                    onPendingKey: switch (view.pendingQuestion) {
-                                      final QuestionItem item => (event) => _scope.questionKey(
-                                        item,
-                                        event,
-                                      ),
-                                      _ => null,
-                                    },
-                                    onCycleMode:
-                                        view.canChangeConfig &&
-                                            permissionModeOf(view.configOptions) != null
-                                        ? _scope.cycleMode
-                                        : null,
-                                    trailing: ChatUsageMeter(usage: view.usage),
-                                    toolbar: <Widget>[
-                                      // Rebuilt when an agent's check changes its status.
-                                      StateConsumer<AgentsController, AgentsState>(
-                                        controller: _scope.agentsController,
-                                        builder: (context, _, _) => ComposerToolbar(
-                                          agentName: agentDisplayName(
-                                            view.agentId,
-                                            _scope.agentsController.agents,
-                                            Localization.of(context),
+          builder: (context, _) => _scope.place.value?.isGone ?? false
+              ? const SizedBox.shrink()
+              : StateConsumer<FileMentionController, FileMentionState>(
+                  controller: _scope.fileMentionController,
+                  builder: (context, _, _) => ValueListenableBuilder<RunMentions?>(
+                    valueListenable: _scope.runContext,
+                    builder: (context, runContext, _) => ValueListenableBuilder<ChatSkills>(
+                      valueListenable: _scope.chatSkills,
+                      builder: (context, chatSkills, _) =>
+                          StateConsumer<ChatSkillsController, ChatSkillsState>(
+                            controller: _scope.chatSkillsController,
+                            builder: (context, chatSkillsState, _) =>
+                                ValueListenableBuilder<List<ComposerImage>>(
+                                  valueListenable: _scope.images,
+                                  builder: (context, images, _) =>
+                                      ValueListenableBuilder<List<ComposerFile>>(
+                                        valueListenable: _scope.files,
+                                        builder: (context, files, _) => PromptComposer(
+                                          images: images,
+                                          onRemoveImage: _scope.removeImage,
+                                          files: files,
+                                          onRemoveFile: _scope.removeFile,
+                                          onPasteImage: _scope.pasteImage,
+                                          runContext: runContext,
+                                          onAppCommand: _scope.widget.onAppCommand,
+                                          // The `/` menu offers the skills this chat has on.
+                                          chatSkills: chatSkills.forChat(
+                                            _scope.chatSkillsController.states,
                                           ),
-                                          agentId: view.agentId,
-                                          agents: _scope.agentsController.agents,
-                                          onAgentSelected: _scope.setAgent,
-                                          agentLocked: !view.agentChangeable,
-                                          place: switch (_scope.place.value) {
-                                            null => null,
-                                            final place => ProjectCopyChip(
-                                              place: place,
-                                              locked: !view.agentChangeable,
-                                              onChanged: (copy) =>
-                                                  _scope.widget.onPlaceChanged?.call(copy),
-                                            ),
-                                          },
-                                          options: view.configOptions,
-                                          enabled: view.canChangeConfig,
-                                          onChanged: _scope.setConfig,
-                                          onAttach: _scope.attachFile,
-                                          onMakeDefault: _scope.makeDefault,
-                                          chatSkills: chatSkills,
-                                          chatSkillStates: _scope.chatSkillsController.states,
-                                          onToggleChatSkill: _scope.setChatSkill,
-                                          onOpenSkillLibrary: _scope.canOpenSkills
-                                              ? _scope.openSkills
+                                          controller: _scope.textController,
+                                          focusNode: _scope.composerFocus,
+                                          canSend:
+                                              _canSend(view) && _scope.place.value?.work == null,
+                                          canStop:
+                                              view.status == SessionStatus.running ||
+                                              view.status == SessionStatus.awaitingPermission,
+                                          stopping: view.status == SessionStatus.cancelling,
+                                          busy: view.status.isBusy,
+                                          suggestion: _settings?.settings.promptSuggestions ?? true
+                                              ? view.suggestion
                                               : null,
+                                          onQueue: _scope.queue,
+                                          onSend: _scope.send,
+                                          onStop: _scope.stop,
+                                          mentionFiles: _scope.fileMentionController.files,
+                                          onMentionStart: _scope.refreshFiles,
+                                          commands: view.commands,
+                                          onAcceptPending: _answerPending(
+                                            view.pendingRequest,
+                                            accept: true,
+                                          ),
+                                          onRejectPending: _answerPending(
+                                            view.pendingRequest,
+                                            accept: false,
+                                          ),
+                                          onPendingKey: switch (view.pendingQuestion) {
+                                            final QuestionItem item => (
+                                              event,
+                                            ) => _scope.questionKey(item, event),
+                                            _ => null,
+                                          },
+                                          onCycleMode:
+                                              view.canChangeConfig &&
+                                                  permissionModeOf(view.configOptions) != null
+                                              ? _scope.cycleMode
+                                              : null,
+                                          trailing: ChatUsageMeter(usage: view.usage),
+                                          toolbar: <Widget>[
+                                            // Rebuilt when an agent's check changes its status.
+                                            StateConsumer<AgentsController, AgentsState>(
+                                              controller: _scope.agentsController,
+                                              builder: (context, _, _) => ComposerToolbar(
+                                                agentName: agentDisplayName(
+                                                  view.agentId,
+                                                  _scope.agentsController.agents,
+                                                  Localization.of(context),
+                                                ),
+                                                agentId: view.agentId,
+                                                agents: _scope.agentsController.agents,
+                                                onAgentSelected: _scope.setAgent,
+                                                agentLocked: !view.agentChangeable,
+                                                place: switch (_scope.place.value) {
+                                                  null => null,
+                                                  final place => ProjectCopyChip(
+                                                    place: place,
+                                                    locked: !view.agentChangeable,
+                                                    onChanged: (copy) =>
+                                                        _scope.widget.onPlaceChanged?.call(copy),
+                                                  ),
+                                                },
+                                                options: view.configOptions,
+                                                enabled: view.canChangeConfig,
+                                                onChanged: _scope.setConfig,
+                                                onAttach: _scope.attachFile,
+                                                onMakeDefault: _scope.makeDefault,
+                                                chatSkills: chatSkills,
+                                                chatSkillStates: _scope.chatSkillsController.states,
+                                                onToggleChatSkill: _scope.setChatSkill,
+                                                onOpenSkillLibrary: _scope.canOpenSkills
+                                                    ? _scope.openSkills
+                                                    : null,
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ),
-                                    ],
-                                  ),
                                 ),
                           ),
                     ),
-              ),
-            ),
-          ),
+                  ),
+                ),
         ),
       ],
     ),

@@ -108,6 +108,7 @@ class ChatConfigWidget extends StatefulWidget {
     this.place,
     this.onPlaceChanged,
     this.onPlaceNoteClosed,
+    this.onDelete,
     this.beforeFirstMessage,
     super.key,
   });
@@ -157,6 +158,9 @@ class ChatConfigWidget extends StatefulWidget {
 
   /// The user closed the note about the [place].
   final VoidCallback? onPlaceNoteClosed;
+
+  /// The user wants to delete the chat, whose copy is gone.
+  final VoidCallback? onDelete;
 
   /// Runs before the first message of the chat goes to the agent, with its text.
   final Future<void> Function(String message)? beforeFirstMessage;
