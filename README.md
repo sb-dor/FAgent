@@ -210,8 +210,9 @@ the same every time:
 - `packages/ui` as a pub workspace member with the theme and shared components, and
   `packages/analytics` with the analytics events and their reporter: Firebase Analytics or the log,
   chosen in the wizard next to the crash reporter;
-- a strict `analysis_options.yaml`, `build.yaml`, a `Makefile`, `CHANGELOG.md`, `scripts/` and
-  `tool/dart/rename_project.dart`;
+- a strict `analysis_options.yaml`, `build.yaml`, a `Makefile`, a `README.md` with its commands,
+  `CHANGELOG.md`, `scripts/` and `tool/dart/rename_project.dart`;
+- CI for GitHub: `.github/workflows/ci.yaml` runs `make ci` on every pull request;
 - `make check-release`, which looks for keys and `.env` files in the project, its git history and
   the finished builds, and for builds without obfuscation or signed with the debug key;
 - `make release`, which builds the App Bundle and the IPA from `config/production.json`, runs that

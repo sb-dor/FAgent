@@ -140,7 +140,7 @@ knowledge/                        # Markdown: правила и skills, отда
 ### M4. Мастер нового проекта (1 неделя)
 
 - [x] Форма: имя, org, платформы, папка — форма и прогресс (UI этап 7) теперь с настоящим созданием: `flutter create`, `flutter analyze`, проект появляется в сайдбаре
-- [x] `flutter create`, затем приложение само раскладывает `lib/src/_core` и папки фич прямо в `lib/src/` по правилам, плюс `Makefile`, `CHANGELOG.md`, строгий `analysis_options.yaml`, `build.yaml` (freezed только в `controller/`), `scripts/*.bash` и `tool/dart/rename_project.dart` (шаблон скелета из `assets/project_template/architecture/`, без агента)
+- [x] `flutter create`, затем приложение само раскладывает `lib/src/_core` и папки фич прямо в `lib/src/` по правилам, плюс `Makefile`, `CHANGELOG.md`, строгий `analysis_options.yaml`, `build.yaml` (freezed только в `controller/`), `README.md`, CI для GitHub (`.github/workflows/ci.yaml` запускает `make ci`), тесты утилит, `scripts/*.bash` и `tool/dart/rename_project.dart` (шаблон скелета из `assets/project_template/architecture/`, без агента)
 - [x] `git init` и первый коммит
 - [x] Монорепозиторий: строка «Структура» создаёт pub workspace (`apps/<папка>`, `packages/ui`, скрипты и `Makefile` для всех членов; Dart от 3.14), «Добавить в проект…» добавляет Flutter- или Dart-приложение или пакет с откатом при ошибке, чип «Приложение» в Run выбирает, какое запускать (спека `docs/superpowers/specs/2026-11-21-monorepo-design.md`)
 
