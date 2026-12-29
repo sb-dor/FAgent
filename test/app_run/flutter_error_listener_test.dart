@@ -249,6 +249,20 @@ When the exception was thrown, this was the stack:
       expect(vm.enabledIn, <String>['isolates/1', 'isolates/9']);
     });
 
+    test('tries again when a web app names the extension before it answers it', () async {
+      await attach();
+      vm
+        ..extensionErrorCode = -32601
+        ..addExtension('isolates/9', structuredErrorsExtension);
+      await pumpEventQueue();
+      vm.extensionErrorCode = null;
+      final before = vm.enabledIn.length;
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+
+      expect(vm.enabledIn.length, before + 1);
+      expect(vm.enabledIn.last, 'isolates/9');
+    });
+
     test('close disposes the connection and ends the errors', () async {
       final listener = await attach();
       var done = false;

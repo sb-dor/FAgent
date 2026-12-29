@@ -94,12 +94,22 @@ final class FlutterErrorListener implements IFlutterErrorListener {
     await _enabled.future;
   }
 
+  /// A web app says that it has the extension a moment before it can be called, so an unknown
+  /// method is tried again for a while.
   Future<void> _enable(String isolateId) async {
-    await _service.callServiceExtension(
-      _structuredErrors,
-      isolateId: isolateId,
-      args: <String, Object?>{'enabled': 'true'},
-    );
+    for (var tries = 1; ; tries++) {
+      try {
+        await _service.callServiceExtension(
+          _structuredErrors,
+          isolateId: isolateId,
+          args: <String, Object?>{'enabled': 'true'},
+        );
+        break;
+      } on RPCError catch (error) {
+        if (error.code != RPCErrorKind.kMethodNotFound.code || tries >= 20 || _closed) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+      }
+    }
     if (!_enabled.isCompleted) _enabled.complete();
   }
 
