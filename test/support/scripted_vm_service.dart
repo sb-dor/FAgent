@@ -67,6 +67,15 @@ final class ScriptedVmService {
   /// What `screenshot` answers as `result`: a base64 PNG, or `null` when the shot failed.
   String? screenshotResult;
 
+  /// The kind of the event an isolate is paused at (see [EventKind]), or `null` while it runs.
+  String? pausedAt;
+
+  /// The URIs of the libraries every isolate has; the id of one is `libraries/<uri>`.
+  List<String> libraries = const <String>[];
+
+  /// Answers an `evaluate`: the string the expression gives, or an [Exception] that fails it.
+  Object Function(String expression)? onEvaluate;
+
   /// Whether the client side was disposed.
   bool disposed = false;
 
@@ -116,7 +125,31 @@ final class ScriptedVmService {
           ..._isolateRef(isolateId),
           'type': 'Isolate',
           'extensionRPCs': isolates[isolateId] ?? const <String>[],
+          'libraries': <Object?>[
+            for (final uri in libraries)
+              <String, Object?>{'type': '@Library', 'id': 'libraries/$uri', 'uri': uri, 'name': ''},
+          ],
+          if (pausedAt case final kind?)
+            'pauseEvent': <String, Object?>{'type': 'Event', 'kind': kind, 'timestamp': 0},
         });
+      case 'evaluate':
+        final value = onEvaluate?.call(params['expression']! as String) ?? 'null';
+        _respond(
+          id,
+          value is Exception
+              ? <String, Object?>{
+                  'type': '@Error',
+                  'id': 'objects/error',
+                  'kind': 'UnhandledException',
+                  'message': '$value',
+                }
+              : <String, Object?>{
+                  'type': '@Instance',
+                  'id': 'objects/value',
+                  'kind': 'String',
+                  'valueAsString': value,
+                },
+        );
       case structuredErrorsExtension:
         if (extensionErrorCode case final code?) {
           _send(<String, Object?>{

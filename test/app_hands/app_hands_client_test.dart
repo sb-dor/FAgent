@@ -1,0 +1,138 @@
+import 'dart:async';
+
+import 'package:flutter_code_agent/app_hands/data/app_hands_client.dart';
+import 'package:flutter_code_agent/app_hands/models/hands_failure.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vm_service/vm_service.dart';
+
+import '../support/scripted_vm_service.dart';
+
+/// The token the app has to answer [expression] with.
+String _token(String expression) =>
+    RegExp("'request': '([^']+)'").firstMatch(expression)!.group(1)!;
+
+Matcher _fails(String message) =>
+    throwsA(isA<HandsFailure>().having((e) => e.message, 'message', contains(message)));
+
+void main() {
+  late ScriptedVmService vm;
+  late AppHandsClient client;
+
+  void start({Map<String, List<String>>? isolates}) {
+    vm = ScriptedVmService(
+      isolates: isolates ?? <String, List<String>>{'isolates/1': inspectorExtensions},
+    )..libraries = const <String>[handsLibrary, inspectorLibrary];
+    client = AppHandsClient.attach(vm.service, timeout: const Duration(milliseconds: 200));
+  }
+
+  setUp(start);
+  tearDown(() => client.close());
+
+  /// Makes the app answer every program with [data].
+  void answers(Map<String, Object?> data) => vm.onEvaluate = (expression) {
+    if (expression.contains('postEvent')) {
+      final token = _token(expression);
+      scheduleMicrotask(
+        () => vm.emitExtension(handsEvent, <String, Object?>{'request': token, ...data}),
+      );
+    }
+    return 'sent';
+  };
+
+  test('runs a program in the isolate that has the inspector and takes its answer', () async {
+    start(
+      isolates: <String, List<String>>{
+        'isolates/1': <String>['ext.dart.io.getVersion'],
+        'isolates/2': inspectorExtensions,
+      },
+    );
+    answers(<String, Object?>{'ok': 3});
+
+    final isolate = await client.isolate();
+    final answer = await client.run(isolate, "answer({'ok': 1 + 2});");
+
+    expect(isolate.id, 'isolates/2');
+    expect(answer['ok'], 3);
+    final program = vm.requestsTo('evaluate').last;
+    expect(program['isolateId'], 'isolates/2');
+    expect(program['targetId'], 'libraries/$handsLibrary');
+    expect(program['scope'], <String, Object?>{'tools': 'objects/value'});
+    expect(program['expression'], contains("answer({'ok': 1 + 2});"));
+  });
+
+  test('an answer to another program is not taken', () async {
+    vm.onEvaluate = (expression) {
+      if (expression.contains('postEvent')) {
+        final token = _token(expression);
+        scheduleMicrotask(
+          () => vm
+            ..emitExtension(handsEvent, const <String, Object?>{'request': 'old', 'ok': 1})
+            ..emitExtension(handsEvent, <String, Object?>{'request': token, 'ok': 2}),
+        );
+      }
+      return 'sent';
+    };
+
+    expect((await client.run(await client.isolate(), ''))['ok'], 2);
+  });
+
+  test('what the program threw is the failure', () async {
+    answers(<String, Object?>{'error': 'Bad state: no'});
+
+    await expectLater(client.run(await client.isolate(), ''), _fails('Bad state: no'));
+  });
+
+  test('a program that does not compile is a failure', () async {
+    vm.onEvaluate = (expression) =>
+        expression.contains('postEvent') ? Exception('no such method') : 'x';
+
+    await expectLater(client.run(await client.isolate(), ''), _fails('no such method'));
+  });
+
+  test('an app that does not answer is a failure', () async {
+    vm.onEvaluate = (_) => 'sent';
+
+    await expectLater(client.run(await client.isolate(), ''), _fails('did not answer'));
+  });
+
+  test('an app that hangs is a failure', () async {
+    final isolate = await client.isolate();
+    vm.unanswered.add('evaluate');
+
+    await expectLater(client.run(isolate, ''), _fails('did not answer'));
+  });
+
+  test('an app without the inspector is a failure', () async {
+    start(
+      isolates: <String, List<String>>{
+        'isolates/1': <String>['ext.dart.io.getVersion'],
+      },
+    );
+
+    await expectLater(client.isolate(), _fails('debug'));
+  });
+
+  test('a paused app is a failure', () async {
+    vm.pausedAt = EventKind.kPauseBreakpoint;
+
+    await expectLater(client.isolate(), _fails('paused'));
+  });
+
+  test('says whether the app is still moving', () async {
+    final isolate = await client.isolate();
+    vm.onEvaluate = (_) => 'true';
+    expect(await client.isMoving(isolate), isTrue);
+    vm.onEvaluate = (_) => 'false';
+    expect(await client.isMoving(isolate), isFalse);
+  });
+
+  test('a lost connection ends a program that waits', () async {
+    vm.onEvaluate = (_) => 'sent';
+    final isolate = await client.isolate();
+    final result = expectLater(client.run(isolate, ''), throwsA(isA<HandsFailure>()));
+    await client.close();
+
+    await result;
+    expect(vm.disposed, isTrue);
+  });
+}
