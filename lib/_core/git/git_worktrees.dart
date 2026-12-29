@@ -61,8 +61,20 @@ final class GitWorktrees {
   /// It also runs while the app closes. [repository] may be gone: only the folder is deleted then.
   Future<void> remove(String repository, String path) async {
     final root = rootOf(path);
+    final directory = io.Directory(root);
+    if (!await _remove(repository, root)) {
+      if (directory.existsSync()) await directory.delete(recursive: true);
+      // Git forgets a worktree without a folder too. Not `prune`: it would also forget those of the
+      // user on a disk that is not there right now.
+      await _remove(repository, root);
+    }
+    final group = directory.parent;
+    if (group.existsSync() && group.listSync().isEmpty) group.deleteSync();
+  }
+
+  Future<bool> _remove(String repository, String root) async {
     try {
-      // Twice: also one the user has locked. Once more than that is not needed for its changes.
+      // Twice: also one the user has locked.
       await _operations.run(repository, <String>[
         'worktree',
         'remove',
@@ -70,18 +82,11 @@ final class GitWorktrees {
         '--force',
         root,
       ], isShort: true);
+      return true;
     } on Exception catch (error) {
       l.d('GitWorktrees | git did not remove a worktree: ${error.runtimeType}');
+      return false;
     }
-    final directory = io.Directory(root);
-    if (directory.existsSync()) await directory.delete(recursive: true);
-    try {
-      await _operations.run(repository, const <String>['worktree', 'prune'], isShort: true);
-    } on Exception catch (error) {
-      l.d('GitWorktrees | the worktrees were not pruned: ${error.runtimeType}');
-    }
-    final group = directory.parent;
-    if (group.existsSync() && group.listSync().isEmpty) group.deleteSync();
   }
 
   /// Deletes [branch] of [repository] while it is [at] that commit; another one stays. A failure is
