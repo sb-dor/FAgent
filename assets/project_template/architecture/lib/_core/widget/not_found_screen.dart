@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:{{package}}/_core/localization/localization.dart';
 import 'package:{{package}}/_core/widget/common_actions.dart';
 
 /// {@template not_found}
@@ -14,7 +15,11 @@ class NotFoundScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(title ?? 'Not found', maxLines: 1, overflow: TextOverflow.ellipsis),
+      title: Text(
+        title ?? Localization.of(context).notFound,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
       actions: CommonActions(),
       bottom: const PreferredSize(
         preferredSize: Size.fromHeight(48),
@@ -42,6 +47,6 @@ class NotFoundScreen extends StatelessWidget {
         ),
       ),
     ),
-    body: SafeArea(child: Center(child: Text(message ?? 'Content not found'))),
+    body: SafeArea(child: Center(child: Text(message ?? Localization.of(context).nothingHere))),
   );
 }

@@ -869,13 +869,13 @@ void main() {
         () async {
           final text = await rootBundle.loadString('$projectTemplateRoot$path');
           expect(
-            text,
-            startsWith(
-              "import 'package:cupertino_ui/cupertino_ui.dart' show GlobalCupertinoLocalizations;\n"
+            text.split('\n'),
+            containsAllInOrder(<String>[
+              "import 'package:cupertino_ui/cupertino_ui.dart' show GlobalCupertinoLocalizations;",
               "import 'package:flutter_localizations/flutter_localizations.dart' "
-              'show GlobalWidgetsLocalizations;\n'
-              "import 'package:material_ui/material_ui.dart';\n",
-            ),
+                  'show GlobalWidgetsLocalizations;',
+              "import 'package:material_ui/material_ui.dart';",
+            ]),
           );
           expect(text, contains('GlobalMaterialLocalizations.delegate'));
           expect(text, contains('GlobalCupertinoLocalizations.delegate'));

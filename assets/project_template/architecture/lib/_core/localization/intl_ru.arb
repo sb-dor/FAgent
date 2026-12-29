@@ -30,6 +30,7 @@
   "unauthorized": "Не авторизован",
   "forbidden": "Доступ запрещён",
   "notFound": "Не найдено",
+  "nothingHere": "Здесь ничего нет",
   "notAcceptable": "Неприемлемо",
   "requestTimeout": "Время запроса истекло",
   "tooManyRequests": "Слишком много запросов",

@@ -30,6 +30,7 @@
   "unauthorized": "Unauthorized",
   "forbidden": "Forbidden",
   "notFound": "Not found",
+  "nothingHere": "There is nothing here",
   "notAcceptable": "Not acceptable",
   "requestTimeout": "Request timeout",
   "tooManyRequests": "Too many requests",
