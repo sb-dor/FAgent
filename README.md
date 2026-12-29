@@ -111,10 +111,11 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
   with its context.
 - **Widget picker**: click a widget in the running app; the chat gets its name, the file and line
   where it is created, its ancestors and a screenshot of it.
-- **Hands for the agent**: in a debug run it sees the elements on the screen, taps, types and scrolls,
-  and gets the errors its action caused. Nothing is added to your app. The card says what is tapped or
-  typed; "Always in this chat" allows the rest (Gemini shows its own words and options). Whether you are asked follows the agent's mode: in
-  Codex's default mode its own reviewer decides, and a mode that skips permissions never asks.
+- **Hands for the agent**: in a debug run it sees the elements on the screen, taps, types and
+  scrolls, and gets the errors its action caused. Nothing is added to your app. The card says what
+  is tapped or typed; "Always in this chat" allows the rest (Gemini shows its own words and
+  options). Whether you are asked follows the agent's mode: in Codex's default mode its own reviewer
+  decides, and a mode that skips permissions never asks.
 
 ### Read and edit the code
 
