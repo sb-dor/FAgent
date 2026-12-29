@@ -6,7 +6,7 @@
 //                 ask for permission n times (default 1) for a tool call titled <t>
 //                 (default: Run `rm -rf build`), reply with each selected option id
 //                 or `cancelled`
-//   mcp-call <codex|gemini|gemini-command> <server> <tool> [always-only]
+//   mcp-call <codex|claude|gemini|gemini-command> <server> <tool> [always-only] [args:<json>]
 //                 announce a call of MCP tool <tool> of <server> with a tool_call update and
 //                 ask for permission for it, both as that agent sends them, with its option
 //                 list (codex-acp 2.5.0: identity only in the update, the request names just
@@ -14,7 +14,10 @@
 //                 `gemini-command`: the title Gemini takes from a `command` argument,
 //                 `x (flutter_code_agent MCP Server)`; the Gemini titles are reconstructed
 //                 from the Gemini CLI 0.66.0 source, not recorded from a running CLI).
-//                 `always-only` drops the allow-once option. Call ids come from a counter.
+//                 `claude`: claude-agent-acp 0.96.0, the tool name in `name` and in
+//                 `_meta.claudeCode.toolName`, with the options of its fallback.
+//                 `always-only` drops the allow-once option; `args:` are the arguments of the
+//                 call, JSON without spaces. Call ids come from a counter.
 //                 Replies like `permission`
 //   question <kind>
 //                 ask the user with elicitation/create and reply with the raw answer as JSON.
@@ -447,7 +450,23 @@ Future<void> main(List<String> arguments) async {
                 final alwaysOnly = flags.contains('always-only');
                 final id = ++toolCalls;
                 final codex = style == 'codex';
-                final announced = codex
+                final claude = style == 'claude';
+                final arguments = switch (flags.where((flag) => flag.startsWith('args:'))) {
+                  Iterable<String>(isEmpty: true) => const <String, Object?>{},
+                  final given => jsonDecode(given.single.substring(5)) as Map<String, Object?>,
+                };
+                final announced = claude
+                    ? <String, Object?>{
+                        'toolCallId': 'toolu_$id',
+                        'status': 'pending',
+                        'title': 'mcp__${server}__$tool',
+                        'kind': 'other',
+                        'rawInput': arguments,
+                        '_meta': <String, Object?>{
+                          'claudeCode': <String, Object?>{'toolName': 'mcp__${server}__$tool'},
+                        },
+                      }
+                    : codex
                     ? <String, Object?>{
                         'toolCallId': 'exec-$id',
                         'kind': 'execute',
@@ -456,7 +475,7 @@ Future<void> main(List<String> arguments) async {
                         'rawInput': <String, Object?>{
                           'server': server,
                           'tool': tool,
-                          'arguments': <String, Object?>{},
+                          'arguments': arguments,
                         },
                         '_meta': <String, Object?>{'is_mcp_tool_call': true},
                       }
@@ -475,7 +494,13 @@ Future<void> main(List<String> arguments) async {
                   'name': optionId,
                   'kind': kind,
                 };
-                final options = codex
+                final options = claude
+                    ? <Map<String, Object?>>[
+                        if (!alwaysOnly) option('allow', 'allow_once'),
+                        option('allow_always', 'allow_always'),
+                        option('reject', 'reject_once'),
+                      ]
+                    : codex
                     ? <Map<String, Object?>>[
                         if (!alwaysOnly) option('allow_once', 'allow_once'),
                         option('allow_session', 'allow_always'),
@@ -497,7 +522,17 @@ Future<void> main(List<String> arguments) async {
                 final response = await context.client.requestPermission(
                   RequestPermissionRequest.fromJson(<String, Object?>{
                     'sessionId': session.value,
-                    'toolCall': codex
+                    'toolCall': claude
+                        ? <String, Object?>{
+                            'toolCallId': 'toolu_$id',
+                            'name': 'mcp__${server}__$tool',
+                            'status': 'pending',
+                            'title': 'mcp__${server}__$tool',
+                            'kind': 'other',
+                            'rawInput': arguments,
+                            'content': const <Object?>[],
+                          }
+                        : codex
                         ? <String, Object?>{
                             'toolCallId': 'exec-$id',
                             'kind': 'execute',

@@ -111,6 +111,9 @@ final class LiveSession {
   /// the app's tools allowed without asking.
   bool hasAppServer = false;
 
+  /// The user allowed the tools that act in the running app for this chat. Kept in memory only.
+  bool appActionsAllowed = false;
+
   /// Rules for the first prompt of the agent session this run created (the
   /// first-message channel); cleared once a prompt carrying them is sent.
   String? firstMessageRules;

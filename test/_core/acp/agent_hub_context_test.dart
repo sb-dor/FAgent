@@ -89,6 +89,7 @@ void main() {
     SessionContextProvider? sessionContext,
     RulesChannel rulesChannel = RulesChannel.firstMessage,
     Map<String, String> agentEnvironment = const <String, String>{},
+    AppCallDescriber? describeAppCall,
   }) {
     final agent = AgentDefinition(
       id: 'fake',
@@ -103,6 +104,7 @@ void main() {
       environment: environment,
       agents: <String, AgentDefinition>{'fake': agent},
       sessionContext: sessionContext,
+      describeAppCall: describeAppCall,
       connector: (definition, onPermission) => AgentConnection.start(
         definition: definition,
         environment: environment,
@@ -437,6 +439,146 @@ void main() {
         isTrue,
       );
       await turn;
+    });
+  });
+
+  group('tools that act in the running app', () {
+    /// Sends [prompt] and answers the card it brings with [optionId]; returns the request.
+    Future<Map<String, Object?>> answer(
+      AgentHub hub,
+      LiveSession live,
+      String prompt,
+      String optionId,
+    ) async {
+      final before = live.store.events.length;
+      final turn = hub.prompt(live.id, prompt);
+      await _until(live.status, (s) => s == SessionStatus.awaitingPermission);
+      final request = live.store.events
+          .skip(before)
+          .singleWhere((e) => e.kind == SessionEventKind.permissionRequest);
+      expect(
+        hub.resolvePermission(live.id, request.payload['requestId']! as String, optionId),
+        isTrue,
+      );
+      await turn;
+      return request.payload['params']! as Map<String, Object?>;
+    }
+
+    /// The options of [params], as `optionId:kind`.
+    List<String> options(Map<String, Object?> params) => <String>[
+      for (final option in params['options']! as List<Object?>)
+        if (option case {'optionId': final String id, 'kind': final String kind}) '$id:$kind',
+    ];
+
+    for (final (style, channel, once, reject) in const <(String, RulesChannel, String, String)>[
+      ('codex', RulesChannel.firstMessage, 'allow_once', 'cancel'),
+      ('claude', RulesChannel.claudeMeta, 'allow', 'reject'),
+    ]) {
+      group(style, () {
+        late AgentHub hub;
+        late LiveSession live;
+
+        setUp(() async {
+          hub = newHub(sessionContext: withApp, rulesChannel: channel);
+          live = await hub.session(await newChat());
+        });
+
+        test('ask, and "always" is for this chat', () async {
+          final params = await answer(
+            hub,
+            live,
+            'mcp-call $style flutter_code_agent tap args:{"element":"e1"}',
+            once,
+          );
+
+          expect(options(params), <String>[
+            '$once:allow_once',
+            '$allowInChatOption:allow_always',
+            '$reject:reject_once',
+          ]);
+          expect(params['_meta'], <String, Object?>{
+            'flutter_code_agent': <String, Object?>{
+              'tool': 'tap',
+              'arguments': <String, Object?>{'element': 'e1'},
+            },
+          });
+          expect(_agentText(live), <String>[once]);
+        });
+
+        test('do not ask again after "always", also when it is another of them', () async {
+          await answer(hub, live, 'mcp-call $style flutter_code_agent tap', allowInChatOption);
+          await hub.prompt(live.id, 'mcp-call $style flutter_code_agent scroll');
+
+          // The agent itself was allowed one call each time.
+          expect(_agentText(live), <String>[once, once]);
+        });
+
+        test('ask in another chat after "always"', () async {
+          await answer(hub, live, 'mcp-call $style flutter_code_agent tap', allowInChatOption);
+          final other = await hub.session(await newChat());
+          await answer(hub, other, 'mcp-call $style flutter_code_agent tap', reject);
+
+          expect(_agentText(other), <String>[reject]);
+        });
+
+        test('"always" does not cover another server', () async {
+          await answer(hub, live, 'mcp-call $style flutter_code_agent tap', allowInChatOption);
+          final params = await answer(hub, live, 'mcp-call $style other tap', reject);
+
+          expect(options(params), isNot(contains('$allowInChatOption:allow_always')));
+          expect(params.containsKey('_meta'), isFalse);
+        });
+
+        test('without an "allow once" the options stay as the agent sent them', () async {
+          final params = await answer(
+            hub,
+            live,
+            'mcp-call $style flutter_code_agent tap always-only',
+            reject,
+          );
+
+          expect(options(params), isNot(contains('$allowInChatOption:allow_always')));
+        });
+      });
+    }
+
+    test('the app says what the call is about', () async {
+      final asked = <(int, String, Map<String, Object?>)>[];
+      final hub = newHub(
+        sessionContext: withApp,
+        describeAppCall: (sessionId, tool, arguments) async {
+          asked.add((sessionId, tool, arguments));
+          return 'Pay';
+        },
+      );
+      final live = await hub.session(await newChat());
+
+      final params = await answer(
+        hub,
+        live,
+        'mcp-call codex flutter_code_agent tap args:{"element":"e1"}',
+        'cancel',
+      );
+
+      expect(asked.single.$1, live.id);
+      expect(asked.single.$2, 'tap');
+      expect((params['_meta']! as Map<String, Object?>)['flutter_code_agent'], <String, Object?>{
+        'tool': 'tap',
+        'arguments': <String, Object?>{'element': 'e1'},
+        'target': 'Pay',
+      });
+    });
+
+    test('a call the app cannot describe still asks', () async {
+      final hub = newHub(
+        sessionContext: withApp,
+        describeAppCall: (_, _, _) async => throw StateError('no database'),
+      );
+      final live = await hub.session(await newChat());
+
+      await answer(hub, live, 'mcp-call codex flutter_code_agent tap', 'cancel');
+
+      expect(_agentText(live), <String>['cancel']);
     });
   });
 

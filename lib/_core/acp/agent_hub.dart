@@ -24,6 +24,7 @@ import 'package:flutter_code_agent/_core/acp/session_context.dart';
 import 'package:flutter_code_agent/_core/acp/session_event.dart';
 import 'package:flutter_code_agent/_core/acp/session_event_store.dart';
 import 'package:flutter_code_agent/_core/acp/session_status.dart';
+import 'package:flutter_code_agent/_core/app_mcp/app_mcp_server.dart';
 import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
 import 'package:l/l.dart';
@@ -63,6 +64,7 @@ final class AgentHub {
     SessionContextProvider? sessionContext,
     this._sessionDefaults,
     this._onConfigOptions,
+    this._describeAppCall,
     this._observers = const <TurnObserver>[],
     this.setupTimeout = const Duration(seconds: 60),
     this.cancelTimeout = const Duration(seconds: 15),
@@ -109,6 +111,7 @@ final class AgentHub {
   final List<TurnObserver> _observers;
   final Future<Map<String, String>> Function(String agentId)? _sessionDefaults;
   final void Function(String agentId, List<Map<String, Object?>> options)? _onConfigOptions;
+  final AppCallDescriber? _describeAppCall;
   late final AgentSlotRegistry _registry;
   late final AgentSignIn _signIn;
 
@@ -1244,23 +1247,31 @@ final class AgentHub {
     if (live == null || _isTerminal(live))
       return _response(const PermissionCancelled('unknown session'));
     final params = raw?.params ?? _plain(context.params.toJson());
-    // Claude allows the app's tools through `allowedTools`; other agents ask.
+    // Claude allows the app's tools that only look through `allowedTools`; other agents ask.
     // The app allows once, for the user, only Codex's calls of the app's server
     // (named in the `tool_call` update that announced the call) and only in a
     // session that got that server, so no other server can pose as it; Gemini
     // and custom agents ask the user.
-    final autoAllow =
-        slot.definition.rulesChannel != RulesChannel.claudeMeta &&
-            live.hasAppServer &&
-            isAppToolPermission(
-              params,
-              announced: announcedToolCall(
-                live.store.events,
-                _object(params['toolCall'])?['toolCallId'],
-              ),
-            )
-        ? _allowOption(context.params.options)
+    // The tools that act in the running app always ask, until the user allowed
+    // them for the chat.
+    final claude = slot.definition.rulesChannel == RulesChannel.claudeMeta;
+    final announced = announcedToolCall(
+      live.store.events,
+      _object(params['toolCall'])?['toolCallId'],
+    );
+    final call = !live.hasAppServer
+        ? null
+        : claude
+        ? claudeAppCall(params, announced: announced)
+        : codexAppCall(params, announced: announced);
+    final acting = call != null && appMcpActingTools.contains(call.tool) ? call : null;
+    final once = _allowOption(context.params.options);
+    final autoAllow = (acting == null ? call != null && !claude : live.appActionsAllowed)
+        ? once
         : null;
+    final shown = acting == null
+        ? params
+        : describedAppCall(params, acting, target: await _describe(live, acting));
     final decision = await _askUser(
       slot,
       live,
@@ -1268,7 +1279,7 @@ final class AgentHub {
       what: 'permission request',
       request: SessionEventKind.permissionRequest,
       resolution: SessionEventKind.permissionResolution,
-      params: params,
+      params: shown,
       withdrawn: context.cancellationToken.whenCancelled,
       // Journaled like the user's answer, so the card shows the call allowed.
       decided: autoAllow == null ? null : PermissionSelected(autoAllow),
@@ -1287,7 +1298,26 @@ final class AgentHub {
         },
       },
     );
+    if (once != null &&
+        acting != null &&
+        decision is PermissionSelected &&
+        decision.optionId == allowInChatOption) {
+      live.appActionsAllowed = true;
+      // The agent does not know the app's own option.
+      return _response(PermissionSelected(once));
+    }
     return _response(decision);
+  }
+
+  /// What [call] is about in the user's words. The request is shown without them when they cannot
+  /// be had.
+  Future<String?> _describe(LiveSession live, AppToolCall call) async {
+    try {
+      return await _describeAppCall?.call(live.id, call.tool, call.arguments);
+    } on Object catch (error, stackTrace) {
+      l.w('Agent hub | cannot describe a call of ${call.tool}: $error', stackTrace);
+      return null;
+    }
   }
 
   /// A question of the agent, or of an MCP server through it. A form the app cannot show is

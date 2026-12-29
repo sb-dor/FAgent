@@ -31,22 +31,113 @@ const List<String> appToolTitleForms = <String>['^mcp\\.$appMcpServerName\\.([A-
 /// as kind `execute`). Argument values, `content`, `locations` and the call
 /// id are never read (they can mention the name without being the app's
 /// tool).
-bool isAppToolPermission(Map<String, Object?> params, {Map<String, Object?>? announced}) {
-  final own = params['toolCall'];
-  if (own is! Map<Object?, Object?>) return false;
-  final toolCall = <Object?, Object?>{...?announced, ...own};
+bool isAppToolPermission(Map<String, Object?> params, {Map<String, Object?>? announced}) =>
+    codexAppCall(params, announced: announced) != null;
+
+/// A call of a tool of the app's own MCP server.
+typedef AppToolCall = ({String tool, Map<String, Object?> arguments});
+
+/// The tool of the app's server Codex asks for with [params], by the rules of
+/// [isAppToolPermission]; `null` when it is something else.
+AppToolCall? codexAppCall(Map<String, Object?> params, {Map<String, Object?>? announced}) {
+  final toolCall = _merged(params, announced);
   final title = toolCall['title'];
-  if (title is! String) return false;
-  final codex = RegExp(appToolTitleForms.single).firstMatch(title);
-  if (codex == null) return false;
+  if (title is! String) return null;
+  final tool = RegExp(appToolTitleForms.single).firstMatch(title)?.group(1);
   final rawInput = toolCall['rawInput'];
   final meta = toolCall['_meta'];
-  return rawInput is Map<Object?, Object?> &&
-      rawInput['server'] == appMcpServerName &&
-      rawInput['tool'] == codex.group(1) &&
-      meta is Map<Object?, Object?> &&
-      meta['is_mcp_tool_call'] == true;
+  if (tool == null ||
+      rawInput is! Map<Object?, Object?> ||
+      rawInput['server'] != appMcpServerName ||
+      rawInput['tool'] != tool ||
+      meta is! Map<Object?, Object?> ||
+      meta['is_mcp_tool_call'] != true) {
+    return null;
+  }
+  return (tool: tool, arguments: _object(rawInput['arguments']));
 }
+
+/// The tool of the app's server Claude asks for with [params]; `null` when it is something else.
+///
+/// claude-agent-acp 0.96.0 names the tool in `toolCall.name` of the request and in
+/// `_meta.claudeCode.toolName` of the update that announced it, as Claude Code does:
+/// `mcp__<server>__<tool>`. Both come from the adapter. The title is not read: it can have the
+/// words of a tool.
+AppToolCall? claudeAppCall(Map<String, Object?> params, {Map<String, Object?>? announced}) {
+  const prefix = 'mcp__${appMcpServerName}__';
+  final toolCall = _merged(params, announced);
+  final names = <Object>[
+    ?toolCall['name'],
+    if (toolCall['_meta'] case {'claudeCode': {'toolName': final Object name}}) name,
+  ];
+  if (names.isEmpty || names.toSet().length > 1) return null;
+  final name = names.first;
+  if (name is! String || !name.startsWith(prefix)) return null;
+  return (tool: name.substring(prefix.length), arguments: _object(toolCall['rawInput']));
+}
+
+/// The option the app itself offers for the tools that act in the running app
+/// (`appMcpActingTools`): it allows all of them in this chat, and the app remembers it.
+///
+/// It takes the place of the agent's own "always" options, which reach further: Claude writes a
+/// rule for the whole project.
+const String allowInChatOption = 'flutter_code_agent_allow_in_chat';
+
+/// Words for what a call of a tool of the app is about, for example the text of the button it
+/// taps; `null` when there are none.
+typedef AppCallDescriber = Future<String?> Function(
+  int sessionId,
+  String tool,
+  Map<String, Object?> arguments,
+);
+
+/// The permission request [params] for [call] as the user sees it: with what the app knows of the
+/// call ([target] are the words of an [AppCallDescriber]), and with [allowInChatOption] when the
+/// agent can be allowed one call.
+Map<String, Object?> describedAppCall(
+  Map<String, Object?> params,
+  AppToolCall call, {
+  String? target,
+}) {
+  final options = params['options'];
+  Object? kindOf(Object? option) => option is Map<Object?, Object?> ? option['kind'] : null;
+  return <String, Object?>{
+    ...params,
+    '_meta': <String, Object?>{
+      ..._object(params['_meta']),
+      appMcpServerName: <String, Object?>{
+        'tool': call.tool,
+        'arguments': call.arguments,
+        'target': ?target,
+      },
+    },
+    if (options is List<Object?> && options.any((option) => kindOf(option) == 'allow_once'))
+      'options': <Object?>[
+        for (final option in options)
+          if (kindOf(option) != 'allow_always') ...<Object?>[
+            option,
+            if (kindOf(option) == 'allow_once')
+              const <String, Object?>{
+                'optionId': allowInChatOption,
+                'name': 'Always in this chat',
+                'kind': 'allow_always',
+              },
+          ],
+      ],
+  };
+}
+
+Map<String, Object?> _merged(Map<String, Object?> params, Map<String, Object?>? announced) =>
+    params['toolCall'] is Map<Object?, Object?>
+    ? <String, Object?>{...?announced, ..._object(params['toolCall'])}
+    : const <String, Object?>{};
+
+Map<String, Object?> _object(Object? value) => value is Map<Object?, Object?>
+    ? <String, Object?>{
+        for (final MapEntry(:key, :value) in value.entries)
+          if (key is String) key: value,
+      }
+    : const <String, Object?>{};
 
 /// The tool call [toolCallId] as the agent's `tool_call` and
 /// `tool_call_update` frames among [events] describe it, merged in order
