@@ -8,6 +8,7 @@ import 'package:flutter_code_agent/git_changes/models/git_changes.dart';
 import 'package:flutter_code_agent/git_changes/models/git_file.dart';
 import 'package:flutter_code_agent/initialization/models/dependencies.dart';
 import 'package:flutter_code_agent/project_copy/models/project_copy_exception.dart';
+import 'package:flutter_code_agent/project_copy_deletion/models/copy_contents.dart';
 import 'package:flutter_code_agent/project_copy_merge/models/copy_merge.dart';
 import 'package:flutter_code_agent/project_copy_merge/widgets/copy_merge_bar.dart';
 import 'package:flutter_code_agent/prompt_sending/widgets/prompt_composer.dart';
@@ -21,6 +22,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../support/memory_code_files_repository.dart';
 import '../support/memory_git_changes_repository.dart';
+import '../support/memory_project_copy_deletion_repository.dart';
 import '../support/memory_project_copy_merge_repository.dart';
 import '../support/memory_project_copy_repository.dart';
 import '../support/test_app.dart';
@@ -323,6 +325,80 @@ void main() {
     expect(merges.merges.single.$1, copy);
     expect(git.folders.length, before + 1);
     expect(find.text('Merged into main'), findsOneWidget);
+    await disposeTestApp(tester, dependencies);
+  });
+
+  testWidgets('the last chat of a copy takes it along, another one does not', (tester) async {
+    final workspace = await pump(tester);
+    late int copy;
+    late int second;
+    await change(tester, () async {
+      copy = await addCopy();
+      await move(chat, copy);
+      second = await addChat(copy, 'second');
+    });
+    await settle(tester);
+    final deletion =
+        dependencies.projectCopyDeletionRepository as MemoryProjectCopyDeletionRepository;
+    deletion.contents[copy] = const CopyContents(branch: 'fagent/cart', uncommitted: 2, chats: 1);
+
+    workspace.openChat(copy, second);
+    await settle(tester);
+    workspace.deleteOpenChat().ignore();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('uncommitted'), findsNothing);
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await settle(tester);
+    expect(deletion.deletions, isEmpty);
+
+    workspace.openChat(copy, chat);
+    await settle(tester);
+    workspace.deleteOpenChat().ignore();
+    await tester.pumpAndSettle();
+    expect(
+      find.text('fagent/cart: 2 uncommitted files are deleted with the copy.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete with the changes'));
+    await settle(tester);
+
+    expect(deletion.deletions, <int>[copy]);
+    expect(workspace.dataController.projectId, project);
+    expect(workspace.dataController.sessionId, isNull);
+    await disposeTestApp(tester, dependencies);
+  });
+
+  testWidgets('removing the project asks about its copies, then forgets it', (tester) async {
+    final workspace = await pump(tester);
+    await change(tester, () async => move(chat, await addCopy()));
+    await settle(tester);
+
+    workspace.removeProject(workspace.projectsController.find(project)!).ignore();
+    await tester.pumpAndSettle();
+    expect(find.text('Its copy is deleted from the disk.'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Remove'));
+    await settle(tester);
+
+    expect(workspace.projectsController.find(project), isNull);
+    expect(workspace.dataController.projectId, isNull);
+    await disposeTestApp(tester, dependencies);
+  });
+
+  testWidgets('a chat whose copy is gone can be read or deleted', (tester) async {
+    final workspace = await pump(tester);
+    git.next = null;
+    await change(tester, () async => move(chat, await addCopy()));
+    await settle(tester);
+
+    expect(find.text('The copy is gone'), findsOneWidget);
+    expect(composer, findsNothing);
+    expect(workspace.copyBranch, 'fagent/chat-1');
+
+    await tester.tap(find.widgetWithText(CompactButton, 'Delete the chat'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(FilledButton, 'Delete'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await tester.pumpAndSettle();
     await disposeTestApp(tester, dependencies);
   });
 

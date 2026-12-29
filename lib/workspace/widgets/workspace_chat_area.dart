@@ -286,6 +286,7 @@ class _WorkspaceChatAreaState extends State<WorkspaceChatArea> {
         place: _scope.placeOf(sessionId, project),
         onPlaceChanged: (copy) => _scope.moveChat(sessionId, toCopy: copy),
         onPlaceNoteClosed: () => _scope.projectCopyController.dismiss(sessionId),
+        onDelete: () => _scope.deleteOpenChat().ignore(),
         beforeFirstMessage: (message) => _scope.nameBranch(project, message),
       ),
     );

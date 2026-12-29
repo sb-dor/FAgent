@@ -37,6 +37,7 @@ import 'package:flutter_code_agent/initialization/models/dependencies.dart';
 import 'package:flutter_code_agent/project_copy/controller/project_copy_controller.dart';
 import 'package:flutter_code_agent/project_copy/models/chat_place.dart';
 import 'package:flutter_code_agent/project_copy/models/project_copy_exception.dart';
+import 'package:flutter_code_agent/project_copy_deletion/widgets/copy_deletion_dialog.dart';
 import 'package:flutter_code_agent/project_creation/controller/project_creation_controller.dart';
 import 'package:flutter_code_agent/project_creation/widgets/add_member_dialog.dart';
 import 'package:flutter_code_agent/project_creation/widgets/new_project_dialog.dart';
@@ -414,9 +415,11 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
         gitChangesController.isFor(project.path) &&
         gitChangesController.state is GitChanges$CompletedState;
     final changes = isKnown ? gitChangesController.changes : null;
+    final isGone = project.isCopy && isKnown && changes == null;
     return ChatPlace(
       isCopy: project.isCopy,
-      branch: isKnown ? changes?.branch : project.branch,
+      isGone: isGone,
+      branch: isKnown && !isGone ? changes?.branch : project.branch,
       work: state.working[sessionId],
       uncommitted: changes?.files.length ?? 0,
       noCopy: switch (changes) {
@@ -929,10 +932,34 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     });
   }
 
-  /// Asks, then forgets [project] with its chats; the folder on disk stays.
+  /// Asks, then forgets [project] with its chats; the folder on disk stays, its copies do not.
   Future<void> removeProject(Project project) async {
     final localization = Localization.of(context);
-    if (!await _saveBeforeRemoving(project) || !mounted) return;
+    final copies = switch (projectsController.state) {
+      Projects$CompletedState(:final copies) => <Project>[
+        for (final copy in copies)
+          if (copy.parentId == project.id) copy,
+      ],
+      _ => const <Project>[],
+    };
+    for (final folder in <Project>[project, ...copies]) {
+      if (!await _saveBeforeRemoving(folder) || !mounted) return;
+    }
+    if (copies.isNotEmpty) {
+      final deleted = await CopyDeletionDialog.show(
+        context,
+        projectId: project.id,
+        question: localization.removeProjectConfirm(project.name),
+        action: localization.remove,
+        isProject: true,
+      );
+      if (!deleted || !mounted) return;
+      if (copies.any((copy) => copy.id == dataController.projectId)) {
+        dataController.selectProject(project.id);
+      }
+      projectRemovalController.remove(project.id);
+      return;
+    }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -1046,10 +1073,32 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     );
   }
 
-  /// Asks, then deletes [chat] with its history.
+  /// Asks, then deletes the open chat.
+  Future<void> deleteOpenChat() async {
+    final chat = _chats.where((chat) => chat.id == dataController.sessionId).firstOrNull;
+    if (chat != null) await deleteChat(chat);
+  }
+
+  /// Asks, then deletes [chat] with its history. The last chat of a copy takes the copy along.
   Future<void> deleteChat(ChatSession chat) async {
     final localization = Localization.of(context);
     final title = chat.title.isEmpty ? localization.untitledChat : chat.title;
+    final project = projectsController.find(chat.projectId);
+    if (project != null &&
+        project.isCopy &&
+        !_chats.any((other) => other.projectId == project.id && other.id != chat.id)) {
+      if (!await _saveBeforeRemoving(project) || !mounted) return;
+      final deleted = await CopyDeletionDialog.show(
+        context,
+        projectId: project.id,
+        question: localization.chatDeleteConfirm(title),
+        action: localization.chatDelete,
+      );
+      if (deleted && mounted && dataController.projectId == project.id) {
+        dataController.selectProject(project.settingsId);
+      }
+      return;
+    }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
