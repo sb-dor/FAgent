@@ -14,6 +14,7 @@ import 'package:flutter_code_agent/commit_creation/widgets/controllers/commit_dr
 import 'package:flutter_code_agent/git_changes/controller/git_changes_controller.dart';
 import 'package:flutter_code_agent/git_changes/models/git_changes.dart';
 import 'package:flutter_code_agent/git_changes/models/git_file.dart';
+import 'package:flutter_code_agent/project_copy_merge/widgets/copy_merge_bar.dart';
 import 'package:flutter_code_agent/projects/models/project.dart';
 import 'package:flutter_code_agent/pull_request/widgets/pull_request_dialog.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_config_widget.dart';
@@ -53,16 +54,45 @@ class _ChangesTabState extends State<ChangesTab> {
       if (project == null || changes == null) {
         return _view(entries, project, footer: _gitFailure());
       }
-      final draft = _scope.gitLink.drafts.of(
-        projectId: project.id,
-        sessionId: _scope.dataController.sessionId,
-      );
-      return ListenableBuilder(
-        listenable: draft,
-        builder: (context, _) => _view(entries, project, changes: changes, draft: draft),
-      );
+      if (project.isCopy) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            CopyMergeBar(
+              key: ValueKey<int>(project.id),
+              copyId: project.id,
+              changes: changes,
+              onMerged: _onMerged,
+              onAskAgent: switch (_scope.dataController.chatHandle.value) {
+                final chat? => chat.insertDraft,
+                null => null,
+              },
+            ),
+            Divider(height: 1, color: context.colors.border),
+            Expanded(child: _committable(entries, project, changes)),
+          ],
+        );
+      }
+      return _committable(entries, project, changes);
     },
   );
+
+  Widget _committable(List<ChangesEntry> entries, Project project, GitChanges changes) {
+    final draft = _scope.gitLink.drafts.of(
+      projectId: project.id,
+      sessionId: _scope.dataController.sessionId,
+    );
+    return ListenableBuilder(
+      listenable: draft,
+      builder: (context, _) => _view(entries, project, changes: changes, draft: draft),
+    );
+  }
+
+  void _onMerged(String branch) {
+    _scope.gitLink.refresh();
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text(Localization.of(context).copyMergeDone(branch))));
+  }
 
   Widget _view(
     List<ChangesEntry> entries,

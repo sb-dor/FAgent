@@ -2,12 +2,16 @@ import 'dart:async';
 
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:flutter_code_agent/_core/database/database.dart';
+import 'package:flutter_code_agent/_core/widget/compact_button.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_config_widget.dart';
 import 'package:flutter_code_agent/git_changes/models/git_changes.dart';
 import 'package:flutter_code_agent/git_changes/models/git_file.dart';
 import 'package:flutter_code_agent/initialization/models/dependencies.dart';
 import 'package:flutter_code_agent/project_copy/models/project_copy_exception.dart';
+import 'package:flutter_code_agent/project_copy_merge/models/copy_merge.dart';
+import 'package:flutter_code_agent/project_copy_merge/widgets/copy_merge_bar.dart';
 import 'package:flutter_code_agent/prompt_sending/widgets/prompt_composer.dart';
+import 'package:flutter_code_agent/sessions/models/chat_session.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_config_widget.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_sidebar.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_title_bar.dart';
@@ -17,6 +21,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../support/memory_code_files_repository.dart';
 import '../support/memory_git_changes_repository.dart';
+import '../support/memory_project_copy_merge_repository.dart';
 import '../support/memory_project_copy_repository.dart';
 import '../support/test_app.dart';
 
@@ -24,6 +29,7 @@ void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   late Dependencies dependencies;
   late MemoryProjectCopyRepository copies;
+  late MemoryProjectCopyMergeRepository merges;
   late MemoryGitChangesRepository git;
   late AppDatabase database;
   late int project;
@@ -31,6 +37,7 @@ void main() {
 
   setUp(() {
     copies = MemoryProjectCopyRepository();
+    merges = MemoryProjectCopyMergeRepository();
     git = MemoryGitChangesRepository(
       next: const GitChanges(
         root: '/p',
@@ -41,6 +48,7 @@ void main() {
     );
     dependencies = testDependencies(
       projectCopyRepository: copies,
+      projectCopyMergeRepository: merges,
       gitChangesRepository: git,
       codeFilesRepository: MemoryCodeFilesRepository(files: const <String, String>{}),
     );
@@ -283,6 +291,63 @@ void main() {
     await settle(tester);
     expect(workspace.dataController.projectId, project);
     expect(workspace.dataController.sessionId, isNot(anyOf(inCopy, chat, isNull)));
+    await disposeTestApp(tester, dependencies);
+  });
+
+  testWidgets('Changes of a copy has the way back into the project, and a merge reads git again', (
+    tester,
+  ) async {
+    await pump(tester);
+    expect(find.byType(CopyMergeBar), findsNothing);
+    merges.next = const CopyMerge(
+      branch: 'fagent/chat-1',
+      into: 'main',
+      head: 'b',
+      intoHead: 'a',
+      subjects: <String>['cart'],
+      count: 1,
+    );
+    late int copy;
+    await change(tester, () async {
+      copy = await addCopy();
+      await move(chat, copy);
+    });
+    await settle(tester);
+
+    await tester.tap(find.widgetWithText(CompactButton, 'Merge into main'));
+    await settle(tester);
+    final before = git.folders.length;
+    await tester.tap(find.widgetWithText(FilledButton, 'Merge into main'));
+    await settle(tester);
+
+    expect(merges.merges.single.$1, copy);
+    expect(git.folders.length, before + 1);
+    expect(find.text('Merged into main'), findsOneWidget);
+    await disposeTestApp(tester, dependencies);
+  });
+
+  testWidgets('a fork of a chat works in the same copy', (tester) async {
+    final workspace = await pump(tester);
+    late int copy;
+    await change(tester, () async {
+      copy = await addCopy();
+      await move(chat, copy);
+    });
+    await settle(tester);
+
+    workspace.forkChat(
+      ChatSession(
+        id: chat,
+        projectId: copy,
+        agentId: 'claude',
+        title: 'cart',
+        updatedAt: DateTime(2026),
+      ),
+    );
+    await settle(tester);
+
+    expect(workspace.dataController.projectId, copy);
+    expect(workspace.dataController.sessionId, isNot(chat));
     await disposeTestApp(tester, dependencies);
   });
 
