@@ -578,6 +578,30 @@ void main() {
       });
     });
 
+    test('a turn stopped while the app looks for the words asks nothing', () async {
+      final looking = Completer<void>();
+      final words = Completer<String?>();
+      final hub = newHub(
+        sessionContext: withApp,
+        describeAppCall: (_, _, _) {
+          looking.complete();
+          return words.future;
+        },
+      );
+      final live = await hub.session(await newChat());
+      final turn = hub.prompt(live.id, 'mcp-call codex flutter_code_agent tap');
+      await looking.future;
+      await hub.cancel(live.id);
+      words.complete('Pay');
+      await turn.timeout(const Duration(seconds: 5));
+
+      expect(hub.permissions.pendingFor(live.id), isEmpty);
+      final resolution = live.store.events.singleWhere(
+        (e) => e.kind == SessionEventKind.permissionResolution,
+      );
+      expect(resolution.payload['outcome'], 'cancelled');
+    });
+
     test('a call the app cannot describe still asks', () async {
       final hub = newHub(
         sessionContext: withApp,

@@ -1253,7 +1253,8 @@ final class AgentHub {
     // session that got that server, so no other server can pose as it; Gemini
     // and custom agents ask the user.
     // The tools that act in the running app always ask, until the user allowed
-    // them for the chat.
+    // them for the chat. Gemini's calls of them cannot be told from those of
+    // other servers, so its cards have its own words and its own "always".
     final claude = slot.definition.rulesChannel == RulesChannel.claudeMeta;
     final announced = announcedToolCall(
       live.store.events,
@@ -1269,9 +1270,6 @@ final class AgentHub {
     final autoAllow = (acting == null ? call != null && !claude : live.appActionsAllowed)
         ? once
         : null;
-    final shown = acting == null
-        ? withoutAppWords(params)
-        : describedAppCall(params, acting, target: await _describe(live, acting));
     final decision = await _askUser(
       slot,
       live,
@@ -1279,7 +1277,10 @@ final class AgentHub {
       what: 'permission request',
       request: SessionEventKind.permissionRequest,
       resolution: SessionEventKind.permissionResolution,
-      params: shown,
+      // Looked up once the request can be cancelled: the turn may be stopped meanwhile.
+      params: () async => acting == null
+          ? withoutAppWords(params)
+          : describedAppCall(params, acting, target: await _describe(live, acting)),
       withdrawn: context.cancellationToken.whenCancelled,
       // Journaled like the user's answer, so the card shows the call allowed.
       decided: autoAllow == null ? null : PermissionSelected(autoAllow),
@@ -1343,7 +1344,7 @@ final class AgentHub {
       what: 'question',
       request: SessionEventKind.questionRequest,
       resolution: SessionEventKind.questionResolution,
-      params: params,
+      params: () async => params,
       withdrawn: context.cancellationToken.whenCancelled,
       decided: form == null ? const QuestionSkipped() : null,
       describe: (decision) => switch (decision) {
@@ -1382,7 +1383,7 @@ final class AgentHub {
     required String what,
     required String request,
     required String resolution,
-    required Map<String, Object?> params,
+    required Future<Map<String, Object?>> Function() params,
     required Future<void> withdrawn,
     required PermissionDecision? decided,
     required Map<String, Object?> Function(PermissionDecision decision) describe,
@@ -1391,7 +1392,7 @@ final class AgentHub {
     try {
       await live.store.addDurable(SessionEventOrigin.agent, request, <String, Object?>{
         'requestId': requestId,
-        'params': params,
+        'params': await params(),
       });
     } on Object catch (error) {
       // Fail closed: the agent must not wait forever on a request the user
