@@ -29,6 +29,9 @@ final class TestRepository {
       ..commit();
   }
 
+  /// A repository, or a worktree of one, that is there already.
+  TestRepository.open(this.root);
+
   /// The folder, with its links resolved.
   final String root;
 
