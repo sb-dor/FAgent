@@ -207,6 +207,19 @@ void main() {
       expect(await shows('Item 0'), isTrue);
     });
 
+    test('works in a window that is covered, where Flutter draws nothing by itself', () async {
+      await hands.tap(1, await idOf('Cover'));
+      // The scroll bar fades: an animation that does not go on.
+      await hands.scroll(1, ScrollTowards.down);
+      final time = Stopwatch()..start();
+      final result = await hands.scroll(1, ScrollTowards.down, until: 'Item 30');
+
+      expect(result.found?.text, 'Item 30');
+      expect(time.elapsed, lessThan(const Duration(seconds: 12)));
+      await hands.tap(1, await idOf('Add'));
+      expect(await shows('Count 1'), isTrue);
+    });
+
     test('scrolls the list around an element, also when the element leaves it', () async {
       final result = await hands.scroll(
         1,
@@ -349,6 +362,14 @@ class _HomeState extends State<Home> {
                   ),
                 ),
                 child: const Text('Dialog'),
+              ),
+              TextButton(
+                onPressed: () {
+                  for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden]) {
+                    WidgetsBinding.instance.handleAppLifecycleStateChanged(state);
+                  }
+                },
+                child: const Text('Cover'),
               ),
               GestureDetector(onTap: () => say('pill'), child: const Text('Buy pill')),
               for (final name in goods)

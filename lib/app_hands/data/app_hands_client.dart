@@ -181,7 +181,9 @@ final class AppHandsClient {
     final waited = Stopwatch()..start();
     var quiet = 0;
     void look(Object? _) {
-      quiet = binding.hasScheduledFrame || binding.transientCallbackCount > 0 ? 0 : quiet + 1;
+      final moves = binding.hasScheduledFrame ||
+          binding.framesEnabled && binding.transientCallbackCount > 0;
+      quiet = moves ? 0 : quiet + 1;
       if (quiet < 2 && waited.elapsedMilliseconds < ${stillness.inMilliseconds}) {
         Future<void>.delayed(const Duration(milliseconds: 50)).then(look);
         return;
@@ -192,6 +194,8 @@ final class AppHandsClient {
         post({'error': '\$error'});
       }
     }
+    // Nothing is drawn by itself in a window that is covered, and its animations stand still.
+    if (!binding.framesEnabled) binding.scheduleForcedFrame();
     look(null);
   }
   void answer(Map<String, Object?> data) {
