@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_code_agent/_core/database/database.dart';
+import 'package:flutter_code_agent/_core/database/project_settings.dart';
 import 'package:flutter_code_agent/skills/data/builtin_knowledge.dart';
 import 'package:flutter_code_agent/skills/data/frontmatter.dart';
 import 'package:flutter_code_agent/skills/data/knowledge_copy.dart';
@@ -19,8 +20,8 @@ abstract interface class ISkillsRepository {
   /// or the repository's own changes make it differ.
   ///
   /// [projectRoot] is the project folder whose `.claude/` is scanned (nothing when `null` or when
-  /// the folders do not exist yet); [projectId] picks the enablement exceptions. Cancel the
-  /// subscription to stop watching.
+  /// the folders do not exist yet); [projectId] picks the enablement exceptions, for a copy those
+  /// of its project. Cancel the subscription to stop watching.
   Stream<SkillLibrary> watch({int? projectId, String? projectRoot});
 
   /// The text of the `SKILL.md` or rule file of [id].
@@ -95,6 +96,7 @@ final class SkillsRepositoryImpl implements ISkillsRepository {
     var states = const <SkillStateRow>[];
     Snapshot? lastSnapshot;
     var items = const <KnowledgeItem>[];
+    int? settingsId;
     SkillLibrary? emitted;
 
     Future<void> refresh({bool force = false}) async {
@@ -132,9 +134,10 @@ final class SkillsRepositoryImpl implements ISkillsRepository {
             ];
             statesChanged = true;
           }
+          if (projectId != null) settingsId ??= await settingsProjectId(_database, projectId);
           if (closed || !statesChanged) continue;
           statesChanged = false;
-          final library = applySkillStates(sortKnowledge(items), states, projectId);
+          final library = applySkillStates(sortKnowledge(items), states, settingsId);
           if (library != emitted) controller.add(emitted = library);
         } while (rescan && !closed);
       } on Object catch (error, stackTrace) {

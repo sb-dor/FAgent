@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_code_agent/_core/acp/agent_definition.dart';
 import 'package:flutter_code_agent/_core/acp/session_context.dart';
@@ -374,6 +375,33 @@ void main() {
       await mcpServers.setEnabled(elsewhere.id, enabled: false, projectId: otherProject);
 
       expect(names(await context()), [appMcpServerName, 'dart', 'off-elsewhere']);
+    });
+
+    test('a copy has the servers and the skills of its project', () async {
+      final own = await mcpServers.add(
+        const McpServerDraft(name: 'off-here', transport: McpTransport.stdio, command: 'b'),
+      );
+      await mcpServers.setEnabled(own.id, enabled: false, projectId: projectId);
+      await database
+          .update(database.projectsTable)
+          .write(const ProjectsTableCompanion(path: Value<String>('/original')));
+      final copy = await database
+          .into(database.projectsTable)
+          .insert(
+            ProjectsTableCompanion.insert(
+              path: projectDir.path,
+              name: 'copy',
+              parentId: Value<int?>(projectId),
+            ),
+          );
+      await database
+          .update(database.sessionsTable)
+          .write(SessionsTableCompanion(projectId: Value<int>(copy)));
+
+      final result = await context();
+
+      expect(names(result), [appMcpServerName, 'dart']);
+      expect(optionsOf(result)['skills'], ['proj']);
     });
 
     test('built-in servers switched off in the project are left out', () async {

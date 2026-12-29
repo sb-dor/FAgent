@@ -127,9 +127,9 @@ final class SessionContextRepositoryImpl implements ISessionContextRepository {
     required AgentDefinition agent,
     required Map<String, Object?> initializeResult,
   }) async {
-    final (:projectId, :projectRoot) = await _projectOf(sessionId);
+    final (:projectId, :settingsId, :projectRoot) = await _projectOf(sessionId);
     final servers = await _mcpServers.watchServers().first;
-    bool onHere(String id) => servers.any((s) => s.id == id && !s.disabledIn.contains(projectId));
+    bool onHere(String id) => servers.any((s) => s.id == id && !s.disabledIn.contains(settingsId));
 
     final mcp = switch (initializeResult['agentCapabilities']) {
       {'mcpCapabilities': final Map<Object?, Object?> mcp} => mcp,
@@ -159,7 +159,7 @@ final class SessionContextRepositoryImpl implements ISessionContextRepository {
       ?dart,
     ];
     for (final server in servers) {
-      if (server.builtin || !server.enabled || server.disabledIn.contains(projectId)) continue;
+      if (server.builtin || !server.enabled || server.disabledIn.contains(settingsId)) continue;
       if (server.transport == McpTransport.http && !takesHttp) {
         skipped.add(server.name);
       } else if (_userServer(server) case final entry?) {
@@ -240,7 +240,9 @@ final class SessionContextRepositoryImpl implements ISessionContextRepository {
     );
   }
 
-  Future<({int projectId, String projectRoot})> _projectOf(int sessionId) async {
+  /// The folder chat [sessionId] works in, and the project whose settings count there: a copy has
+  /// those of its project.
+  Future<({int projectId, int settingsId, String projectRoot})> _projectOf(int sessionId) async {
     final row = await (_database.select(_database.sessionsTable).join([
       innerJoin(
         _database.projectsTable,
@@ -249,7 +251,11 @@ final class SessionContextRepositoryImpl implements ISessionContextRepository {
     ])..where(_database.sessionsTable.id.equals(sessionId))).getSingleOrNull();
     if (row == null) throw StateError('Chat $sessionId has no project');
     final project = row.readTable(_database.projectsTable);
-    return (projectId: project.id, projectRoot: project.path);
+    return (
+      projectId: project.id,
+      settingsId: project.parentId ?? project.id,
+      projectRoot: project.path,
+    );
   }
 
   /// Dart MCP on the SDK of [projectRoot]; its `launch_app` and `stop_app` are off, so every run

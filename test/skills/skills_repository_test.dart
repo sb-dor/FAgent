@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:async/async.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/skills/data/builtin_knowledge.dart';
@@ -238,6 +239,20 @@ void main() {
 
     final two = (await first(projectId: 2)).byId('skill:builtin:a')!;
     expect(two.enabled, isTrue);
+  });
+
+  test('a copy has the exceptions of its project', () async {
+    final parent = await database
+        .into(database.projectsTable)
+        .insert(ProjectsTableCompanion.insert(path: '/p', name: 'p'));
+    final copy = await database
+        .into(database.projectsTable)
+        .insert(
+          ProjectsTableCompanion.insert(path: '/c', name: 'p', parentId: Value<int?>(parent)),
+        );
+    await repository.setEnabled('skill:builtin:a', enabled: false, projectId: parent);
+
+    expect((await first(projectId: copy)).byId('skill:builtin:a')!.enabled, isFalse);
   });
 
   test('flipping global drops exceptions that now match', () async {
