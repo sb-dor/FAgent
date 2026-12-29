@@ -12,6 +12,9 @@ final class StubAppMcpServer implements IAppMcpServer {
   int toolCount;
 
   @override
+  List<String> get toolNames => const <String>[];
+
+  @override
   Object? startError;
 
   @override

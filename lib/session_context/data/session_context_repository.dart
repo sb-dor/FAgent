@@ -80,7 +80,8 @@ abstract interface class ISessionContextRepository {
 /// * `systemPrompt.append` — the rules;
 /// * `claudeCode.emitRawSDKMessages` — the suggested next message, which the adapter keeps to
 ///   itself otherwise; with the setting off `claudeCode.options.promptSuggestions` stops them;
-/// * `claudeCode.options.allowedTools` — the app's server, whose tools then never ask;
+/// * `claudeCode.options.allowedTools` — the tools of the app's server that only look or reload,
+///   which then never ask;
 /// * `claudeCode.options.skills` — only while a project skill (`.claude/skills`) is off for the
 ///   project or the chat: the project's skills that are on. The key is an allowlist, so while it
 ///   is sent the user's own Claude Code skills (`~/.claude/skills`) and plugin skills are hidden
@@ -222,7 +223,11 @@ final class SessionContextRepositoryImpl implements ISessionContextRepository {
           'options': <String, Object?>{
             // The adapter has them on; making them costs tokens.
             if (!suggestions) 'promptSuggestions': false,
-            if (withApp) 'allowedTools': <String>['mcp__$appMcpServerName'],
+            if (withApp)
+              'allowedTools': <String>[
+                for (final tool in _appServer.toolNames)
+                  if (!appMcpActingTools.contains(tool)) 'mcp__${appMcpServerName}__$tool',
+              ],
             // An allowlist: while it is sent, every skill not on it is hidden from Claude.
             if (projectSkills.any((skill) => !onForChat.contains(skill.id)))
               'skills': <String>[

@@ -19,6 +19,9 @@ final class _FailedAppMcpServer implements IAppMcpServer {
   int get toolCount => 0;
 
   @override
+  List<String> get toolNames => const <String>[];
+
+  @override
   Object? get startError => const SocketException('Address already in use');
 
   @override

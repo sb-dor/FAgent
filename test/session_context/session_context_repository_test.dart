@@ -45,7 +45,10 @@ final class _AppServer implements IAppMcpServer {
   Uri? url;
 
   @override
-  int get toolCount => 9;
+  List<String> get toolNames => const <String>['app_status', 'tap', 'enter_text', 'scroll'];
+
+  @override
+  int get toolCount => toolNames.length;
 
   @override
   Object? get startError => url == null ? StateError('port is taken') : null;
@@ -551,8 +554,8 @@ void main() {
       expect(append, isNot(contains('## unreadable')));
     });
 
-    test('allowedTools lets the app tools run without asking', () async {
-      expect(optionsOf(await context())['allowedTools'], ['mcp__flutter_code_agent']);
+    test('allowedTools lets the app tools run without asking, but not those that act', () async {
+      expect(optionsOf(await context())['allowedTools'], ['mcp__flutter_code_agent__app_status']);
     });
 
     test('skills is left out while no project skill is off', () async {

@@ -10,6 +10,10 @@ import 'package:mcp_dart/mcp_dart.dart';
 /// The name agents know the app's MCP server by (their tools are `mcp__flutter_code_agent__*`).
 const String appMcpServerName = 'flutter_code_agent';
 
+/// The tools that act in the user's app. A tap can buy or delete something on a real server, so the
+/// user is asked before each of them; the other tools of the app run without asking.
+const Set<String> appMcpActingTools = <String>{'tap', 'enter_text', 'scroll'};
+
 /// The server's `instructions` for the agent. Claude Code keeps only the first 2048 characters.
 const String appMcpInstructions =
     'flutter_code_agent is the MCP server of FAgent, the desktop app this chat runs '
@@ -37,6 +41,9 @@ abstract interface class IAppMcpServer {
 
   /// The number of tools the server offers.
   int get toolCount;
+
+  /// The names of the tools the server offers.
+  List<String> get toolNames;
 
   /// Why [start] failed, or null.
   Object? get startError;
@@ -86,6 +93,9 @@ final class AppMcpServerImpl implements IAppMcpServer {
 
   @override
   int get toolCount => _tools.length;
+
+  @override
+  List<String> get toolNames => <String>[for (final tool in _tools) tool.name];
 
   @override
   Object? get startError => _startError;

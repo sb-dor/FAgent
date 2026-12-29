@@ -73,6 +73,9 @@ final class _RecordingAppMcpServer implements IAppMcpServer {
   int get toolCount => 0;
 
   @override
+  List<String> get toolNames => const <String>[];
+
+  @override
   Object? get startError => null;
 
   @override

@@ -976,7 +976,7 @@ void main() {
       'systemPrompt': <String, Object?>{'append': 'Rules'},
       'claudeCode': <String, Object?>{
         'options': <String, Object?>{
-          'allowedTools': <String>['mcp__flutter_code_agent'],
+          'allowedTools': <String>['mcp__flutter_code_agent__app_status'],
           'skills': <String>['proj'],
         },
       },
