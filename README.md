@@ -42,8 +42,8 @@ FAgent is an open-source Flutter desktop app. It does not ship its own AI: it dr
 agents you already use over the [Agent Client Protocol](https://agentclientprotocol.com) (ACP), with
 your own subscription or API key, and gives them what a Flutter project needs:
 
-- **the running app** — the agent can read its logs and runtime errors, hot reload, hot restart and
-  take screenshots through the app's own MCP server;
+- **the running app** — the agent can read its logs and runtime errors, hot reload, hot restart, take
+  screenshots, and tap, type and scroll in it through the app's own MCP server;
 - **the Dart tooling** — the [Dart MCP server](https://dart.dev/tools/mcp-server) (analyzer, pub.dev
   search, widget inspector) is connected to every session;
 - **Flutter rules** — 19 built-in rule files on architecture, state, data, widgets, tests and tooling,
@@ -111,6 +111,10 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
   with its context.
 - **Widget picker**: click a widget in the running app; the chat gets its name, the file and line
   where it is created, its ancestors and a screenshot of it.
+- **Hands for the agent**: in a debug run it sees the elements on the screen, taps, types and scrolls,
+  and gets the errors its action caused. Nothing is added to your app. The card says what is tapped or
+  typed; "Always in this chat" allows the rest. Whether you are asked follows the agent's mode: in
+  Codex's default mode its own reviewer decides, and a mode that skips permissions never asks.
 
 ### Read and edit the code
 
@@ -232,7 +236,7 @@ Mac.
 flowchart LR
   user([You]) --> fagent[FAgent]
   fagent <-- ACP --> agent[Claude Code / Codex / Gemini CLI]
-  agent -- MCP --> appmcp["FAgent's MCP server<br/>app_status · app_logs · runtime_errors<br/>hot_reload · hot_restart · screenshot · skills"]
+  agent -- MCP --> appmcp["FAgent's MCP server<br/>app_status · app_logs · runtime_errors<br/>hot_reload · hot_restart · screenshot<br/>ui_elements · tap · enter_text · scroll · skills"]
   agent -- MCP --> dartmcp["Dart MCP server<br/>analyzer · pub.dev · widget inspector"]
   agent -- reads --> rules["docs/rules/*.md · AGENTS.md"]
   fagent -- "flutter run --machine" --> app[Your running app]

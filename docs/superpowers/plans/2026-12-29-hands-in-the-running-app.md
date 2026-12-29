@@ -45,11 +45,11 @@ listing, typing, scrolling, tapping, a dialog, an error in a callback. All five 
 
 ## Tasks
 
-- [ ] 1. `AppHandsClient`: finds the isolate, evaluates, takes the answer, times out, says "paused".
-- [ ] 2. The code that lists the screen; `UiElement`, `AppScreen`.
-- [ ] 3. The code that taps, types and scrolls.
-- [ ] 4. `AppHandsRepository`: one client per project, ids, one action at a time, waiting until the app is still.
-- [ ] 5. The four tools, with the errors since; wiring; `appMcpInstructions`.
-- [ ] 6. Claude's allowed list has single tools; Codex's hand tools are no longer allowed by the app.
-- [ ] 7. "Always" for the chat; the card names the element, in English and Russian.
-- [ ] 8. Checks on a real app (`flutter-tester`, opt-in test) and with the real Codex; README, `docs/PLAN.md`.
+- [x] 1. `AppHandsClient`: finds the isolate, evaluates, takes the answer, times out, says "paused".
+- [x] 2. The code that lists the screen; `UiElement`, `AppScreen`.
+- [x] 3. The code that taps, types and scrolls.
+- [x] 4. `AppHandsRepository`: one client per project, ids, one action at a time, waiting until the app is still.
+- [x] 5. The four tools, with the errors since; wiring; `appMcpInstructions`.
+- [x] 6. Claude's allowed list has single tools; Codex's hand tools are no longer allowed by the app.
+- [x] 7. "Always" for the chat; the card names the element, in English and Russian.
+- [x] 8. Checks on a real app (`flutter-tester`, opt-in test) and with the real Codex; README, `docs/PLAN.md`.
