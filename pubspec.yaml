@@ -105,6 +105,7 @@ flutter:
     - assets/knowledge/rules/
     - assets/snippets/
     - assets/project_template/architecture/
+    - assets/project_template/architecture/.github/workflows/
     - assets/project_template/architecture/lib/
     - assets/project_template/architecture/lib/_core/utils/
     - assets/project_template/architecture/lib/_core/utils/platform/
@@ -118,10 +119,10 @@ flutter:
     - assets/project_template/architecture/lib/home/widgets/
     - assets/project_template/architecture/test/
     - assets/project_template/architecture/test/_core/telemetry/
-    - assets/project_template/architecture/tool/dart/
     - assets/project_template/architecture/test/_core/constant/
     - assets/project_template/architecture/test/_core/utils/
     - assets/project_template/architecture/test/_core/widget/
+    - assets/project_template/architecture/tool/dart/
     - assets/project_template/architecture/scripts/
     - assets/project_template/architecture/lib/_core/constant/
     - assets/project_template/architecture/lib/_core/telemetry/

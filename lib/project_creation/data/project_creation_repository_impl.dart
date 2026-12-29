@@ -805,13 +805,14 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
     Map<String, String> renamed = const <String, String>{},
     String Function(String text)? transform,
   }) async {
+    final flutterVersion = await _flutterVersion();
     for (final asset in files) {
       final relative = renamed[asset] ?? asset;
       final text = await _loadAsset('$assetRoot$asset');
       final file = File(p.joinAll(<String>[to, ...relative.split('/')]));
       await file.parent.create(recursive: true);
       final filled = linkStateManagementRule(
-        fillProjectTemplate(text, package: package, date: _now()),
+        fillProjectTemplate(text, package: package, date: _now(), flutterVersion: flutterVersion),
         run.stateManagement.ruleName,
       );
       await file.writeAsString(transform == null ? filled : transform(filled));
@@ -1121,6 +1122,18 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
       renamed: reporterFiles,
       transform: (text) => appPackageFile(text, package: package),
     );
+    if (monorepo) {
+      await _copyTemplate(
+        run,
+        index,
+        assetRoot: monorepoTemplateRoot,
+        files: const <String>[monorepoAppReadme],
+        to: appPath,
+        package: package,
+        label: label,
+        renamed: const <String, String>{monorepoAppReadme: 'README.md'},
+      );
+    }
     await _ignoreLocalFiles(File(p.join(appPath, '.gitignore')));
     await _editPlatformFiles(run, index, appPath: appPath, crashReporter: crashReporter);
     final pubspec = File(p.join(appPath, 'pubspec.yaml'));
@@ -1250,6 +1263,7 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
 /// The files of the repository that a monorepo's root keeps; the rest of
 /// [projectTemplateRepoFiles] (the Makefile and scripts of one app, the rename tool) is not for it.
 const List<String> _workspaceRepoFiles = <String>[
+  '.github/workflows/ci.yaml',
   'analysis_options.yaml',
   'CHANGELOG.md',
   'tool/dart/check_release.dart',

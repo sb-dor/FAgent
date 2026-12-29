@@ -49,7 +49,7 @@ machine and in CI. New projects start with one:
 
 - `make` runs `generate`, `format`, `analyze` and `test`; `make help` lists every target from the
   `## description` after it.
-- `make ci` is what the CI job runs: `flutter pub get --enforce-lockfile`, the format check, code
+- `make ci` is what the CI job runs (a new project has it in `.github/workflows/ci.yaml`): `flutter pub get --enforce-lockfile`, the format check, code
   generation, `flutter analyze` and `flutter test --coverage`, in that order.
 - `make run` takes `config/development.json` and the builds take `config/production.json`, each
   passed with `--dart-define-from-file` when the file exists; `ENV` picks another one

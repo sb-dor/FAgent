@@ -884,6 +884,15 @@ void main() {
       },
     );
 
+    test('skeleton replaces the README of flutter create and brings CI', () async {
+      await build().create(request(gitInit: false)).toList();
+      expect(File(p.join(path(), 'README.md')).readAsStringSync(), contains('make generate'));
+      expect(
+        File(p.join(path(), '.github/workflows/ci.yaml')).readAsStringSync(),
+        contains('- run: make ci'),
+      );
+    });
+
     test('the comments of a bloc skeleton link to the bloc rule', () async {
       await build().create(request(gitInit: false, stateManagement: StateManagement.bloc)).toList();
       final linked = <String>[
@@ -1357,6 +1366,7 @@ void main() {
         await asset('${projectTemplateRoot}analysis_options.yaml'),
       );
       expect(read('CHANGELOG.md'), contains('## [1.0.0] - 2026-11-06'));
+      expect(read('.github/workflows/ci.yaml'), contains('- run: make ci'));
       expect(exists('tool/dart/rename_project.dart'), isFalse);
       expect(exists('tool/dart/check_release.dart'), isTrue);
       expect(exists('tool/dart/check_release_allowed.txt'), isTrue);
@@ -1470,6 +1480,8 @@ void main() {
       );
       expect(read('apps/app/.gitignore'), contains('config/sentry.local.json'));
       expect(read('apps/app/.gitignore'), contains('\n/reports/\n'));
+      expect(read('README.md'), contains('A monorepo'));
+      expect(read('apps/app/README.md'), startsWith('# shop_app\n'));
       // `make run` passes the root's config/sentry.local.json.
       expect(read('.gitignore'), contains('\nconfig/sentry.local.json\n'));
       expect(read('.gitignore'), contains('\n.env\n'));

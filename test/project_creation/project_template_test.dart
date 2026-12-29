@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_code_agent/project_creation/data/project_template.dart';
 import 'package:flutter_code_agent/project_creation/models/new_project_request.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:yaml/yaml.dart';
 
 import '../../assets/project_template/architecture/tool/dart/check_release.dart' as check;
 
@@ -33,7 +34,8 @@ void main() {
     for (final path in projectTemplateFiles) {
       final text = await rootBundle.loadString('$projectTemplateRoot$path');
       final filled = fillProjectTemplate(text, package: 'my_app', date: DateTime(2026, 11, 6));
-      expect(filled, isNot(contains('{{')), reason: path);
+      // `${{ … }}` is GitHub's own.
+      expect(filled, isNot(contains(RegExp(r'(?<!\$)\{\{'))), reason: path);
       if (!path.endsWith('.dart')) continue;
       for (final match in packageImport.allMatches(filled)) {
         expect(allowedPackages, contains(match.group(1)), reason: '$path: ${match.group(0)}');
@@ -53,6 +55,53 @@ void main() {
       fillProjectTemplate('## [1.0.0] - {{date}}', package: 'my_app', date: DateTime(2026, 3, 7)),
       '## [1.0.0] - 2026-03-07',
     );
+  });
+
+  test('CI runs make ci on the Flutter the project was created with', () async {
+    final ci = await rootBundle.loadString('$projectTemplateRoot.github/workflows/ci.yaml');
+    Map<Object?, Object?> setUpFlutter(String? version) {
+      final filled = fillProjectTemplate(
+        ci,
+        package: 'my_app',
+        date: DateTime(2026),
+        flutterVersion: version,
+      );
+      final job = (loadYaml(filled) as YamlMap)['jobs'] as YamlMap;
+      final steps = (job['check'] as YamlMap)['steps'] as YamlList;
+      expect((steps.last as YamlMap)['run'], 'make ci');
+      return (steps[1] as YamlMap)['with'] as YamlMap;
+    }
+
+    expect(
+      setUpFlutter('3.50.4'),
+      allOf(containsPair('flutter-version', '3.50.4'), containsPair('channel', 'stable')),
+    );
+    expect(
+      setUpFlutter('3.52.0-0.2.pre'),
+      allOf(containsPair('flutter-version', '3.52.0-0.2.pre'), containsPair('channel', 'beta')),
+    );
+    expect(
+      setUpFlutter(null),
+      allOf(containsPair('flutter-version', 'any'), containsPair('channel', 'stable')),
+    );
+    for (final makefile in <String>[
+      '${projectTemplateRoot}Makefile',
+      '${monorepoTemplateRoot}Makefile',
+    ]) {
+      expect(await rootBundle.loadString(makefile), contains('\nci: '), reason: makefile);
+    }
+  });
+
+  test('every make target a README names exists', () async {
+    for (final root in <String>[projectTemplateRoot, monorepoTemplateRoot]) {
+      final makefile = await rootBundle.loadString('${root}Makefile');
+      final readme = await rootBundle.loadString('${root}README.md');
+      final targets = RegExp('(?:`|^)make ([a-z-]+)', multiLine: true).allMatches(readme);
+      expect(targets, isNotEmpty);
+      for (final target in targets) {
+        expect(makefile, contains('\n${target[1]}:'), reason: '$root: ${target[0]}');
+      }
+    }
   });
 
   test('an app keeps its code directly in lib: _core and one folder per feature, no src', () {

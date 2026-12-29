@@ -1,0 +1,27 @@
+# Runs `make ci` on every pull request and on every push to the main branch: the same command works
+# on your machine. Another CI needs only the same two steps: this Flutter, then `make ci`.
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+concurrency: # a new push cancels the run it replaces
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          # The version the project was created with: raise it when the project moves to a new one.
+          channel: {{flutter_channel}}
+          flutter-version: "{{flutter_version}}"
+          cache: true # the SDK
+          pub-cache: true # the packages, keyed on pubspec.lock
+      - run: make ci

@@ -98,7 +98,9 @@ const List<String> projectTemplateFiles = <String>[
   'l10n.yaml',
   'analysis_options.yaml',
   'config/.gitkeep',
+  '.github/workflows/ci.yaml',
   'Makefile',
+  'README.md',
   'CHANGELOG.md',
   'tool/dart/rename_project.dart',
   'tool/dart/check_release.dart',
@@ -113,7 +115,9 @@ const List<String> projectTemplateFiles = <String>[
 /// at the root, next to `apps/` and `packages/`.
 const List<String> projectTemplateRepoFiles = <String>[
   'analysis_options.yaml',
+  '.github/workflows/ci.yaml',
   'Makefile',
+  'README.md',
   'CHANGELOG.md',
   'tool/dart/rename_project.dart',
   'tool/dart/check_release.dart',
@@ -191,15 +195,15 @@ const List<String> projectTemplateAppFiles = <String>[
   'lib/initialization/data/initialize_dependencies.dart',
   'lib/home/widgets/home_screen.dart',
   'test/widget_test.dart',
-  'l10n.yaml',
-  'config/.gitkeep',
-];
-
   'test/_core/constant/config_test.dart',
   'test/_core/utils/json_date_test.dart',
   'test/_core/utils/local_pagination_test.dart',
   'test/_core/utils/text_input_formatters_test.dart',
   'test/_core/widget/error_screens_test.dart',
+  'l10n.yaml',
+  'config/.gitkeep',
+];
+
 /// The files of [projectTemplateFiles] of the shared `packages/ui` package.
 const List<String> projectTemplateUiFiles = <String>[
   'packages/ui/lib/ui.dart',
@@ -444,11 +448,16 @@ const String monorepoTemplateRoot = 'assets/project_template/monorepo/';
 /// (`apps/*`, `packages/*`) themselves, so adding a member never edits them.
 const List<String> monorepoTemplateFiles = <String>[
   'Makefile',
+  'README.md',
   'scripts/analyze.bash',
   'scripts/format.bash',
   'scripts/generate.bash',
   'scripts/test.bash',
 ];
+
+/// The README of an app of a monorepo, relative to [monorepoTemplateRoot]: it replaces the one
+/// `flutter create` wrote.
+const String monorepoAppReadme = 'app_README.md';
 
 /// The root `pubspec.yaml` of a monorepo: a workspace of `apps/*` and `packages/*` without code of
 /// its own. `dependencies:` and `dev_dependencies:` are added by `pub add` afterwards.
@@ -684,9 +693,21 @@ AnalyticsService? readAnalyticsConfig(String text) {
 }
 
 /// Replaces every `{{package}}` in a template file with the package name of the new project, and
-/// every `{{date}}` with [date] as `YYYY-MM-DD` (the first entry of `CHANGELOG.md`).
-String fillProjectTemplate(String text, {required String package, required DateTime date}) =>
-    text.replaceAll('{{package}}', package).replaceAll('{{date}}', _isoDate(date));
+/// every `{{date}}` with [date] as `YYYY-MM-DD` (the first entry of `CHANGELOG.md`). CI gets
+/// [flutterVersion] and its channel; without one, the newest stable release.
+String fillProjectTemplate(
+  String text, {
+  required String package,
+  required DateTime date,
+  String? flutterVersion,
+}) => text
+    .replaceAll('{{package}}', package)
+    .replaceAll('{{date}}', _isoDate(date))
+    .replaceAll('{{flutter_version}}', flutterVersion ?? 'any')
+    .replaceAll(
+      '{{flutter_channel}}',
+      flutterVersion?.contains('pre') ?? false ? 'beta' : 'stable',
+    );
 
 String _isoDate(DateTime date) =>
     '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-'
