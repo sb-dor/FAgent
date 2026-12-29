@@ -41,6 +41,7 @@ final class UiElementsTool implements AppMcpTool {
   @override
   Map<String, Object?> get inputSchema => const {
     'type': 'object',
+    'additionalProperties': false,
     'properties': <String, Object?>{},
   };
 
@@ -73,6 +74,7 @@ final class TapTool implements AppMcpTool {
   @override
   Map<String, Object?> get inputSchema => const {
     'type': 'object',
+    'additionalProperties': false,
     'properties': <String, Object?>{
       'element': {'type': 'string', 'description': 'A name from ui_elements, for example e3.'},
       'x': {'type': 'number', 'description': 'With y, instead of element.'},
@@ -118,6 +120,7 @@ final class EnterTextTool implements AppMcpTool {
   @override
   Map<String, Object?> get inputSchema => const {
     'type': 'object',
+    'additionalProperties': false,
     'properties': <String, Object?>{
       'element': {'type': 'string', 'description': 'The field, a name from ui_elements.'},
       'text': {'type': 'string', 'description': 'The new text; empty clears the field.'},
@@ -167,6 +170,7 @@ final class ScrollTool implements AppMcpTool {
   @override
   Map<String, Object?> get inputSchema => const {
     'type': 'object',
+    'additionalProperties': false,
     'properties': <String, Object?>{
       'direction': {
         'type': 'string',
@@ -216,8 +220,10 @@ final class ScrollTool implements AppMcpTool {
 }
 
 /// Runs an action and adds the errors the app hit meanwhile to its answer.
+///
+/// The actions of a project run one after the other, so that each has the errors of its own.
 final class _Actions {
-  const _Actions({required this._runs, required this._late});
+  _Actions({required this._runs, required this._late});
 
   /// How many errors and error lines an answer has at most.
   static const int _errors = 3;
@@ -226,7 +232,17 @@ final class _Actions {
   final IAppRunRepository _runs;
   final Duration _late;
 
-  Future<AppMcpResult> run(AppMcpCaller caller, Future<String> Function() action) async {
+  /// The last action of every project; it never fails.
+  final Map<int, Future<void>> _last = <int, Future<void>>{};
+
+  Future<AppMcpResult> run(AppMcpCaller caller, Future<String> Function() action) {
+    final before = _last[caller.projectId] ?? Future<void>.value();
+    final result = before.then((_) => _run(caller, action));
+    _last[caller.projectId] = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
+  Future<AppMcpResult> _run(AppMcpCaller caller, Future<String> Function() action) async {
     final before = _runs.recentLogs(caller.projectId).lastOrNull?.seq ?? -1;
     String? done;
     String? failed;

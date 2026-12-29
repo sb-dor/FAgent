@@ -44,6 +44,27 @@ void main() {
     expect(tools().map((tool) => tool.name).toSet(), <String>{'ui_elements', ...appMcpActingTools});
   });
 
+  test('the tools take no arguments they do not know', () {
+    // The card would show them to the user, and the tool ignore them.
+    for (final tool in tools()) {
+      expect(tool.inputSchema['additionalProperties'], isFalse, reason: tool.name);
+    }
+  });
+
+  test('of two taps at once each has the errors of its own', () async {
+    var taps = 0;
+    hands.onAction = () => runs.addLog(1, LogLevel.error, 'boom ${++taps}');
+    final tap = tools().singleWhere((tool) => tool.name == 'tap');
+
+    final [first, second] = await Future.wait<String>(<Future<String>>[
+      tap.call(_chat1, const <String, Object?>{'element': 'e1'}).then(_text),
+      tap.call(_chat1, const <String, Object?>{'element': 'e1'}).then(_text),
+    ]);
+
+    expect(first, allOf(contains('boom 1'), isNot(contains('boom 2'))));
+    expect(second, allOf(contains('boom 2'), isNot(contains('boom 1'))));
+  });
+
   test('ui_elements lists the screen', () async {
     final text = await call('ui_elements');
 
