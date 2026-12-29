@@ -167,7 +167,7 @@ final class SessionContextRepositoryImpl implements ISessionContextRepository {
       }
     }
 
-    final library = await _skills.watch(projectId: projectId, projectRoot: projectRoot).first;
+    final library = await _skills.watch(projectId: settingsId, projectRoot: projectRoot).first;
     final chatStates = await _chatSkills.current(sessionId);
     final claude = agent.rulesChannel == RulesChannel.claudeMeta;
     final prompt = buildRulesPrompt(
