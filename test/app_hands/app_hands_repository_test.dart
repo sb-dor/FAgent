@@ -169,6 +169,19 @@ void main() {
     expect(programs, isEmpty);
   });
 
+  test('an element that is something else by now is left alone', () async {
+    await hands.screen(1);
+    answers = <Map<String, Object?>>[
+      <String, Object?>{'changed': _button('Buy all')},
+    ];
+
+    await expectLater(hands.tap(1, 'e2'), _fails('"Buy all"'));
+    // The app compares with what the list said, which is what the user was asked about.
+    expect(programs.last, contains('Pay'.codeUnits.join(',')));
+    await expectLater(hands.enterText(1, 'e2', 'x'), _fails('"Buy all"'));
+    expect(programs.last, contains('Pay'.codeUnits.join(',')));
+  });
+
   test('an element that is gone, covered or outside', () async {
     await hands.screen(1);
     answers = <Map<String, Object?>>[
@@ -256,7 +269,27 @@ void main() {
     await expectLater(hands.scroll(1, ScrollTowards.left), _fails('left'));
   });
 
-  test('two calls go one after the other', () async {
+  test('a call waits for the answer to the one before', () async {
+    await hands.screen(1);
+    final before = programs.length;
+    final awake = Completer<void>();
+    vm.busy = awake.future;
+    answers = <Map<String, Object?>>[
+      <String, Object?>{'item': _button('Add')},
+    ];
+    final first = hands.tap(1, 'e1');
+    final second = hands.tap(1, 'e2');
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    // Only the first call asked the app for its tools.
+    expect(vm.requestsTo('evaluate').length - before * 2, 1);
+    vm.busy = null;
+    awake.complete();
+
+    await Future.wait<Object?>(<Future<Object?>>[first, second]);
+    expect(programs.length - before, 2);
+  });
+
+  test('a call that fails does not hold up the next', () async {
     await hands.screen(1);
     answers = <Map<String, Object?>>[
       <String, Object?>{'item': _button('Add')},

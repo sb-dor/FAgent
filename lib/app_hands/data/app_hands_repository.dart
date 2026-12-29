@@ -98,7 +98,7 @@ final class AppHandsRepositoryImpl implements IAppHandsRepository {
 
   @override
   Future<UiElement> tap(int projectId, String element) => _act(projectId, (hands) async {
-    final answer = await hands.run(tapElementProgram(hands.idOf(element)), settle: true);
+    final answer = await hands.run(tapElementProgram(hands.elementOf(element)), settle: true);
     _check(answer, element);
     return UiElement.fromJson(_object(answer['item']), id: element);
   });
@@ -114,10 +114,10 @@ final class AppHandsRepositoryImpl implements IAppHandsRepository {
   @override
   Future<UiElement?> enterText(int projectId, String element, String text, {bool submit = false}) =>
       _act(projectId, (hands) async {
-        final id = hands.idOf(element);
-        _check(await hands.run(enterTextProgram(id, text, submit: submit)), element);
+        final known = hands.elementOf(element);
+        _check(await hands.run(enterTextProgram(known, text, submit: submit)), element);
         try {
-          final after = await hands.run(readFieldProgram(id));
+          final after = await hands.run(readFieldProgram(known.id));
           return after['item'] == null
               ? null
               : UiElement.fromJson(_object(after['item']), id: element);
@@ -142,7 +142,7 @@ final class AppHandsRepositoryImpl implements IAppHandsRepository {
         loading: _loading,
         distance: distance,
         until: until,
-        id: element == null ? null : hands.idOf(element),
+        id: element == null ? null : hands.elementOf(element).id,
       ),
     );
     if (answer['none'] == true) {
@@ -237,6 +237,12 @@ final class AppHandsRepositoryImpl implements IAppHandsRepository {
     if (answer['gone'] == true) {
       throw HandsFailure('$element is no longer there. Call ui_elements again.');
     }
+    if (answer['changed'] case final Object now) {
+      throw HandsFailure(
+        '$element became ${UiElement.fromJson(_object(now)).forAgent()}. Nothing was done. Call '
+        'ui_elements again.',
+      );
+    }
     if (answer['hidden'] == true) {
       throw HandsFailure(
         'A tap does not reach $element: it is covered or off screen. scroll to it, or close what '
@@ -298,10 +304,13 @@ final class _Hands {
     Duration work = Duration.zero,
   }) => client.run(isolate, program, settle: settle, work: work);
 
-  /// The inspector id of [element].
-  String idOf(String element) =>
-      project.elements[element]?.$1 ??
-      (throw HandsFailure('There is no $element on the screen any more. Call ui_elements again.'));
+  /// What the list said of [element], with its inspector id.
+  KnownElement elementOf(String element) => switch (project.elements[element]) {
+    (final id, final known) => (id: id, kind: known.kind, key: known.key, text: known.text),
+    null => throw HandsFailure(
+      'There is no $element on the screen any more. Call ui_elements again.',
+    ),
+  };
 
   /// Makes an element of an item the app answered, and names it when it can be touched.
   UiElement remember(Object? item) {

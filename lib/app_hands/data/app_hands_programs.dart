@@ -28,13 +28,18 @@ answer({
 });
 ''';
 
-/// Taps the element [id]. Answers `item`, or `gone` or `hidden`.
-String tapElementProgram(String id) =>
+/// What the list said of an element, for the programs that act on it: Flutter gives the element of a
+/// row that went away to the next one, and the user may have been asked about the first.
+typedef KnownElement = ({String id, String? kind, String? key, String text});
+
+/// Taps the element [known]. Answers `item`, or `gone`, `changed` or `hidden`.
+String tapElementProgram(KnownElement known) =>
     '''
 $_scan
 $_find
-final item = find(${_text(id)});
+final item = find(${_text(known.id)});
 if (item == null) return answer({'gone': true});
+if (${_isOther(known)}) return answer({'changed': plain(item)});
 if (item['point'] == null) return answer({'hidden': true});
 answer({'item': plain(item)});
 press(item['point'] as Offset, item['view'] as int);
@@ -51,14 +56,15 @@ answer({'ok': true});
 press(at, view.flutterView.viewId);
 ''';
 
-/// Replaces the text of the field [id], as if it was typed, and [submit]s it. Answers `ok`, or
-/// `gone`, `notField` or `readOnly`.
-String enterTextProgram(String id, String text, {required bool submit}) =>
+/// Replaces the text of the field [known], as if it was typed, and [submit]s it. Answers `ok`, or
+/// `gone`, `changed`, `notField` or `readOnly`.
+String enterTextProgram(KnownElement known, String text, {required bool submit}) =>
     '''
 $_scan
 $_find
-final item = find(${_text(id)});
+final item = find(${_text(known.id)});
 if (item == null) return answer({'gone': true});
+if (${_isOther(known)}) return answer({'changed': plain(item)});
 final state = item['field'] as EditableTextState?;
 if (state == null) return answer({'notField': true});
 if (state.widget.readOnly) return answer({'readOnly': true});
@@ -207,8 +213,14 @@ step();
 /// [value] as an expression that has none of its characters in the source.
 String _text(String value) => 'String.fromCharCodes(const <int>[${value.codeUnits.join(',')}])';
 
-/// Finds an element of the last list among those of now.
-const String _find = '''
+/// Whether `item` is not what the list said of it any more.
+String _isOther(KnownElement known) =>
+    'isOther(item, ${_textOrNull(known.kind)}, ${_textOrNull(known.key)}, ${_text(known.text)})';
+
+String _textOrNull(String? value) => value == null ? 'null' : _text(value);
+
+/// Finds an element of the last list among those of now, and says whether it became another one.
+const String _find = r'''
 Map<String, Object?>? find(String id) {
   final Object? element;
   try {
@@ -221,6 +233,21 @@ Map<String, Object?>? find(String id) {
     if (identical(item['element'], element)) return item;
   }
   return null;
+}
+
+bool isOther(Map<String, Object?> item, String? kind, String? key, String text) {
+  if (item['kind'] != kind || item['key'] != key) return true;
+  if (item['field'] == null) return item['text'] != text;
+  // Typing changes the counter, the hint and the error of a field: some of its texts may be new or
+  // gone, but not both.
+  final now = (item['texts'] as List).cast<String>();
+  var gone = text;
+  for (final part in now) {
+    gone = gone.replaceFirst(part, '');
+  }
+  final letter = RegExp(r'\p{L}', unicode: true);
+  return gone.contains(letter) &&
+      now.any((part) => part.contains(letter) && !text.contains(part));
 }
 ''';
 

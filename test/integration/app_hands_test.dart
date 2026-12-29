@@ -48,6 +48,7 @@ void main() {
       ], environment: environment.variables);
       expect(created.exitCode, 0, reason: '${created.stdout}\n${created.stderr}');
       io.File(p.join(project, 'lib', 'main.dart')).writeAsStringSync(_app);
+      io.File(p.join(project, 'lib', 'odd.dart')).writeAsStringSync(_odd);
       runs = AppRunRepositoryImpl(
         projectPath: (_) async => project,
         flutter: (_) => flutter,
@@ -130,6 +131,31 @@ void main() {
       expect(after.elements.singleWhere((e) => e.kind == 'Switch').checked, isTrue);
     });
 
+    test('does not tap an element that is something else by now', () async {
+      final screen = await hands.screen(1);
+      await hands.tap(1, named(screen, 'Delete Milk')!.id!);
+      // The row of the milk went away, and Flutter gave its element to the bread.
+      await expectLater(
+        hands.tap(1, named(screen, 'Delete Bread')!.id!),
+        throwsA(isA<HandsFailure>().having((e) => e.message, 'message', contains('Delete Eggs'))),
+      );
+
+      expect(await shows('Delete Eggs'), isTrue);
+      expect(await shows('Delete Bread'), isTrue);
+    });
+
+    test('types into a field again although its counter and error changed', () async {
+      final code = await idOf('Code 0/4');
+      expect((await hands.enterText(1, code, '12'))?.text, contains('2/4'));
+      expect((await hands.enterText(1, code, '123'))?.value, '123');
+    });
+
+    test('a widget of the project may have the name of one of Flutter', () async {
+      await hands.tap(1, await idOf('Odd'));
+
+      expect(await shows('Log: odd'), isTrue);
+    });
+
     test('taps a point', () async {
       final place = named(await hands.screen(1), 'Buy pill')!.place!;
       await hands.tapAt(1, place.center.dx, place.center.dy);
@@ -157,7 +183,7 @@ void main() {
     });
 
     test('a field cuts the text as it does for a key', () async {
-      final field = await hands.enterText(1, await idOf('Code'), '12345678');
+      final field = await hands.enterText(1, await idOf('Code 0/4'), '12345678');
 
       expect(field?.value, '1234');
     });
@@ -251,7 +277,8 @@ const String _app = r'''
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+
+import 'odd.dart' as odd;
 
 void main() => runZonedGuarded(
   () => runApp(const MaterialApp(home: Home())),
@@ -267,6 +294,7 @@ class Home extends StatefulWidget {
 
 class _HomeState extends State<Home> {
   final password = TextEditingController(text: 'secret');
+  final goods = ['Milk', 'Bread', 'Eggs'];
   int count = 0;
   bool on = false;
   bool spin = false;
@@ -323,6 +351,17 @@ class _HomeState extends State<Home> {
                 child: const Text('Dialog'),
               ),
               GestureDetector(onTap: () => say('pill'), child: const Text('Buy pill')),
+              for (final name in goods)
+                TextButton(
+                  onPressed: () => setState(() => goods.remove(name)),
+                  child: Text('Delete $name'),
+                ),
+              odd.Slider(
+                child: GestureDetector(
+                  onTap: () => say('odd'),
+                  child: const odd.Tooltip(child: Text('Odd')),
+                ),
+              ),
               if (spin) const CircularProgressIndicator(),
               TextButton(onPressed: () => setState(() => spin = true), child: const Text('Spin')),
               Switch(value: on, onChanged: (value) => setState(() => on = value)),
@@ -340,7 +379,7 @@ class _HomeState extends State<Home> {
             decoration: const InputDecoration(labelText: 'Password'),
           ),
           TextField(
-            inputFormatters: [LengthLimitingTextInputFormatter(4)],
+            maxLength: 4,
             decoration: const InputDecoration(labelText: 'Code'),
           ),
           const TextField(readOnly: true, decoration: InputDecoration(labelText: 'Date')),
@@ -358,5 +397,28 @@ class _HomeState extends State<Home> {
       ),
     ),
   );
+}
+''';
+
+/// Widgets of the project that only share their names with Flutter's.
+const String _odd = '''
+import 'package:flutter/widgets.dart';
+
+class Tooltip extends StatelessWidget {
+  const Tooltip({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+class Slider extends StatelessWidget {
+  const Slider({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
 }
 ''';
