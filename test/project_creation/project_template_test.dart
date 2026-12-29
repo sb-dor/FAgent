@@ -919,10 +919,9 @@ void main() {
           final text = await rootBundle.loadString('$projectTemplateRoot$path');
           expect(
             text.split('\n'),
-            containsAllInOrder(<String>[
+            containsAllInOrder(const <String>[
               "import 'package:cupertino_ui/cupertino_ui.dart' show GlobalCupertinoLocalizations;",
-              "import 'package:flutter_localizations/flutter_localizations.dart' "
-                  'show GlobalWidgetsLocalizations;',
+              "import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWidgetsLocalizations;",
               "import 'package:material_ui/material_ui.dart';",
             ]),
           );
