@@ -347,6 +347,8 @@ List<Map<String, Object?>> scan() {
   void walk(Element element, Map<String, Object?>? owner, bool ignored) {
     final widget = element.widget;
     final name = nameOf(widget);
+    // The handles of a selected text, over the page.
+    if (name == '_SelectionHandleOverlay') return;
     // A page or a dialog that another one covers.
     if (name == '_ModalScopeStatus' && (widget as dynamic).isCurrent != true) return;
     if (widget is IgnorePointer && widget.ignoring) ignored = true;

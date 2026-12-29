@@ -149,6 +149,13 @@ void main() {
       expect(await shows('Log: sent Bob'), isTrue);
     });
 
+    test('the handles of a selected text are not on the list', () async {
+      final before = (await hands.screen(1)).elements.map((e) => e.kind).toSet();
+      await hands.enterText(1, await idOf('Name'), 'Bob');
+
+      expect((await hands.screen(1)).elements.map((e) => e.kind).toSet(), before);
+    });
+
     test('a field cuts the text as it does for a key', () async {
       final field = await hands.enterText(1, await idOf('Code'), '12345678');
 
