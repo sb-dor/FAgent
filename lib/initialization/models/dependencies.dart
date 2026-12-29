@@ -13,6 +13,7 @@ import 'package:flutter_code_agent/_core/utils/url_opener.dart';
 import 'package:flutter_code_agent/agents/data/agent_options_catalog.dart';
 import 'package:flutter_code_agent/agents/data/agent_probe.dart';
 import 'package:flutter_code_agent/agents/data/agents_repository.dart';
+import 'package:flutter_code_agent/app_hands/data/app_hands_repository.dart';
 import 'package:flutter_code_agent/app_run/data/app_run_repository.dart';
 import 'package:flutter_code_agent/app_run/data/devices_repository.dart';
 import 'package:flutter_code_agent/app_run/data/run_config_repository.dart';
@@ -170,6 +171,9 @@ class Dependencies {
 
   /// Picks a widget in a running app.
   late final IWidgetPickerRepository widgetPickerRepository;
+
+  /// Sees and touches the running debug app of a project, for the agents.
+  late final IAppHandsRepository appHandsRepository;
 
   /// Skills and rules: the built-in ones, the user's and the projects', and where they are on.
   late final ISkillsRepository skillsRepository;

@@ -21,6 +21,9 @@ import 'package:flutter_code_agent/_core/utils/url_opener.dart';
 import 'package:flutter_code_agent/agents/data/agent_options_catalog.dart';
 import 'package:flutter_code_agent/agents/data/agent_probe.dart';
 import 'package:flutter_code_agent/agents/data/agents_repository.dart';
+import 'package:flutter_code_agent/app_hands/data/app_call_describer.dart';
+import 'package:flutter_code_agent/app_hands/data/app_hands_repository.dart';
+import 'package:flutter_code_agent/app_mcp_tools/data/hands_tools.dart';
 import 'package:flutter_code_agent/app_mcp_tools/data/run_tools.dart';
 import 'package:flutter_code_agent/app_mcp_tools/data/skill_tools.dart';
 import 'package:flutter_code_agent/app_run/data/app_run_repository.dart';
@@ -186,6 +189,10 @@ final Map<String, InitializationStep> _initializationSteps = <String, Initializa
         currentRun: runs.currentRun,
         watchRun: runs.watchRun,
         projectRoot: projectPath,
+      )
+      ..appHandsRepository = AppHandsRepositoryImpl(
+        currentRun: runs.currentRun,
+        watchRun: runs.watchRun,
       );
   },
   // Remembers the settings every agent reports, for the Settings screen.
@@ -215,6 +222,17 @@ final Map<String, InitializationStep> _initializationSteps = <String, Initializa
         snapshots: dependencies.gitSnapshots,
       ),
     ],
+    // The permission card says what a tap is on in the words of the app.
+    describeAppCall: appCallDescriber(
+      hands: dependencies.appHandsRepository,
+      projectOf: (sessionId) async {
+        final database = dependencies.database;
+        final session = await (database.select(
+          database.sessionsTable,
+        )..where((session) => session.id.equals(sessionId))).getSingleOrNull();
+        return session?.projectId;
+      },
+    ),
     // Read when a chat starts its agent session, after initialization has finished.
     sessionContext: (sessionId, agent, initializeResult) => dependencies.sessionContextRepository
         .forSession(sessionId: sessionId, agent: agent, initializeResult: initializeResult),
@@ -373,6 +391,7 @@ final Map<String, InitializationStep> _initializationSteps = <String, Initializa
             database.projectsTable,
           )..where((project) => project.id.equals(projectId))).getSingleOrNull())?.path,
         ),
+        ...handsTools(hands: dependencies.appHandsRepository, runs: runs),
       ],
       instructions: appMcpInstructions,
     );
@@ -431,6 +450,7 @@ final Map<String, InitializationCloser> _initializationClosers = <String, Initia
   'Connect to database': (dependencies) => dependencies.database.close(),
   'Create app run repositories': (dependencies) async {
     await dependencies.widgetPickerRepository.dispose();
+    await dependencies.appHandsRepository.dispose();
     await dependencies.appRunRepository.dispose();
     await dependencies.devicesRepository.dispose();
   },
