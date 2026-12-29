@@ -884,6 +884,20 @@ void main() {
       },
     );
 
+    test('the comments of a bloc skeleton link to the bloc rule', () async {
+      await build().create(request(gitInit: false, stateManagement: StateManagement.bloc)).toList();
+      final linked = <String>[
+        for (final file in Directory(path()).listSync(recursive: true).whereType<File>())
+          if (file.readAsStringSync().contains('docs/rules/controllers.md'))
+            p.relative(file.path, from: path()),
+      ];
+      expect(linked, isEmpty);
+      expect(
+        File(p.join(path(), 'lib/_core/telemetry/error_util.dart')).readAsStringSync(),
+        contains('docs/rules/bloc.md'),
+      );
+    });
+
     test('skeleton keeps files with secrets out of git', () async {
       await build().create(request(gitInit: false)).toList();
       expect(

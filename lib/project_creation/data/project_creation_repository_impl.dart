@@ -790,9 +790,10 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
     );
   }
 
-  /// Copies [files] of the assets at [assetRoot] into [to], with the package name filled in and
-  /// then [transform]ed. Each copy is a line of the step's output: its path relative to [to],
-  /// behind [label]. A file of [renamed] (asset path → path in [to]) goes to its new path.
+  /// Copies [files] of the assets at [assetRoot] into [to], with the package name filled in, its
+  /// links to the state management rule on the one the project has, and then [transform]ed. Each
+  /// copy is a line of the step's output: its path relative to [to], behind [label]. A file of
+  /// [renamed] (asset path → path in [to]) goes to its new path.
   Future<void> _copyTemplate(
     _Run run,
     int index, {
@@ -809,7 +810,10 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
       final text = await _loadAsset('$assetRoot$asset');
       final file = File(p.joinAll(<String>[to, ...relative.split('/')]));
       await file.parent.create(recursive: true);
-      final filled = fillProjectTemplate(text, package: package, date: _now());
+      final filled = linkStateManagementRule(
+        fillProjectTemplate(text, package: package, date: _now()),
+        run.stateManagement.ruleName,
+      );
       await file.writeAsString(transform == null ? filled : transform(filled));
       run
         ..addLine(index, '✎ $label$relative')
@@ -1272,16 +1276,16 @@ serviceAccountKey.json
 *firebase-adminsdk*.json
 ''';
 
-/// The `.gitignore` of a monorepo's root, the Sentry DSN of `make run` and the files with secrets
-/// included; each app and package has its own.
-const String _workspaceGitignore = '''
-.dart_tool/
 /// The line for what `scripts/test.bash` writes in an app, anchored: a feature may be called reports.
 const String _reportsGitignore = '''
 # The report of the tests (scripts/test.bash)
 /reports/
 ''';
 
+/// The `.gitignore` of a monorepo's root, the Sentry DSN of `make run` and the files with secrets
+/// included; each app and package has its own.
+const String _workspaceGitignore = '''
+.dart_tool/
 build/
 .idea/
 *.iml
@@ -1369,6 +1373,10 @@ final class _Run {
 
   /// The subscription was cancelled or the repository disposed: nothing more is emitted.
   bool cancelled = false;
+
+  /// The state management of the app that is made.
+  StateManagement get stateManagement =>
+      project?.stateManagement ?? memberStateManagement ?? StateManagement.control;
 
   /// What the user is told to do next, so far.
   List<CreationNote> notes = const <CreationNote>[];
