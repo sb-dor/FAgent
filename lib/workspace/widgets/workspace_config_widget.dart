@@ -935,13 +935,7 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
   /// Asks, then forgets [project] with its chats; the folder on disk stays, its copies do not.
   Future<void> removeProject(Project project) async {
     final localization = Localization.of(context);
-    final copies = switch (projectsController.state) {
-      Projects$CompletedState(:final copies) => <Project>[
-        for (final copy in copies)
-          if (copy.parentId == project.id) copy,
-      ],
-      _ => const <Project>[],
-    };
+    final copies = _copiesOf(project);
     for (final folder in <Project>[project, ...copies]) {
       if (!await _saveBeforeRemoving(folder) || !mounted) return;
     }
@@ -978,8 +972,19 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
         ],
       ),
     );
-    if (confirmed == true) projectRemovalController.remove(project.id);
+    if (confirmed != true || !mounted) return;
+    // One may have been finished while the question was open.
+    if (_copiesOf(project).isNotEmpty) return removeProject(project);
+    projectRemovalController.remove(project.id);
   }
+
+  List<Project> _copiesOf(Project project) => switch (projectsController.state) {
+    Projects$CompletedState(:final copies) => <Project>[
+      for (final copy in copies)
+        if (copy.parentId == project.id) copy,
+    ],
+    _ => const <Project>[],
+  };
 
   /// Unsaved files of [project] in the Code view ask first: save them, drop them, or keep the
   /// project; `false` to keep it.

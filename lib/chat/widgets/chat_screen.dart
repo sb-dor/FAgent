@@ -278,7 +278,15 @@ class _ChatScreenState extends State<ChatScreen> {
                                                   null => null,
                                                   final place => ProjectCopyChip(
                                                     place: place,
-                                                    locked: !view.agentChangeable,
+                                                    // A queued message links to files of the folder
+                                                    // it was written in.
+                                                    locked:
+                                                        !view.agentChangeable ||
+                                                        _scope
+                                                            .queueController
+                                                            .state
+                                                            .items
+                                                            .isNotEmpty,
                                                     onChanged: (copy) =>
                                                         _scope.widget.onPlaceChanged?.call(copy),
                                                   ),
