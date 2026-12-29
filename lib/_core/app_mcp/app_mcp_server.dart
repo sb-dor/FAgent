@@ -29,7 +29,12 @@ const String appMcpInstructions =
     'After editing code while an app is running, call hot_reload (hot_restart when the change '
     'needs a restart, for example new state initializers or main). app_logs and runtime_errors '
     'show what the app printed and the errors it hit; screenshot captures its screen. Runs '
-    'belong to the Run tab: do not start or stop the app yourself.';
+    'belong to the Run tab: do not start or stop the app yourself.\n'
+    '\n'
+    'To check a change in the running app (debug mode), use it: ui_elements lists what is on the '
+    'screen, then tap, enter_text and scroll act on it; their answers have the errors the app hit. '
+    'The user is asked before each of them, so do only what the check needs, and never what '
+    'spends money, sends messages or deletes data unless the user asked for it.';
 
 /// The app's own MCP server, which the agents of the chats connect to.
 abstract interface class IAppMcpServer {
