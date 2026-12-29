@@ -213,6 +213,16 @@ void main() {
       expect(row.branch, 'fagent/chat-3');
     });
 
+    test('the number of a copy whose folder is gone stays taken', () async {
+      final first = await repository.make(await addChat(projectId));
+      await repository.nameBranch(first.projectId, 'Fix it');
+      Directory((await project(first.projectId)).path).deleteSync(recursive: true);
+
+      final second = await repository.make(await addChat(projectId));
+
+      expect((await project(second.projectId)).path, '${home.path}/copies/my-app-$projectId/2');
+    });
+
     test('two chats at once get a copy each', () async {
       final first = await addChat(projectId);
       final second = await addChat(projectId);
@@ -358,6 +368,12 @@ void main() {
       expect(await projectOf(chat), copyId);
       expect(File('$path/new.txt').existsSync(), isTrue);
       expect(stopped, isEmpty);
+    });
+
+    test('a copy with a local file of its own stays, with its chat', () async {
+      File(p.join(path, '.env')).writeAsStringSync('A=2');
+      await expectLater(repository.leave(chat), throwsA(isA<CopyHasWorkException>()));
+      expect(await projectOf(chat), copyId);
     });
 
     test('a copy with a commit stays, with its chat', () async {

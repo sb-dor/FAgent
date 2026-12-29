@@ -85,23 +85,30 @@ final class GitCommand {
 
   /// The status of the work tree [root], with every untracked file.
   ///
+  /// With [submodules] also those the repository is set up to say nothing about.
+  ///
   /// With [ignored] also the ignored files (`!!`), a folder that is ignored itself as `folder/`.
-  Future<GitStatus> status(String root, {bool ignored = false, Duration? timeout}) async =>
-      parseStatus(
-        await output(
-          root,
-          <String>[
-            'status',
-            '--porcelain=v1',
-            '-z',
-            '--untracked-files=all',
-            if (ignored) '--ignored=matching',
-          ],
-          // Git would write the dates it found into the index of the user.
-          variables: const <String, String>{'GIT_OPTIONAL_LOCKS': '0'},
-          timeout: timeout,
-        ),
-      );
+  Future<GitStatus> status(
+    String root, {
+    bool ignored = false,
+    bool submodules = false,
+    Duration? timeout,
+  }) async => parseStatus(
+    await output(
+      root,
+      <String>[
+        'status',
+        '--porcelain=v1',
+        '-z',
+        '--untracked-files=all',
+        if (ignored) '--ignored=matching',
+        if (submodules) '--ignore-submodules=none',
+      ],
+      // Git would write the dates it found into the index of the user.
+      variables: const <String, String>{'GIT_OPTIONAL_LOCKS': '0'},
+      timeout: timeout,
+    ),
+  );
 
   /// Parses `git status --porcelain=v1 -z` (NUL-separated; a rename is
   /// `XY new\0old\0`). Paths are never split on newlines.

@@ -27,6 +27,7 @@ void main() {
   late AgentHub hub;
   late GitOperations operations;
   late List<int> stopped;
+  late void Function() onStop;
   late _Queues queues;
   late ProjectCopyDeletionRepositoryImpl repository;
   late int projectId;
@@ -60,6 +61,7 @@ void main() {
     hub = AgentHub(database: database, environment: environment);
     operations = GitOperations(environment: environment);
     stopped = <int>[];
+    onStop = () {};
     queues = _Queues();
     repository = ProjectCopyDeletionRepositoryImpl(
       database: database,
@@ -67,7 +69,10 @@ void main() {
       git: GitCommand(environment: environment),
       operations: operations,
       worktrees: GitWorktrees(operations: operations, folder: folder),
-      stopApp: (id) async => stopped.add(id),
+      stopApp: (id) async {
+        stopped.add(id);
+        onStop();
+      },
       queuedChats: queues,
     );
     projectId = await database
@@ -191,6 +196,81 @@ void main() {
 
     expectDeleted();
     expect(branches(), <String>['main']);
+  });
+
+  test('commits in a submodule that are not pushed are lost', () async {
+    final library = TestRepository.init('$folder/library');
+    project
+      ..git(<String>[
+        '-c',
+        'protocol.file.allow=always',
+        'submodule',
+        'add',
+        '-q',
+        library.root,
+        'sub',
+      ])
+      ..commit();
+    copy
+      ..git(<String>['merge', '-q', 'main'])
+      ..git(<String>['-c', 'protocol.file.allow=always', 'submodule', 'update', '-q', '--init']);
+    expect((await look()).losesWork, isFalse);
+
+    TestRepository.open('${copy.root}/sub')
+      ..git(<String>['config', 'user.email', 'test@example.com'])
+      ..git(<String>['config', 'user.name', 'Test'])
+      ..write('new.txt', 'new')
+      ..commit();
+    copy.commit();
+    project.git(<String>['merge', '-q', 'fagent/cart']);
+
+    final seen = await look();
+    expect(seen.uncommitted, 0);
+    expect(seen.ownCommits, 0);
+    expect(seen.submoduleCommits, 1);
+    expect(seen.losesWork, isTrue);
+  });
+
+  test('local files that are not as in the project are lost', () async {
+    project.write('.git/info/exclude', '.env\n*.key\nbuild/\n*.log\n');
+    for (final repository in <TestRepository>[project, copy]) {
+      repository
+        ..write('.worktreeinclude', '*.key\n')
+        ..write('.env', 'A=1')
+        ..write('app.key', 'key')
+        ..commit();
+    }
+    copy
+      ..write('build/.env', 'A=1')
+      ..write('run.log', 'log');
+    expect((await look()).localFiles, 0);
+
+    copy
+      ..write('.env', 'A=2')
+      ..write('app.key', 'other')
+      ..write('new.key', 'new');
+    final seen = await look();
+    expect(seen.uncommitted, 0);
+    expect(seen.localFiles, 3);
+    expect(seen.losesWork, isTrue);
+  });
+
+  test('a worktree of the user that is not there right now is left alone', () async {
+    project.git(<String>['worktree', 'add', '-q', '-b', 'mine', '$folder/disk']);
+    Directory('$folder/disk').renameSync('$folder/away');
+
+    await delete();
+
+    Directory('$folder/away').renameSync('$folder/disk');
+    expect(TestRepository.open('$folder/disk').status(), isEmpty);
+  });
+
+  test('a file saved while the app stops keeps the copy', () async {
+    onStop = () => copy.write('new.txt', 'new');
+
+    await expectLater(delete(), throwsA(isA<CopyChangedException>()));
+
+    expect(copy.read('new.txt'), 'new');
   });
 
   test('work done since the question keeps everything', () async {

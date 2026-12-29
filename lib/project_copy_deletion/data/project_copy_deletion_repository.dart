@@ -8,6 +8,7 @@ import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/_core/git/git_command.dart';
 import 'package:flutter_code_agent/_core/git/git_operations.dart';
 import 'package:flutter_code_agent/_core/git/git_worktrees.dart';
+import 'package:flutter_code_agent/project_copy/data/unlisted_work.dart';
 import 'package:flutter_code_agent/project_copy_deletion/models/copy_contents.dart';
 
 /// Deletes copies of projects with the chats in them.
@@ -21,7 +22,8 @@ abstract interface class IProjectCopyDeletionRepository {
   ///
   /// Throws a [CopyChangedException] when they are not as [seen] any more, and a
   /// [FilesInUseException] while an agent works in one of them or in the project they are of:
-  /// nothing is deleted then.
+  /// nothing is deleted then. A copy that changes while others are being deleted stays, with those
+  /// after it.
   Future<void> delete(int projectId, Map<int, CopyContents> seen);
 }
 
@@ -72,16 +74,20 @@ final class ProjectCopyDeletionRepositoryImpl implements IProjectCopyDeletionRep
     }
     final GitStatus status;
     try {
-      status = await _git.status(root);
+      status = await _git.status(root, submodules: true);
     } on io.ProcessException {
       return CopyContents(branch: copy.branch, chats: chats, isUnreadable: true);
     }
     final branch = await _line(root, const <String>['symbolic-ref', '-q', '--short', 'HEAD']);
     final head = await _commit(root, 'HEAD');
+    final unlisted = UnlistedWork(git: _git);
+    final original = await _git.root(project.path);
     return CopyContents(
       branch: branch,
       head: head,
       uncommitted: status.length,
+      localFiles: await unlisted.localFiles(root, original),
+      submoduleCommits: await unlisted.submoduleCommits(root, original),
       ownCommits: head == null ? 0 : await _own(root, head, branch),
       chats: chats,
     );
@@ -121,8 +127,9 @@ final class ProjectCopyDeletionRepositoryImpl implements IProjectCopyDeletionRep
   }
 
   Future<void> _delete(ProjectRow copy, ProjectRow project, CopyContents seen) async {
-    if (await _look(copy, project) != seen) throw const CopyChangedException();
+    // The app takes its time to stop, so the look comes after it.
     await _stopApp(copy.id);
+    if (await _look(copy, project) != seen) throw const CopyChangedException();
     final CopyContents(:branch, :head, :ownCommits) = seen;
     if (branch == null && head != null && ownCommits > 0) {
       await _operations.run(project.path, <String>[

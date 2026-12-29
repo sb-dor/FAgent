@@ -10,6 +10,7 @@ import 'package:flutter_code_agent/_core/git/git_operations.dart';
 import 'package:flutter_code_agent/_core/git/git_worktrees.dart';
 import 'package:flutter_code_agent/project_copy/data/branch_words.dart';
 import 'package:flutter_code_agent/project_copy/data/copied_files.dart';
+import 'package:flutter_code_agent/project_copy/data/unlisted_work.dart';
 import 'package:flutter_code_agent/project_copy/models/project_copy_exception.dart';
 import 'package:flutter_code_agent/sessions/data/sessions_repository.dart';
 import 'package:path/path.dart' as p;
@@ -126,10 +127,16 @@ final class ProjectCopyRepositoryImpl implements IProjectCopyRepository {
       '${branchWords(project.name) ?? 'project'}-${project.id}',
     );
     final adding = _adding.then((_) async {
+      // A copy whose folder is gone keeps its number while its chat is there.
+      final taken = <String>{
+        for (final row in await _database.select(_database.projectsTable).get())
+          if (row.parentId != null) _worktrees.rootOf(row.path),
+      };
       for (var number = 1; ; number++) {
         final folder = p.join(group, '$number');
         final branch = '${_prefix}chat-$number';
-        if (io.FileSystemEntity.typeSync(folder) != io.FileSystemEntityType.notFound ||
+        if (taken.contains(folder) ||
+            io.FileSystemEntity.typeSync(folder) != io.FileSystemEntityType.notFound ||
             await _hasBranch(root, branch)) {
           continue;
         }
@@ -216,7 +223,12 @@ final class ProjectCopyRepositoryImpl implements IProjectCopyRepository {
     final others = await (_database.select(
       _database.sessionsTable,
     )..where((row) => row.projectId.equals(copy.id) & row.id.equals(sessionId).not())).get();
-    if (others.isEmpty && await _hasWork(copy)) throw const CopyHasWorkException();
+    if (others.isEmpty) {
+      if (await _hasWork(copy, project)) throw const CopyHasWorkException();
+      await _stopApp(copy.id);
+      // The app takes its time to stop.
+      if (await _hasWork(copy, project)) throw const CopyHasWorkException();
+    }
 
     await _moveRow(sessionId, from: copy.id, to: project.id);
     if (!await _hub.moveTo(sessionId, project.path)) {
@@ -225,7 +237,6 @@ final class ProjectCopyRepositoryImpl implements IProjectCopyRepository {
       throw ChatBusyException(sessionId);
     }
     if (others.isNotEmpty) return;
-    await _stopApp(copy.id);
     await _worktrees.remove(project.path, copy.path);
     if ((copy.branch, copy.baseCommit) case (final branch?, final commit?)) {
       await _worktrees.deleteBranch(project.path, branch, at: commit);
@@ -234,11 +245,17 @@ final class ProjectCopyRepositoryImpl implements IProjectCopyRepository {
   });
 
   /// Whether anything in [copy] would be lost with it.
-  Future<bool> _hasWork(ProjectRow copy) async {
+  Future<bool> _hasWork(ProjectRow copy, ProjectRow project) async {
     if (_unsavedFiles(copy.id) > 0) return true;
     if (!io.Directory(copy.path).existsSync()) return false;
     final root = _worktrees.rootOf(copy.path);
-    if ((await _git.status(root)).isNotEmpty) return true;
+    if ((await _git.status(root, submodules: true)).isNotEmpty) return true;
+    final unlisted = UnlistedWork(git: _git);
+    final original = await _git.root(project.path);
+    if (await unlisted.localFiles(root, original) > 0 ||
+        await unlisted.submoduleCommits(root, original) > 0) {
+      return true;
+    }
     final head = await _git.output(root, const <String>['rev-parse', 'HEAD']);
     return head.trim() != copy.baseCommit;
   }

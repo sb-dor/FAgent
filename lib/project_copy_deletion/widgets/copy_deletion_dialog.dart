@@ -81,6 +81,9 @@ class _CopyDeletionDialogState extends State<CopyDeletionDialog> {
     return <String>[
       if (copy.isUnreadable) localization.copyDeleteUnreadable(branch),
       if (copy.uncommitted > 0) localization.copyDeleteUncommitted(copy.uncommitted, branch),
+      if (copy.localFiles > 0) localization.copyDeleteLocalFiles(copy.localFiles, branch),
+      if (copy.submoduleCommits > 0)
+        localization.copyDeleteSubmodules(copy.submoduleCommits, branch),
       if (copy.ownCommits > 0)
         if (copy.branch == null)
           localization.copyDeleteDetached(copy.ownCommits)
