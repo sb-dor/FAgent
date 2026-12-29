@@ -131,20 +131,7 @@ final class ProjectCopyMergeRepositoryImpl implements IProjectCopyMergeRepositor
     required String to,
     required String tree,
   }) async {
-    final changed = _names(
-      await _git.output(project, <String>['diff', '--name-only', '--no-renames', '-z', to, tree]),
-    );
-    final added = _names(
-      await _git.output(project, <String>[
-        'diff',
-        '--name-only',
-        '--no-renames',
-        '--diff-filter=A',
-        '-z',
-        to,
-        tree,
-      ]),
-    ).toSet();
+    final (:changed, :added, :deleted) = await _difference(project, to: to, tree: tree);
     final status = await _git.status(project, ignored: true);
     // Git puts a merge commit together in the index, so nothing else may be staged. It only moves
     // the branch when the project has no commit of its own.
@@ -153,19 +140,57 @@ final class ProjectCopyMergeRepositoryImpl implements IProjectCopyMergeRepositor
     final busy = <String>{
       for (final MapEntry(key: path, value: code) in status.entries)
         if (code != '!!' && (changed.contains(path) || !isForward && !' ?'.contains(code[0]))) path,
-      for (final MapEntry(key: path, value: code) in status.entries)
-        if (code == '!!')
-          // An ignored folder is listed as one entry.
-          ...path.endsWith('/')
-              ? added.where((file) => file.startsWith(path) && _exists(project, file))
-              : <String>[if (added.contains(path)) path],
+      // Git writes over what it ignores. The disk is asked, as it may not tell `A.txt` from `a.txt`.
+      for (final file in added) ?_covered(project, file, status, deleted),
     };
     return busy.toList()..sort();
   }
 
-  static bool _exists(String root, String file) =>
-      io.FileSystemEntity.typeSync(p.join(root, file), followLinks: false) !=
-      io.FileSystemEntityType.notFound;
+  /// What is on the disk where the merge puts the new [file], or where it needs a folder for it;
+  /// `null` when nothing is that git does not know and take away itself.
+  static String? _covered(String root, String file, GitStatus status, Set<String> deleted) {
+    for (var path = file; path != '.'; path = p.posix.dirname(path)) {
+      final type = io.FileSystemEntity.typeSync(p.join(root, path), followLinks: false);
+      if (type == io.FileSystemEntityType.notFound) continue;
+      if (type == io.FileSystemEntityType.directory) {
+        final isLost =
+            path == file &&
+            status.entries.any(
+              (entry) =>
+                  (entry.value == '!!' || entry.value == '??') && entry.key.startsWith('$path/'),
+            );
+        return isLost ? path : null;
+      }
+      return deleted.contains(path.toLowerCase()) ? null : path;
+    }
+    return null;
+  }
+
+  /// The files that differ between the commit [to] and [tree]. The names of the [deleted] ones are
+  /// in lower case.
+  Future<({Set<String> changed, Set<String> added, Set<String> deleted})> _difference(
+    String project, {
+    required String to,
+    required String tree,
+  }) async {
+    final fields = _names(
+      await _git.output(project, <String>['diff', '--name-status', '--no-renames', '-z', to, tree]),
+    );
+    final byStatus = <(String, String)>[
+      for (var i = 0; i + 1 < fields.length; i += 2) (fields[i], fields[i + 1]),
+    ];
+    return (
+      changed: <String>{for (final (_, name) in byStatus) name},
+      added: <String>{
+        for (final (status, name) in byStatus)
+          if (status == 'A') name,
+      },
+      deleted: <String>{
+        for (final (status, name) in byStatus)
+          if (status == 'D') name.toLowerCase(),
+      },
+    );
+  }
 
   @override
   Future<void> merge(int copyId, CopyMerge seen, {Future<void>? cancelled}) async {
@@ -185,11 +210,13 @@ final class ProjectCopyMergeRepositoryImpl implements IProjectCopyMergeRepositor
   }
 
   Future<void> _merge(String root, CopyMerge merge, Future<void>? cancelled) async {
-    final wasMerging = await _line(root, const <String>['rev-parse', '-q', '--verify', _mergeHead]);
+    final wasClean = await _isIndexClean(root);
+    final (:tree, conflicts: _) = await _merged(root, from: merge.head, to: merge.intoHead);
     try {
       await _operations.run(root, <String>[
         'merge',
         // The settings of the user must not turn this into something else.
+        '--ff',
         '--commit',
         '--no-squash',
         '--no-autostash',
@@ -200,15 +227,54 @@ final class ProjectCopyMergeRepositoryImpl implements IProjectCopyMergeRepositor
       ], cancelled: cancelled);
     } on Object {
       // A hook refused the commit, or git was stopped half way.
-      if (wasMerging == null &&
-          await _line(root, const <String>['rev-parse', '-q', '--verify', _mergeHead]) != null) {
-        await _operations.run(root, const <String>['merge', '--abort'], isShort: true);
+      if (wasClean &&
+          !await _isIndexClean(root) &&
+          await _line(root, const <String>['rev-parse', 'HEAD']) == merge.intoHead) {
+        await _undo(root, to: merge.intoHead, tree: tree);
       }
       rethrow;
     }
   }
 
-  static const String _mergeHead = 'MERGE_HEAD';
+  /// Nothing is staged.
+  Future<bool> _isIndexClean(String root) async =>
+      (await _git.run(root, const <String>[
+        'diff',
+        '--cached',
+        '--quiet',
+        '--ignore-submodules=none',
+      ])).exitCode ==
+      0;
+
+  /// Takes back a merge that has no commit yet. Only its own files are touched, and none of them had
+  /// changes: `git merge --abort` would also reset files of the user that a hook has staged.
+  Future<void> _undo(String root, {required String to, required String tree}) async {
+    // It ends the merge too, and leaves the files as they are.
+    await _operations.run(root, const <String>['reset', '-q'], isShort: true);
+    final (:changed, :added, deleted: _) = await _difference(root, to: to, tree: tree);
+    for (final name in added) {
+      final path = p.join(root, name);
+      final type = io.FileSystemEntity.typeSync(path, followLinks: false);
+      if (type == io.FileSystemEntityType.file) io.File(path).deleteSync();
+      if (type == io.FileSystemEntityType.link) io.Link(path).deleteSync();
+      for (
+        var folder = io.Directory(p.dirname(path));
+        p.isWithin(root, folder.path) && folder.existsSync() && folder.listSync().isEmpty;
+        folder = folder.parent
+      ) {
+        folder.deleteSync();
+      }
+    }
+    final before = changed.difference(added);
+    if (before.isEmpty) return;
+    await _operations.run(
+      root,
+      const <String>['checkout', '-q', 'HEAD', '--pathspec-from-file=-', '--pathspec-file-nul'],
+      variables: const <String, String>{'GIT_LITERAL_PATHSPECS': '1'},
+      input: before.join('\u0000'),
+      isShort: true,
+    );
+  }
 
   Future<({ProjectRow copy, ProjectRow project})> _rows(int copyId) async {
     Future<ProjectRow> row(int id) =>

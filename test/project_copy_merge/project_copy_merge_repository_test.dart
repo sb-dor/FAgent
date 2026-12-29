@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
@@ -175,6 +176,41 @@ void main() {
     expect((await repository.look(copyId)).inTheWay, <String>['.env', 'local/a.txt']);
   });
 
+  test('ignored files behind another name are in the way too', () async {
+    project
+      ..write('.git/info/exclude', 'ign\nIGN2\nign3.txt\n')
+      ..write('ign/keys.txt', 'mine')
+      ..write('IGN2', 'mine')
+      ..write('ign3.txt', 'mine');
+    copy
+      ..write('ign', 'theirs')
+      ..write('IGN2/x.txt', 'theirs')
+      ..write('IGN3.txt', 'theirs')
+      ..git(<String>['add', '-f', '-A', '.', 'ign', 'IGN2'])
+      ..git(<String>['commit', '-qm', 'commit']);
+
+    // Whether the last two names are one file is up to the disk.
+    final isOne = File(project.path('IGN3.TXT')).existsSync();
+    expect((await repository.look(copyId)).inTheWay, <String>[
+      'IGN2',
+      if (isOne) 'IGN3.txt',
+      'ign',
+    ]);
+  });
+
+  test('a file that becomes a folder, or changes its case, is not in the way', () async {
+    copy
+      ..remove('gone.txt')
+      ..write('gone.txt/x.txt', 'x')
+      ..git(<String>['mv', '-f', 'kept.txt', 'KEPT.txt'])
+      ..commit();
+
+    await merge();
+
+    expect(project.read('gone.txt/x.txt'), 'x');
+    expect(project.status(), isEmpty);
+  });
+
   test('what is staged is in the way of a merge commit only', () async {
     copy
       ..write('kept.txt', 'from the copy\n')
@@ -231,6 +267,70 @@ void main() {
       isA<GitFailedException>().having((e) => e.output, 'output', contains('no such ticket')),
     );
     expect(project.read('dirty.txt'), 'not committed\n');
+  });
+
+  group('a hook that runs before the commit', () {
+    void hook(String script) => project
+      ..write('.git/hooks/pre-merge-commit', '#!/bin/sh\n$script\n')
+      ..executable('.git/hooks/pre-merge-commit', on: true);
+
+    setUp(() {
+      copy
+        ..write('kept.txt', 'from the copy')
+        ..write('lib/cart.dart', 'cart')
+        ..remove('gone.txt')
+        ..commit();
+      project
+        ..write('new.txt', 'theirs')
+        ..commit()
+        ..write('dirty.txt', 'not committed');
+    });
+
+    void expectFiles() {
+      expect(project.read('dirty.txt'), 'not committed');
+      expect(project.read('kept.txt'), 'kept\n');
+      expect(project.exists('gone.txt'), isTrue);
+      expect(Directory(project.path('lib')).existsSync(), isFalse);
+    }
+
+    test('stages the files of the user and refuses: they stay', () async {
+      hook('git add -u; exit 1');
+      await expectUntouched(merge, isA<GitFailedException>());
+      expectFiles();
+    });
+
+    test('is cancelled: nothing of the merge is left', () async {
+      hook('touch "${project.path('.git/started')}"; sleep 20');
+      final cancelled = Completer<void>();
+      final seen = await repository.look(copyId);
+      final (before, status) = (head(project), project.status());
+      final merging = repository.merge(copyId, seen, cancelled: cancelled.future);
+      final done = expectLater(merging, throwsA(isA<GitCancelledException>()));
+      while (!project.exists('.git/started')) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      cancelled.complete();
+      await done;
+
+      expect(head(project), before);
+      expect(project.status(), status);
+      expectFiles();
+      expect((await repository.look(copyId)).isReady, isTrue);
+    });
+  });
+
+  test('the settings of the user do not keep it from merging', () async {
+    copy
+      ..write('kept.txt', 'from the copy')
+      ..commit();
+    project
+      ..git(<String>['config', 'merge.ff', 'only'])
+      ..write('new.txt', 'theirs')
+      ..commit();
+
+    await merge();
+
+    expect(project.read('kept.txt'), 'from the copy');
   });
 
   test('refuses while an agent works in the project, or files are not saved', () async {
