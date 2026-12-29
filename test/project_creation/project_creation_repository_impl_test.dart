@@ -874,6 +874,16 @@ void main() {
       );
     });
 
+    test(
+      'skeleton keeps the report of the tests out of git, not a feature called reports',
+      () async {
+        await build().create(request(gitInit: false)).toList();
+        final lines = File(p.join(path(), '.gitignore')).readAsStringSync().split('\n');
+        expect(lines, contains('/reports/'));
+        expect(lines, isNot(contains('reports/')));
+      },
+    );
+
     test('skeleton keeps files with secrets out of git', () async {
       await build().create(request(gitInit: false)).toList();
       expect(
@@ -1322,7 +1332,11 @@ void main() {
       expect(step(runs.last, CreationStepKind.workspace).status, CreationStepStatus.done);
       expect(read('pubspec.yaml'), monorepoRootPubspec(name: 'shop', sdkConstraint: '^3.14.0'));
       for (final relative in monorepoTemplateFiles) {
-        expect(read(relative), await asset('$monorepoTemplateRoot$relative'), reason: relative);
+        expect(
+          read(relative),
+          (await asset('$monorepoTemplateRoot$relative')).replaceAll('{{package}}', 'shop'),
+          reason: relative,
+        );
       }
       expect(
         read('analysis_options.yaml'),
@@ -1441,6 +1455,7 @@ void main() {
         ),
       );
       expect(read('apps/app/.gitignore'), contains('config/sentry.local.json'));
+      expect(read('apps/app/.gitignore'), contains('\n/reports/\n'));
       // `make run` passes the root's config/sentry.local.json.
       expect(read('.gitignore'), contains('\nconfig/sentry.local.json\n'));
       expect(read('.gitignore'), contains('\n.env\n'));

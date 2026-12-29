@@ -1117,7 +1117,7 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
       renamed: reporterFiles,
       transform: (text) => appPackageFile(text, package: package),
     );
-    await _ignorePrivateFiles(File(p.join(appPath, '.gitignore')));
+    await _ignoreLocalFiles(File(p.join(appPath, '.gitignore')));
     await _editPlatformFiles(run, index, appPath: appPath, crashReporter: crashReporter);
     final pubspec = File(p.join(appPath, 'pubspec.yaml'));
     final lines = (await pubspec.readAsString()).split('\n');
@@ -1181,11 +1181,12 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
   }
 
   /// Adds `config/sentry.local.json` (the Sentry DSN, see `docs/rules/configuration.md`) and the
-  /// files that hold secrets to [gitignore], the one `flutter create` wrote, below its own lines.
-  Future<void> _ignorePrivateFiles(File gitignore) async {
+  /// files that hold secrets and the report of the tests to [gitignore], the one `flutter create`
+  /// wrote, below its own lines.
+  Future<void> _ignoreLocalFiles(File gitignore) async {
     final text = gitignore.existsSync() ? await gitignore.readAsString() : '';
     final gap = text.isEmpty ? '' : (text.endsWith('\n') ? '\n' : '\n\n');
-    await gitignore.writeAsString('$text$gap$_privateGitignore');
+    await gitignore.writeAsString('$text$gap$_privateGitignore\n$_reportsGitignore');
   }
 
   /// Runs [executable] in [workingDirectory] with the shell environment, its stdout and stderr
@@ -1275,6 +1276,12 @@ serviceAccountKey.json
 /// included; each app and package has its own.
 const String _workspaceGitignore = '''
 .dart_tool/
+/// The line for what `scripts/test.bash` writes in an app, anchored: a feature may be called reports.
+const String _reportsGitignore = '''
+# The report of the tests (scripts/test.bash)
+/reports/
+''';
+
 build/
 .idea/
 *.iml
