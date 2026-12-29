@@ -91,14 +91,23 @@ abstract final class Config {
 enum EnvironmentFlavor {
   /// Development
   development('development'),
+
+  /// Staging: a release for testers, on a server of its own
+  staging('staging'),
+
+  /// Production
   production('production');
 
   /// Create environment flavor.
   const EnvironmentFlavor(this.value);
 
   /// Create environment flavor from string.
+  ///
+  /// A name it does not know is production in a release build and development in any other: give
+  /// every `config/<name>.json` you add a value here.
   factory EnvironmentFlavor.from(String? value) => switch (value?.trim().toLowerCase()) {
     'development' || 'debug' || 'develop' || 'dev' => development,
+    'staging' || 'stage' || 'stg' => staging,
     'production' || 'release' || 'prod' || 'prd' => production,
     _ => const bool.fromEnvironment('dart.vm.product') ? production : development,
   };
@@ -108,6 +117,9 @@ enum EnvironmentFlavor {
 
   /// Whether the environment is development.
   bool get isDevelopment => this == development;
+
+  /// Whether the environment is staging.
+  bool get isStaging => this == staging;
 
   /// Whether the environment is production.
   bool get isProduction => this == production;
