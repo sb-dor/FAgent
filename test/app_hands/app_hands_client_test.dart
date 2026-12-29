@@ -22,7 +22,11 @@ void main() {
     vm = ScriptedVmService(
       isolates: isolates ?? <String, List<String>>{'isolates/1': inspectorExtensions},
     )..libraries = const <String>[handsLibrary, inspectorLibrary];
-    client = AppHandsClient.attach(vm.service, timeout: const Duration(milliseconds: 200));
+    client = AppHandsClient.attach(
+      vm.service,
+      timeout: const Duration(milliseconds: 200),
+      starting: const Duration(milliseconds: 100),
+    );
   }
 
   setUp(start);
@@ -100,6 +104,15 @@ void main() {
     vm.unanswered.add('evaluate');
 
     await expectLater(client.run(isolate, ''), _fails('did not answer'));
+  });
+
+  test('waits for an app that is starting again', () async {
+    start(isolates: <String, List<String>>{'isolates/2': <String>[]});
+    final isolate = client.isolate();
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    vm.isolates['isolates/2'] = inspectorExtensions;
+
+    expect((await isolate).id, 'isolates/2');
   });
 
   test('an app without the inspector is a failure', () async {

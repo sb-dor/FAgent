@@ -86,6 +86,8 @@ final class AppHandsRepositoryImpl implements IAppHandsRepository {
 
   @override
   Future<AppScreen> screen(int projectId) => _act(projectId, (hands) async {
+    // After a hot restart, or while a page slides in, the screen is not there yet.
+    await _untilStill(hands);
     final answer = await hands.run(screenProgram());
     hands.project.elements.clear();
     return AppScreen(

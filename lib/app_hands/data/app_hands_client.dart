@@ -27,8 +27,13 @@ typedef AppIsolate = ({String id, String library, String inspector});
 final class AppHandsClient {
   /// {@macro app_hands_client}
   ///
-  /// [close] disposes [service]. A call the app does not answer within [timeout] fails.
-  AppHandsClient.attach(this._service, {this.timeout = const Duration(seconds: 10)}) {
+  /// [close] disposes the service. A call the app does not answer within [timeout] fails; an app
+  /// that is [starting] gets that long until it can be used.
+  AppHandsClient.attach(
+    this._service, {
+    this.timeout = const Duration(seconds: 10),
+    this.starting = const Duration(seconds: 5),
+  }) {
     _events = _service.onExtensionEvent.listen(_onEvent);
     unawaited(_service.onDone.then((_) => close()));
   }
@@ -41,6 +46,9 @@ final class AppHandsClient {
 
   /// How long the app may take to answer.
   final Duration timeout;
+
+  /// How long the app may take until it has the widget inspector, after a start or a hot restart.
+  final Duration starting;
 
   final VmService _service;
   late final StreamSubscription<Event> _events;
@@ -56,6 +64,17 @@ final class AppHandsClient {
   /// The isolate programs run in; ask again before every action, since a hot restart starts a new
   /// one.
   Future<AppIsolate> isolate() => _guarded(() async {
+    final time = Stopwatch()..start();
+    for (;;) {
+      if (await _isolate() case final isolate?) return isolate;
+      if (time.elapsed > starting) {
+        throw const HandsFailure('The screen of the app can be used in a debug run only.');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+  });
+
+  Future<AppIsolate?> _isolate() async {
     for (final ref in (await _service.getVM()).isolates ?? const <IsolateRef>[]) {
       final id = ref.id;
       if (id == null) continue;
@@ -79,8 +98,8 @@ final class AppHandsClient {
         return (id: id, library: hands, inspector: inspector);
       }
     }
-    throw const HandsFailure('The screen of the app can be used in a debug run only.');
-  });
+    return null;
+  }
 
   /// Runs [program], the body of a function, in [isolate] and returns what it answers. It calls
   /// `answer` with a JSON map, once. `tools` has the app's `WidgetInspectorService` and the function

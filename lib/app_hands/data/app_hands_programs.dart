@@ -403,7 +403,8 @@ List<Map<String, Object?>> scan() {
     element.debugVisitOnstageChildren((child) => walk(child, owner, ignored));
   }
 
-  walk(WidgetsBinding.instance.rootElement!, null, false);
+  final root = WidgetsBinding.instance.rootElement;
+  if (root != null) walk(root, null, false);
 
   final out = <Map<String, Object?>>[];
   for (final item in items) {
