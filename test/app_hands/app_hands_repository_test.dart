@@ -148,6 +148,31 @@ void main() {
     expect(hands.known(1, 'e2')?.text, 'Pay');
   });
 
+  test('knows the smallest element at a point', () async {
+    Map<String, Object?> at(String text, String id, num size) => <String, Object?>{
+      ..._button(text, id: id),
+      'width': size,
+      'height': size,
+    };
+    answers = <Map<String, Object?>>[
+      <String, Object?>{
+        'width': 800,
+        'height': 600,
+        'items': <Object?>[
+          at('Card', 'inspector-1', 200),
+          at('Pay', 'inspector-2', 20),
+          <String, Object?>{...at('Hidden', 'inspector-3', 10), 'visible': false},
+        ],
+      },
+    ];
+    expect(hands.knownAt(1, 5, 5), isNull);
+    await hands.screen(1);
+
+    expect(hands.knownAt(1, 5, 5)?.text, 'Pay');
+    expect(hands.knownAt(1, 100, 100)?.text, 'Card');
+    expect(hands.knownAt(1, 500, 500), isNull);
+  });
+
   test('an element of an earlier list is refused without asking the app', () async {
     await hands.screen(1);
     await hands.screen(1);

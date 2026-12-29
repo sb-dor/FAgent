@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show Offset;
 
 import 'package:flutter_code_agent/app_hands/data/app_hands_client.dart';
 import 'package:flutter_code_agent/app_hands/data/app_hands_programs.dart';
@@ -14,7 +15,7 @@ export 'package:flutter_code_agent/app_hands/models/scroll_result.dart';
 
 /// Sees and touches the running debug app of a project.
 ///
-/// Every method but [known] and [dispose] throws a [HandsFailure] when it cannot do its work. The
+/// Every method but [known], [knownAt] and [dispose] throws a [HandsFailure] when it cannot do its work. The
 /// actions return once the app is still, or after a short while when it never is.
 abstract interface class IAppHandsRepository {
   /// What is on the screen now. The names of the elements hold until the next call.
@@ -43,6 +44,9 @@ abstract interface class IAppHandsRepository {
 
   /// [element] as the last list had it; `null` when it is not in it.
   UiElement? known(int projectId, String element);
+
+  /// The smallest element the last list had at the point [x], [y]; `null` when it had none there.
+  UiElement? knownAt(int projectId, double x, double y);
 
   /// Closes the connections.
   Future<void> dispose();
@@ -158,6 +162,21 @@ final class AppHandsRepositoryImpl implements IAppHandsRepository {
 
   @override
   UiElement? known(int projectId, String element) => _projects[projectId]?.elements[element]?.$2;
+
+  @override
+  UiElement? knownAt(int projectId, double x, double y) {
+    UiElement? smallest;
+    var area = double.infinity;
+    for (final (_, element)
+        in _projects[projectId]?.elements.values ?? const <(String, UiElement)>[]) {
+      final place = element.place;
+      if (!element.visible || place == null || !place.contains(Offset(x, y))) continue;
+      if (place.width * place.height >= area) continue;
+      smallest = element;
+      area = place.width * place.height;
+    }
+    return smallest;
+  }
 
   @override
   Future<void> dispose() async {

@@ -1,3 +1,5 @@
+import 'dart:ui' show Offset;
+
 import 'package:flutter_code_agent/app_hands/data/app_hands_repository.dart';
 import 'package:flutter_code_agent/app_hands/models/app_screen.dart';
 import 'package:flutter_code_agent/app_hands/models/hands_failure.dart';
@@ -77,6 +79,10 @@ final class ScriptedAppHandsRepository implements IAppHandsRepository {
   @override
   UiElement? known(int projectId, String element) =>
       elements.where((e) => e.id == element).firstOrNull;
+
+  @override
+  UiElement? knownAt(int projectId, double x, double y) =>
+      elements.where((e) => e.place?.contains(Offset(x, y)) ?? false).firstOrNull;
 
   @override
   Future<void> dispose() async => disposed = true;
