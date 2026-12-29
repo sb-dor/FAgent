@@ -58,7 +58,8 @@ final class AppHandsRepositoryImpl implements IAppHandsRepository {
   /// {@macro app_hands_repository}
   ///
   /// The app is still when it was asked twice, [poll] apart, and had no frame to draw; [stillness]
-  /// is how long that may take. [loading] is how long a list may take to load more at its end.
+  /// is how long that may take. [loading] is how long a list may take to load more at its end, and
+  /// [starting] how long an app that just started may take to say where it can be debugged.
   AppHandsRepositoryImpl({
     required this._currentRun,
     required this._watchRun,
@@ -66,6 +67,7 @@ final class AppHandsRepositoryImpl implements IAppHandsRepository {
     this._poll = const Duration(milliseconds: 100),
     this._stillness = const Duration(seconds: 2),
     this._loading = const Duration(seconds: 1),
+    this._starting = const Duration(seconds: 10),
   });
 
   /// How often one call scrolls at most.
@@ -80,6 +82,7 @@ final class AppHandsRepositoryImpl implements IAppHandsRepository {
   final Duration _poll;
   final Duration _stillness;
   final Duration _loading;
+  final Duration _starting;
 
   final Map<int, _ProjectHands> _projects = <int, _ProjectHands>{};
   bool _disposed = false;
@@ -205,15 +208,29 @@ final class AppHandsRepositoryImpl implements IAppHandsRepository {
     return result;
   }
 
-  Future<AppHandsClient> _client(int projectId, _ProjectHands project) async {
-    if (_disposed) throw const HandsFailure('FAgent is closing.');
-    final run = _currentRun(projectId);
-    if (run is! RunRunning) throw const HandsFailure('App is not running');
-    if (run.mode != BuildMode.debug) {
-      throw const HandsFailure('The screen of the app can be used in debug mode only');
+  /// Where the app of [projectId] can be debugged. A web app says so only after its start.
+  Future<Uri> _address(int projectId) async {
+    final time = Stopwatch()..start();
+    for (;;) {
+      if (_disposed) throw const HandsFailure('FAgent is closing.');
+      final run = _currentRun(projectId);
+      if (run is! RunRunning) throw const HandsFailure('App is not running');
+      if (run.mode != BuildMode.debug) {
+        throw const HandsFailure('The screen of the app can be used in debug mode only');
+      }
+      if (run.vmServiceUri case final uri?) return uri;
+      if (time.elapsed > _starting) {
+        throw HandsFailure(
+          'There is no debug connection to the app on ${run.device.name}. If it is still starting, '
+          'try again; the "Web Server" device never has one, run the app in Chrome instead.',
+        );
+      }
+      await Future<void>.delayed(_poll);
     }
-    final uri = run.vmServiceUri;
-    if (uri == null) throw const HandsFailure('The app is still starting. Try again.');
+  }
+
+  Future<AppHandsClient> _client(int projectId, _ProjectHands project) async {
+    final uri = await _address(projectId);
     if (project.client case final client? when project.uri == uri && !client.isClosed) {
       return client;
     }

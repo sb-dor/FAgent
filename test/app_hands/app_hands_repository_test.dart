@@ -12,17 +12,18 @@ import '../support/scripted_vm_service.dart';
 
 final Uri _uri = Uri.parse('ws://127.0.0.1:1234/abc=/ws');
 
-RunRunning _running({BuildMode mode = BuildMode.debug, Uri? uri}) => RunRunning(
-  device: const Device(
-    id: 'macos',
-    name: 'macOS',
-    platform: DevicePlatform.macos,
-    kind: DeviceKind.running,
-  ),
-  startedAt: DateTime.utc(2026, 12, 29),
-  mode: mode,
-  vmServiceUri: uri ?? _uri,
-);
+RunRunning _running({BuildMode mode = BuildMode.debug, Uri? uri, bool connected = true}) =>
+    RunRunning(
+      device: const Device(
+        id: 'macos',
+        name: 'macOS',
+        platform: DevicePlatform.macos,
+        kind: DeviceKind.running,
+      ),
+      startedAt: DateTime.utc(2026, 12, 29),
+      mode: mode,
+      vmServiceUri: connected ? uri ?? _uri : null,
+    );
 
 Map<String, Object?> _button(String text, {String? id}) => <String, Object?>{
   'id': ?id,
@@ -98,12 +99,37 @@ void main() {
       poll: const Duration(milliseconds: 1),
       stillness: const Duration(milliseconds: 60),
       loading: const Duration(milliseconds: 1),
+      starting: const Duration(milliseconds: 100),
     );
   });
 
   tearDown(() async {
     await hands.dispose();
     await states.close();
+  });
+
+  test('waits for the address of the app, which a web app reports after its start', () async {
+    run = _running(connected: false);
+    final screen = hands.screen(1);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    run = _running();
+
+    expect((await screen).elements, hasLength(2));
+  });
+
+  test('says when the app has no debug connection', () async {
+    run = _running(connected: false);
+
+    await expectLater(hands.screen(1), _fails('no debug connection'));
+  });
+
+  test('stops waiting for an app that ended', () async {
+    run = _running(connected: false);
+    final screen = expectLater(hands.screen(1), _fails('not running'));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    run = const RunIdle();
+
+    await screen;
   });
 
   test('gives the elements names of its own and never the same one twice', () async {
