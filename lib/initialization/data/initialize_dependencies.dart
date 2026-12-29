@@ -52,6 +52,7 @@ import 'package:flutter_code_agent/mcp_servers/data/mcp_probe.dart';
 import 'package:flutter_code_agent/mcp_servers/data/mcp_servers_repository.dart';
 import 'package:flutter_code_agent/permission_rules/data/permission_rules_repository.dart';
 import 'package:flutter_code_agent/project_copy/data/project_copy_repository.dart';
+import 'package:flutter_code_agent/project_copy_deletion/data/project_copy_deletion_repository.dart';
 import 'package:flutter_code_agent/project_copy_merge/data/project_copy_merge_repository.dart';
 import 'package:flutter_code_agent/project_creation/data/project_creation_repository_impl.dart';
 import 'package:flutter_code_agent/project_opening/data/project_opening_repository.dart';
@@ -347,6 +348,10 @@ final Map<String, InitializationStep> _initializationSteps = <String, Initializa
     final git = GitCommand(environment: dependencies.shellEnvironment);
     final push = BranchPushRepositoryImpl(operations: operations);
     final home = dependencies.shellEnvironment.variables['HOME'] ?? io.Platform.environment['HOME'];
+    final worktrees = GitWorktrees(
+      operations: operations,
+      folder: p.join(home ?? io.Directory.systemTemp.path, '.fagent', 'copies'),
+    );
     dependencies
       ..gitOperations = operations
       ..gitChangesRepository = GitChangesRepositoryImpl(git: git)
@@ -355,13 +360,19 @@ final Map<String, InitializationStep> _initializationSteps = <String, Initializa
         hub: dependencies.agentHub,
         git: git,
         operations: operations,
-        worktrees: GitWorktrees(
-          operations: operations,
-          folder: p.join(home ?? io.Directory.systemTemp.path, '.fagent', 'copies'),
-        ),
+        worktrees: worktrees,
         flutter: (path) => flutterExecutableFor(path, which: dependencies.shellEnvironment.which),
         stopApp: dependencies.appRunRepository.stop,
         unsavedFiles: (projectId) => dependencies.codeViews.count(projectId: projectId),
+      )
+      ..projectCopyDeletionRepository = ProjectCopyDeletionRepositoryImpl(
+        database: dependencies.database,
+        hub: dependencies.agentHub,
+        git: git,
+        operations: operations,
+        worktrees: worktrees,
+        stopApp: dependencies.appRunRepository.stop,
+        queuedChats: dependencies.chatQueues,
       )
       ..projectCopyMergeRepository = ProjectCopyMergeRepositoryImpl(
         database: dependencies.database,

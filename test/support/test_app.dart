@@ -39,6 +39,7 @@ import 'package:flutter_code_agent/mcp_servers/data/mcp_probe.dart';
 import 'package:flutter_code_agent/mcp_servers/data/mcp_servers_repository.dart';
 import 'package:flutter_code_agent/permission_rules/data/permission_rules_repository.dart';
 import 'package:flutter_code_agent/project_copy/data/project_copy_repository.dart';
+import 'package:flutter_code_agent/project_copy_deletion/data/project_copy_deletion_repository.dart';
 import 'package:flutter_code_agent/project_copy_merge/data/project_copy_merge_repository.dart';
 import 'package:flutter_code_agent/project_creation/data/project_creation_repository.dart';
 import 'package:flutter_code_agent/project_opening/data/project_opening_repository.dart';
@@ -65,6 +66,7 @@ import 'memory_dart_analysis_repository.dart';
 import 'memory_devices_repository.dart';
 import 'memory_git_changes_repository.dart';
 import 'memory_permission_rules_repository.dart';
+import 'memory_project_copy_deletion_repository.dart';
 import 'memory_project_copy_merge_repository.dart';
 import 'memory_project_copy_repository.dart';
 import 'memory_project_creation_repository.dart';
@@ -141,6 +143,7 @@ Dependencies testDependencies({
   ICommitRepository? commitRepository,
   IBranchPushRepository? branchPushRepository,
   IProjectCopyRepository? projectCopyRepository,
+  IProjectCopyDeletionRepository? projectCopyDeletionRepository,
   IProjectCopyMergeRepository? projectCopyMergeRepository,
   IPullRequestRepository? pullRequestRepository,
 }) {
@@ -183,6 +186,8 @@ Dependencies testDependencies({
     ..commitRepository = commitRepository ?? MemoryCommitRepository()
     ..branchPushRepository = branchPushRepository ?? MemoryBranchPushRepository()
     ..projectCopyRepository = projectCopyRepository ?? MemoryProjectCopyRepository()
+    ..projectCopyDeletionRepository =
+        projectCopyDeletionRepository ?? MemoryProjectCopyDeletionRepository(database)
     ..projectCopyMergeRepository = projectCopyMergeRepository ?? MemoryProjectCopyMergeRepository()
     ..pullRequestRepository = pullRequestRepository ?? MemoryPullRequestRepository()
     ..chatQueues = ChatQueueRegistry(

@@ -1116,5 +1116,21 @@
   "copyMergeMoved": "Something has changed since this list was made. This is how it is now.",
   "copyMergeFailed": "The merge did not go through:",
   "copyMergeDone": "Merged into {branch}",
-  "@copyMergeDone": {"placeholders": {"branch": {"type": "String"}}}
+  "@copyMergeDone": {"placeholders": {"branch": {"type": "String"}}},
+  "copyDeleteCopies": "{count, plural, =1{Its copy is deleted from the disk.} other{Its {count} copies are deleted from the disk.}}",
+  "@copyDeleteCopies": {"placeholders": {"count": {"type": "int"}}},
+  "copyDeleteUncommitted": "{count, plural, =1{{branch}: 1 uncommitted file is deleted with the copy.} other{{branch}: {count} uncommitted files are deleted with the copy.}}",
+  "@copyDeleteUncommitted": {"placeholders": {"count": {"type": "int"}, "branch": {"type": "String"}}},
+  "copyDeleteCommits": "{count, plural, =1{{branch}: 1 commit is nowhere else. The branch stays in the repository.} other{{branch}: {count} commits are nowhere else. The branch stays in the repository.}}",
+  "@copyDeleteCommits": {"placeholders": {"count": {"type": "int"}, "branch": {"type": "String"}}},
+  "copyDeleteDetached": "{count, plural, =1{1 commit is on no branch. It gets one, which stays in the repository.} other{{count} commits are on no branch. They get one, which stays in the repository.}}",
+  "@copyDeleteDetached": {"placeholders": {"count": {"type": "int"}}},
+  "copyDeleteUnreadable": "{branch}: git can't read the copy, so nobody knows what is in it. Everything in its folder is deleted.",
+  "@copyDeleteUnreadable": {"placeholders": {"branch": {"type": "String"}}},
+  "copyDeleteWithChanges": "Delete with the changes",
+  "copyDeleteChanged": "Something has changed since you were asked. This is how it is now.",
+  "copyDeleteFailed": "The copy was not deleted:",
+  "copyGoneTitle": "The copy is gone",
+  "copyGoneHint": "Its folder is not there any more. The chat can be read or deleted.",
+  "copyGoneDelete": "Delete the chat"
 }

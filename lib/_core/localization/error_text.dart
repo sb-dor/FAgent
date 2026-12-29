@@ -19,6 +19,7 @@ import 'package:flutter_code_agent/initialization/models/initialization_exceptio
 import 'package:flutter_code_agent/mcp_servers/models/mcp_exceptions.dart';
 import 'package:flutter_code_agent/permission_rules/models/permission_rules_exceptions.dart';
 import 'package:flutter_code_agent/project_copy/models/project_copy_exception.dart';
+import 'package:flutter_code_agent/project_copy_deletion/models/copy_contents.dart';
 import 'package:flutter_code_agent/projects/data/projects_repository.dart';
 import 'package:flutter_code_agent/sessions/data/sessions_repository.dart';
 import 'package:flutter_code_agent/skills/models/knowledge_exceptions.dart';
@@ -51,6 +52,7 @@ String errorText(GeneratedLocalization lcl, Object? error, {bool debug = kDebugM
       SnapshotsGoneException() => lcl.errorSnapshotsGone,
       NoCopyException(reason: NoCopyReason.noGit) => lcl.copyPlaceNoGit,
       NoCopyException(reason: NoCopyReason.noCommit) => lcl.copyPlaceNoCommit,
+      CopyChangedException() => lcl.copyDeleteChanged,
       CopyHasWorkException() => lcl.errorCopyHasWork,
       GitFailedException(output: '') => lcl.errorGitSilent,
       GitFailedException(:final output) => lcl.errorGitFailed(output),
