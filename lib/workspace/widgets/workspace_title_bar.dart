@@ -6,7 +6,7 @@ import 'package:flutter_code_agent/workspace/widgets/workspace_run_controls.dart
 import 'package:material_ui/material_ui.dart';
 
 /// {@template workspace_title_bar}
-/// Title bar of the chat screen: the sidebar toggle, "chat · project", the run controls and the
+/// Title bar of the chat screen: the sidebar toggle, "chat · project" (and the branch of a copy), the run controls and the
 /// right pane toggle.
 /// {@endtemplate}
 class WorkspaceTitleBar extends StatelessWidget {
@@ -30,6 +30,7 @@ class WorkspaceTitleBar extends StatelessWidget {
           scope.dataController,
           scope.projectsController,
           scope.sessionsController,
+          scope.gitChangesController,
         ]),
         builder: (context, _) => Text(_title(context, scope)),
       ),
@@ -60,6 +61,6 @@ class WorkspaceTitleBar extends StatelessWidget {
     };
     if (session == null) return project.name;
     final title = session.title.isEmpty ? localization.untitledChat : session.title;
-    return '$title · ${project.name}';
+    return <String>[title, project.name, ?scope.copyBranch].join(' · ');
   }
 }

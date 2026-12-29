@@ -101,7 +101,7 @@ class FlutterSdkConfigWidgetState extends State<FlutterSdkConfigWidget> {
     final localization = Localization.of(context);
     final detail = check.detail;
     _workspace.createChat(
-      projectId: project.id,
+      projectId: project.settingsId,
       draft: detail == null || detail.isEmpty
           ? localization.doctorFixDraftNoDetail(check.title)
           : localization.doctorFixDraft(check.title, detail),

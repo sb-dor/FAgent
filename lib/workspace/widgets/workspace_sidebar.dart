@@ -205,6 +205,7 @@ class _WorkspaceSidebarState extends State<WorkspaceSidebar> {
             _scope.agentsController.agents,
             Localization.of(context),
           ),
+          isInCopy: _scope.projectsController.find(session.projectId)?.isCopy ?? false,
           selected: session.id == selectedSession,
           status: _scope.sessionsController.statusOf(session.id),
           onTap: () => _scope.dataController
@@ -224,13 +225,18 @@ class _WorkspaceSidebarState extends State<WorkspaceSidebar> {
   }
 
   List<_ListItem> _items(List<Project> projects, List<ChatSession> sessions) {
+    final projectOf = _scope.projectsController.projectOf;
     final chatsOf = <int, List<ChatSession>>{};
     for (final session in sessions) {
-      (chatsOf[session.projectId] ??= <ChatSession>[]).add(session);
+      (chatsOf[projectOf(session.projectId)] ??= <ChatSession>[]).add(session);
     }
     final collapsedProjects = _scope.dataController.collapsedProjects;
     return <_ListItem>[
-      for (final project in orderProjectsForSidebar(projects, sessions)) ...<_ListItem>[
+      for (final project in orderProjectsForSidebar(
+        projects,
+        sessions,
+        projectOf: projectOf,
+      )) ...<_ListItem>[
         _HeaderItem(project, collapsed: collapsedProjects.contains(project.id)),
         if (!collapsedProjects.contains(project.id))
           if (chatsOf[project.id] case final chats?)

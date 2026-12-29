@@ -32,7 +32,11 @@ import 'package:flutter_code_agent/code_view/widgets/code_quick_open.dart';
 import 'package:flutter_code_agent/commit_creation/controller/commit_controller.dart';
 import 'package:flutter_code_agent/file_mention/data/project_files_repository.dart';
 import 'package:flutter_code_agent/git_changes/controller/git_changes_controller.dart';
+import 'package:flutter_code_agent/git_changes/models/git_changes.dart';
 import 'package:flutter_code_agent/initialization/models/dependencies.dart';
+import 'package:flutter_code_agent/project_copy/controller/project_copy_controller.dart';
+import 'package:flutter_code_agent/project_copy/models/chat_place.dart';
+import 'package:flutter_code_agent/project_copy/models/project_copy_exception.dart';
 import 'package:flutter_code_agent/project_creation/controller/project_creation_controller.dart';
 import 'package:flutter_code_agent/project_creation/widgets/add_member_dialog.dart';
 import 'package:flutter_code_agent/project_creation/widgets/new_project_dialog.dart';
@@ -148,6 +152,9 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
   late final GitChangesController gitChangesController;
   late final CommitController commitController;
 
+  /// Makes copies of projects for chats that have not started.
+  late final ProjectCopyController projectCopyController;
+
   /// Ties the repository to the window, and keeps the commits being prepared.
   late final WorkspaceGitLink gitLink;
 
@@ -245,6 +252,7 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     );
     gitChangesController = GitChangesController(repository: dependencies.gitChangesRepository);
     commitController = CommitController(repository: dependencies.commitRepository);
+    projectCopyController = ProjectCopyController(repository: dependencies.projectCopyRepository);
     gitLink = WorkspaceGitLink(
       data: dataController,
       changes: gitChangesController,
@@ -257,13 +265,18 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     projectFilesController = ProjectFilesController(
       repository: ProjectFilesRepositoryImpl(environment: dependencies.shellEnvironment),
     );
+    // First: what follows the selected project then follows the right one.
+    sessionsController.addListener(_followMovedChat);
     projectsController
+      ..addListener(_followMovedChat)
+      ..addListener(_dropRemovedCopies)
       ..addListener(_followCodeWorkspace)
       ..addListener(_followSkills)
       ..addListener(_followRules);
     devicesController.addListener(_chooseDefaultDevice);
     runController.addListener(_chooseDefaultDevice);
     dataController
+      ..addListener(_followMovedChat)
       ..addListener(_followCodeWorkspace)
       ..addListener(_followSelectedProject)
       ..addListener(_followSkills)
@@ -291,11 +304,16 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     gitLink.dispose();
     gitChangesController.dispose();
     commitController.dispose();
+    projectCopyController.dispose();
+    sessionsController.removeListener(_followMovedChat);
     projectsController
+      ..removeListener(_followMovedChat)
+      ..removeListener(_dropRemovedCopies)
       ..removeListener(_followCodeWorkspace)
       ..removeListener(_followSkills)
       ..removeListener(_followRules);
     dataController
+      ..removeListener(_followMovedChat)
       ..removeListener(_followCodeWorkspace)
       ..removeListener(_followSelectedProject)
       ..removeListener(_followSkills)
@@ -357,6 +375,80 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
 
   /// The last finished add [_onProjectCreation] dealt with, so one result is not taken twice.
   ProjectCreationState? _handledCreation;
+
+  /// The chats of all projects; empty while they load.
+  List<ChatSession> get _chats => switch (sessionsController.state) {
+    Sessions$CompletedState(:final sessions) => sessions,
+    _ => const <ChatSession>[],
+  };
+
+  /// The open chat went into a copy of its project, or back: the window goes with it.
+  void _followMovedChat() {
+    final sessionId = dataController.sessionId;
+    if (sessionId == null) return;
+    final chat = _chats.where((chat) => chat.id == sessionId).firstOrNull;
+    if (chat == null || chat.projectId == dataController.projectId) return;
+    if (projectsController.find(chat.projectId) != null) {
+      dataController.moveSelection(chat.projectId);
+    }
+  }
+
+  /// The copies there were at the last change of the projects.
+  Set<int> _copies = const <int>{};
+
+  /// The files of a copy that is gone are closed.
+  void _dropRemovedCopies() {
+    if (projectsController.state case Projects$CompletedState(:final copies)) {
+      final ids = <int>{for (final copy in copies) copy.id};
+      final codeViews = Dependencies.of(context).codeViews;
+      _copies.difference(ids).forEach(codeViews.discard);
+      _copies = ids;
+    }
+  }
+
+  /// Where chat [sessionId] works, whose project or copy is [project].
+  ChatPlace placeOf(int sessionId, Project project) {
+    final state = projectCopyController.state;
+    final note = state.notes[sessionId];
+    final isKnown =
+        gitChangesController.isFor(project.path) &&
+        gitChangesController.state is GitChanges$CompletedState;
+    final changes = isKnown ? gitChangesController.changes : null;
+    return ChatPlace(
+      isCopy: project.isCopy,
+      branch: isKnown ? changes?.branch : project.branch,
+      work: state.working[sessionId],
+      uncommitted: changes?.files.length ?? 0,
+      noCopy: switch (changes) {
+        _ when !isKnown => null,
+        null => NoCopyReason.noGit,
+        GitChanges(head: null) => NoCopyReason.noCommit,
+        _ => null,
+      },
+      error: note?.error,
+      warning: note?.warning,
+    );
+  }
+
+  /// Puts chat [sessionId] into a copy of its project, or back into the project.
+  void moveChat(int sessionId, {required bool toCopy}) =>
+      toCopy ? projectCopyController.make(sessionId) : projectCopyController.leave(sessionId);
+
+  /// Names the branch of [project] by the first [message] of its chat, if it is a copy.
+  Future<void> nameBranch(Project project, String message) async {
+    if (!project.isCopy) return;
+    await projectCopyController.nameBranch(project.id, message);
+    if (mounted) gitLink.refresh();
+  }
+
+  /// The branch the open copy is on, also when its agent has changed it; `null` in a project.
+  String? get copyBranch {
+    final project = selectedProject;
+    final sessionId = dataController.sessionId;
+    return project == null || !project.isCopy || sessionId == null
+        ? null
+        : placeOf(sessionId, project).branch;
+  }
 
   /// The run and its logs follow the selected project.
   void _followSelectedProject() {
@@ -502,14 +594,11 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
   /// The last failed action that was dealt with.
   RunActions$ErrorState? _handledError;
 
-  /// The selected project with its latest data (trust changes, renames).
+  /// The selected project, or the copy the open chat works in, with its latest data (trust changes,
+  /// renames).
   Project? get selectedProject {
     final id = dataController.projectId;
-    if (id == null) return null;
-    return switch (projectsController.state) {
-      Projects$CompletedState(:final projects) => projects.where((p) => p.id == id).firstOrNull,
-      _ => null,
-    };
+    return id == null ? null : projectsController.find(id);
   }
 
   /// The project whose chat or code the window showed last.
@@ -529,21 +618,19 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
   }
 
   /// The sidebar's project name was pressed: its group opens and it is selected; unless only the
-  /// code is shown, its newest chat opens.
+  /// code is shown, its newest chat opens, which may work in a copy.
   void selectProjectFromSidebar(int projectId) {
     if (dataController.collapsedProjects.contains(projectId)) {
       dataController.toggleCollapsed(projectId);
     }
-    if (dataController.projectId == projectId) return;
+    final selected = dataController.projectId;
+    if (selected != null && projectsController.projectOf(selected) == projectId) return;
     dataController.selectProject(projectId);
     if (codeWorkspace?.tabs.mode == CodeViewMode.code) return;
-    final newest = switch (sessionsController.state) {
-      Sessions$CompletedState(:final sessions) =>
-        (sessions.where((session) => session.projectId == projectId).toList()
+    final newest =
+        (_chats.where((chat) => projectsController.projectOf(chat.projectId) == projectId).toList()
               ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt)))
-            .firstOrNull,
-      _ => null,
-    };
+            .firstOrNull;
     if (newest != null) dataController.selectSession(newest.id);
   }
 
@@ -661,24 +748,25 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
   }
 
   /// The project a new chat goes to by default: the one of the selected chat, else the selected
-  /// project, else the first group of the sidebar, else none.
+  /// project, else the first group of the sidebar, else none. Never a copy.
   int? get newChatProjectId {
-    final chats = switch (sessionsController.state) {
-      Sessions$CompletedState(:final sessions) => sessions,
-      _ => const <ChatSession>[],
-    };
+    final chats = _chats;
     final sessionId = dataController.sessionId;
     if (sessionId != null) {
       final chat = chats.where((chat) => chat.id == sessionId).firstOrNull;
-      if (chat != null) return chat.projectId;
+      if (chat != null) return projectsController.projectOf(chat.projectId);
     }
     final selected = dataController.projectId;
-    if (selected != null) return selected;
+    if (selected != null) return projectsController.projectOf(selected);
     final projects = switch (projectsController.state) {
       Projects$CompletedState(:final projects) => projects,
       _ => const <Project>[],
     };
-    return orderProjectsForSidebar(projects, chats).firstOrNull?.id;
+    return orderProjectsForSidebar(
+      projects,
+      chats,
+      projectOf: projectsController.projectOf,
+    ).firstOrNull?.id;
   }
 
   /// Starts a new chat in [projectId], by default in [newChatProjectId]; does nothing without a
@@ -1012,10 +1100,11 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     }
   }
 
-  /// A selected project is checked once for `docs/rules`: without them, it is offered the rules.
+  /// A selected project is checked once for `docs/rules`: without them, it is offered the rules. A
+  /// copy has those of its project.
   void _followRules() {
     final project = selectedProject;
-    if (project == null || project.id == _rulesCheckedFor) return;
+    if (project == null || project.isCopy || project.id == _rulesCheckedFor) return;
     _rulesCheckedFor = project.id;
     projectRulesController.check(project);
   }

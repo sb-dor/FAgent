@@ -60,6 +60,9 @@ final class ProjectsController extends StateController<ProjectsState>
     _ => null,
   };
 
+  /// The project that [id] is, or is a copy of.
+  int projectOf(int id) => find(id)?.settingsId ?? id;
+
   /// Shows [path] in Finder. Throws when it cannot.
   Future<void> reveal(String path) => _repository.reveal(path);
 

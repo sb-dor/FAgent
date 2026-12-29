@@ -270,6 +270,8 @@ class _WorkspaceChatAreaState extends State<WorkspaceChatArea> {
         _scope.devicesController,
         _scope.runLink,
         _scope.skillLibraryController,
+        _scope.gitChangesController,
+        _scope.projectCopyController,
       ]),
       builder: (context, _) => ChatConfigWidget(
         key: ValueKey<int>(sessionId),
@@ -281,6 +283,10 @@ class _WorkspaceChatAreaState extends State<WorkspaceChatArea> {
         onAppCommand: _scope.runLink.runCommand,
         chatSkills: _chatSkills(project),
         onOpenSkills: _scope.dataController.openSkills,
+        place: _scope.placeOf(sessionId, project),
+        onPlaceChanged: (copy) => _scope.moveChat(sessionId, toCopy: copy),
+        onPlaceNoteClosed: () => _scope.projectCopyController.dismiss(sessionId),
+        beforeFirstMessage: (message) => _scope.nameBranch(project, message),
       ),
     );
   }

@@ -106,6 +106,15 @@ class WorkspaceDataController with ChangeNotifier {
     notifyListeners();
   }
 
+  /// The selected chat has moved to project [projectId] (a copy of its project, or back): it stays
+  /// open there.
+  void moveSelection(int projectId) {
+    if (_projectId == projectId) return;
+    _projectId = projectId;
+    _selectedChangePath = null;
+    notifyListeners();
+  }
+
   /// Forgets the selected project and chat, e.g. when the project is removed.
   void clearSelection() {
     if (_projectId == null && _sessionId == null) return;

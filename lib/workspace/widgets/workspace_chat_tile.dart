@@ -38,6 +38,7 @@ class WorkspaceChatTile extends StatefulWidget {
     required this.selected,
     required this.status,
     required this.onTap,
+    this.isInCopy = false,
     this.onMenu,
     this.renaming = false,
     this.onRename,
@@ -50,6 +51,9 @@ class WorkspaceChatTile extends StatefulWidget {
 
   /// Name of the chat's agent, shown beside the title unless the agent is Claude.
   final String agentName;
+
+  /// The chat works in a copy of its project: a small branch icon says so.
+  final bool isInCopy;
 
   /// Whether the chat is open.
   final bool selected;
@@ -187,6 +191,15 @@ class _WorkspaceChatTileState extends State<WorkspaceChatTile> {
                             ),
                           ),
                   ),
+                  if (widget.isInCopy && name == null) ...<Widget>[
+                    const SizedBox(width: 6),
+                    Icon(
+                      Icons.call_split,
+                      size: 12,
+                      color: colors.muted,
+                      semanticLabel: localization.copyPlaceCopy,
+                    ),
+                  ],
                   if (widget.session.agentId != AgentDefinition.claude.id &&
                       name == null) ...<Widget>[
                     const SizedBox(width: 8),

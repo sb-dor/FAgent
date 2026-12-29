@@ -113,7 +113,11 @@ class SkillsConfigWidgetState extends State<SkillsConfigWidget> {
     final data = _workspace.dataController;
     view = SkillsViewController(
       kind: data.section == 'rules' ? KnowledgeKind.rule : KnowledgeKind.skill,
-      projectId: data.projectId,
+      // A copy has the skills of its project.
+      projectId: switch (data.projectId) {
+        null => null,
+        final id => _workspace.projectsController.projectOf(id),
+      },
     );
     data
       ..addListener(_takeTarget)

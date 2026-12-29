@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' as io;
 
 import 'package:control/control.dart';
 import 'package:flutter/foundation.dart';
@@ -14,6 +15,7 @@ import 'package:flutter_code_agent/_core/drop_zone/drop_zone.dart';
 import 'package:flutter_code_agent/_core/flutter_daemon/flutter_executable.dart';
 import 'package:flutter_code_agent/_core/git/git_command.dart';
 import 'package:flutter_code_agent/_core/git/git_operations.dart';
+import 'package:flutter_code_agent/_core/git/git_worktrees.dart';
 import 'package:flutter_code_agent/_core/notifications/system_notifications.dart';
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
 import 'package:flutter_code_agent/_core/utils/error_util.dart';
@@ -49,6 +51,7 @@ import 'package:flutter_code_agent/initialization/models/initialization_exceptio
 import 'package:flutter_code_agent/mcp_servers/data/mcp_probe.dart';
 import 'package:flutter_code_agent/mcp_servers/data/mcp_servers_repository.dart';
 import 'package:flutter_code_agent/permission_rules/data/permission_rules_repository.dart';
+import 'package:flutter_code_agent/project_copy/data/project_copy_repository.dart';
 import 'package:flutter_code_agent/project_creation/data/project_creation_repository_impl.dart';
 import 'package:flutter_code_agent/project_opening/data/project_opening_repository.dart';
 import 'package:flutter_code_agent/project_rules/data/project_rules_repository.dart';
@@ -340,11 +343,24 @@ final Map<String, InitializationStep> _initializationSteps = <String, Initializa
   // After the code views, like the restore: a commit takes the files as they are on the disk.
   'Create git repositories': (dependencies) {
     final operations = GitOperations(environment: dependencies.shellEnvironment);
+    final git = GitCommand(environment: dependencies.shellEnvironment);
     final push = BranchPushRepositoryImpl(operations: operations);
+    final home = dependencies.shellEnvironment.variables['HOME'] ?? io.Platform.environment['HOME'];
     dependencies
       ..gitOperations = operations
-      ..gitChangesRepository = GitChangesRepositoryImpl(
-        git: GitCommand(environment: dependencies.shellEnvironment),
+      ..gitChangesRepository = GitChangesRepositoryImpl(git: git)
+      ..projectCopyRepository = ProjectCopyRepositoryImpl(
+        database: dependencies.database,
+        hub: dependencies.agentHub,
+        git: git,
+        operations: operations,
+        worktrees: GitWorktrees(
+          operations: operations,
+          folder: p.join(home ?? io.Directory.systemTemp.path, '.fagent', 'copies'),
+        ),
+        flutter: (path) => flutterExecutableFor(path, which: dependencies.shellEnvironment.which),
+        stopApp: dependencies.appRunRepository.stop,
+        unsavedFiles: (projectId) => dependencies.codeViews.count(projectId: projectId),
       )
       ..branchPushRepository = push
       ..pullRequestRepository = PullRequestRepositoryImpl(
