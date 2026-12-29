@@ -11,7 +11,8 @@ import 'package:mcp_dart/mcp_dart.dart';
 const String appMcpServerName = 'flutter_code_agent';
 
 /// The tools that act in the user's app. A tap can buy or delete something on a real server, so the
-/// user is asked before each of them; the other tools of the app run without asking.
+/// agent has to ask before each of them, by the rules of the mode the user chose for it; the other
+/// tools of the app run without asking.
 const Set<String> appMcpActingTools = <String>{'tap', 'enter_text', 'scroll'};
 
 /// The server's `instructions` for the agent. Claude Code keeps only the first 2048 characters.
@@ -33,7 +34,7 @@ const String appMcpInstructions =
     '\n'
     'To check a change in the running app (debug mode), use it: ui_elements lists what is on the '
     'screen, then tap, enter_text and scroll act on it; their answers have the errors the app hit. '
-    'The user is asked before each of them, so do only what the check needs, and never what '
+    'The user may be asked before each of them. Do only what the check needs, and never what '
     'spends money, sends messages or deletes data unless the user asked for it.';
 
 /// The app's own MCP server, which the agents of the chats connect to.

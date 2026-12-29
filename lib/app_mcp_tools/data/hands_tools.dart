@@ -68,7 +68,7 @@ final class TapTool implements AppMcpTool {
   String get description =>
       'Taps in the running app (debug mode only) like a finger: an element of the last '
       'ui_elements, or a point in logical pixels when what you need is not in the list. The answer '
-      'has the errors the app hit meanwhile. The user is asked first.';
+      'has the errors the app hit meanwhile. The user may be asked first.';
 
   @override
   Map<String, Object?> get inputSchema => const {
@@ -113,7 +113,7 @@ final class EnterTextTool implements AppMcpTool {
   String get description =>
       'Replaces the text of a field in the running app (debug mode only) as if it was typed. '
       'submit then presses the action key of the keyboard (Done, Next, Search). The answer has the '
-      'field as it is then and the errors the app hit meanwhile. The user is asked first.';
+      'field as it is then and the errors the app hit meanwhile. The user may be asked first.';
 
   @override
   Map<String, Object?> get inputSchema => const {
@@ -162,7 +162,7 @@ final class ScrollTool implements AppMcpTool {
       'Scrolls the running app (debug mode only): the largest list on the screen, or the one around '
       'element. down shows what is below. With until it scrolls on until that text is seen and '
       'gives the name of the element to tap; else it scrolls by distance in logical pixels, or by '
-      'most of a screen. The answer has the errors the app hit meanwhile. The user is asked first.';
+      'most of a screen. The answer has the errors the app hit meanwhile. The user may be asked first.';
 
   @override
   Map<String, Object?> get inputSchema => const {
