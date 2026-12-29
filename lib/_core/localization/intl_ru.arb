@@ -980,5 +980,18 @@
   "usageReasoning": "Размышления",
   "usageTotal": "Всего",
   "usageCost": "Стоимость",
-  "usageSource": "По данным агента"
+  "usageSource": "По данным агента",
+  "copyPlaceLabel": "Где работает чат",
+  "copyPlaceProject": "В проекте",
+  "copyPlaceCopy": "В своей копии",
+  "copyPlaceHint": "Ветка от {branch}, в другой папке",
+  "copyPlaceHintDetached": "Ветка в другой папке",
+  "copyPlaceUncommitted": "{count, plural, one{{count} незакоммиченный файл останется в проекте} few{{count} незакоммиченных файла останутся в проекте} other{{count} незакоммиченных файлов останутся в проекте}}",
+  "copyPlaceNoGit": "Проект не в репозитории git",
+  "copyPlaceNoCommit": "В проекте ещё нет ни одного коммита",
+  "copyPlaceMaking": "Создаётся копия…",
+  "copyPlaceRemoving": "Копия удаляется…",
+  "copyPlaceLocked": "После первого сообщения место не поменять",
+  "copyPubGetFailed": "Копия готова, но `flutter pub get` в ней не прошёл",
+  "errorCopyHasWork": "В копии уже есть изменения, поэтому чат остаётся в ней. Чтобы удалить копию, удалите чат."
 }

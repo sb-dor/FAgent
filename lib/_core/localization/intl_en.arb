@@ -1083,5 +1083,20 @@
   "usageReasoning": "Reasoning",
   "usageTotal": "Total",
   "usageCost": "Cost",
-  "usageSource": "Reported by the agent"
+  "usageSource": "Reported by the agent",
+  "copyPlaceLabel": "Where the chat works",
+  "copyPlaceProject": "In the project",
+  "copyPlaceCopy": "In its own copy",
+  "copyPlaceHint": "A branch from {branch}, in another folder",
+  "@copyPlaceHint": {"placeholders": {"branch": {"type": "String"}}},
+  "copyPlaceHintDetached": "A branch in another folder",
+  "copyPlaceUncommitted": "{count, plural, =1{1 uncommitted file stays in the project} other{{count} uncommitted files stay in the project}}",
+  "@copyPlaceUncommitted": {"placeholders": {"count": {"type": "int"}}},
+  "copyPlaceNoGit": "The project is not in a git repository",
+  "copyPlaceNoCommit": "The project has no commit yet",
+  "copyPlaceMaking": "Making the copy…",
+  "copyPlaceRemoving": "Removing the copy…",
+  "copyPlaceLocked": "The place can't be changed after the first message",
+  "copyPubGetFailed": "The copy is ready, but `flutter pub get` failed in it",
+  "errorCopyHasWork": "The copy already has changes, so the chat stays in it. Delete the chat to delete the copy."
 }
