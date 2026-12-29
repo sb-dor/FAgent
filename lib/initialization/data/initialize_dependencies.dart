@@ -52,6 +52,7 @@ import 'package:flutter_code_agent/mcp_servers/data/mcp_probe.dart';
 import 'package:flutter_code_agent/mcp_servers/data/mcp_servers_repository.dart';
 import 'package:flutter_code_agent/permission_rules/data/permission_rules_repository.dart';
 import 'package:flutter_code_agent/project_copy/data/project_copy_repository.dart';
+import 'package:flutter_code_agent/project_copy_merge/data/project_copy_merge_repository.dart';
 import 'package:flutter_code_agent/project_creation/data/project_creation_repository_impl.dart';
 import 'package:flutter_code_agent/project_opening/data/project_opening_repository.dart';
 import 'package:flutter_code_agent/project_rules/data/project_rules_repository.dart';
@@ -361,6 +362,13 @@ final Map<String, InitializationStep> _initializationSteps = <String, Initializa
         flutter: (path) => flutterExecutableFor(path, which: dependencies.shellEnvironment.which),
         stopApp: dependencies.appRunRepository.stop,
         unsavedFiles: (projectId) => dependencies.codeViews.count(projectId: projectId),
+      )
+      ..projectCopyMergeRepository = ProjectCopyMergeRepositoryImpl(
+        database: dependencies.database,
+        hub: dependencies.agentHub,
+        git: git,
+        operations: operations,
+        unsavedFiles: dependencies.codeViews,
       )
       ..branchPushRepository = push
       ..pullRequestRepository = PullRequestRepositoryImpl(

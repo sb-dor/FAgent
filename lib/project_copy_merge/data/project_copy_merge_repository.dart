@@ -50,6 +50,14 @@ final class ProjectCopyMergeRepositoryImpl implements IProjectCopyMergeRepositor
   }
 
   Future<CopyMerge> _look(String copy, String project) async {
+    try {
+      return await _read(copy, project);
+    } on io.ProcessException catch (error) {
+      throw GitFailedException(GitOperations.withoutPasswords(error.message));
+    }
+  }
+
+  Future<CopyMerge> _read(String copy, String project) async {
     final (branch, into, head, intoHead, copyStatus) = await (
       _line(copy, const <String>['symbolic-ref', '-q', '--short', 'HEAD']),
       _line(project, const <String>['symbolic-ref', '-q', '--short', 'HEAD']),
@@ -210,7 +218,7 @@ final class ProjectCopyMergeRepositoryImpl implements IProjectCopyMergeRepositor
   }
 
   Future<String> _root(String folder) async =>
-      (await _git.output(folder, const <String>['rev-parse', '--show-toplevel'])).trimRight();
+      await _git.root(folder) ?? (throw const GitFailedException(''));
 
   /// The first line of the output; `null` when git fails.
   Future<String?> _line(String folder, List<String> arguments) async {

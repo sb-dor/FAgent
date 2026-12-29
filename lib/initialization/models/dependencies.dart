@@ -32,6 +32,7 @@ import 'package:flutter_code_agent/mcp_servers/data/mcp_probe.dart';
 import 'package:flutter_code_agent/mcp_servers/data/mcp_servers_repository.dart';
 import 'package:flutter_code_agent/permission_rules/data/permission_rules_repository.dart';
 import 'package:flutter_code_agent/project_copy/data/project_copy_repository.dart';
+import 'package:flutter_code_agent/project_copy_merge/data/project_copy_merge_repository.dart';
 import 'package:flutter_code_agent/project_creation/data/project_creation_repository.dart';
 import 'package:flutter_code_agent/project_opening/data/project_opening_repository.dart';
 import 'package:flutter_code_agent/project_rules/data/project_rules_repository.dart';
@@ -132,6 +133,9 @@ class Dependencies {
 
   /// Gives chats copies of their projects to work in.
   late final IProjectCopyRepository projectCopyRepository;
+
+  /// Brings the commits of a copy into its project.
+  late final IProjectCopyMergeRepository projectCopyMergeRepository;
 
   /// Opens pull requests.
   late final IPullRequestRepository pullRequestRepository;

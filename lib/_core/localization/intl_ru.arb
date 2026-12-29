@@ -993,5 +993,19 @@
   "copyPlaceRemoving": "Копия удаляется…",
   "copyPlaceLocked": "После первого сообщения место не поменять",
   "copyPubGetFailed": "Копия готова, но `flutter pub get` в ней не прошёл",
-  "errorCopyHasWork": "В копии уже есть изменения, поэтому чат остаётся в ней. Чтобы удалить копию, удалите чат."
+  "errorCopyHasWork": "В копии уже есть изменения, поэтому чат остаётся в ней. Чтобы удалить копию, удалите чат.",
+  "copyMergeAction": "Слить в {branch}",
+  "copyMergeActionDetached": "Слить",
+  "copyMergeTitle": "Слить в {branch}?",
+  "copyMergeInto": "Куда",
+  "copyMergeNothing": "Новых коммитов для слияния нет",
+  "copyMergeCommitFirst": "Сначала закоммитьте файлы: сливаются только коммиты",
+  "copyMergeDetached": "Проект не на ветке",
+  "copyMergeCopyDetached": "Копия не на ветке",
+  "copyMergeUncommitted": "{count, plural, one{В копии не закоммичен {count} файл.} few{В копии не закоммичены {count} файла.} other{В копии не закоммичено {count} файлов.}} Сначала сделайте коммит: сливаются только коммиты.",
+  "copyMergeConflicts": "Эти файлы изменены в одном и том же месте с обеих сторон. Ничего не слито.",
+  "copyMergeInTheWay": "Эти файлы проекта не закоммичены и мешают слиянию. Сначала закоммитьте или уберите их там.",
+  "copyMergeMoved": "С тех пор как составлен этот список, что-то изменилось. Вот как обстоят дела сейчас.",
+  "copyMergeFailed": "Слияние не прошло:",
+  "copyMergeDone": "Слито в {branch}"
 }
