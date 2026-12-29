@@ -90,7 +90,8 @@ final class AppAction {
     tool,
     ?direction,
     ?point,
-    if (until ?? target case final what?) point == null ? '"$what"' : '("$what")',
+    if (until ?? target case final what?)
+      if (point == null) '"$what"' else '("$what")',
   ].join(' ');
 
   @override
