@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_code_agent/_core/acp/question_form.dart';
+import 'package:flutter_code_agent/chat/models/app_action.dart';
 import 'package:flutter_code_agent/chat/models/turn_usage.dart';
 import 'package:flutter_code_agent/turn_restore/models/restore_plan.dart';
 import 'package:meta/meta.dart';
@@ -279,6 +280,7 @@ final class PermissionItem extends ChatItem {
     this.toolCallId,
     this.diffs = const <ToolDiffContent>[],
     this.command,
+    this.action,
     this.state = PermissionState.pending,
     this.selectedOptionId,
   });
@@ -300,6 +302,9 @@ final class PermissionItem extends ChatItem {
 
   /// Shell command, for command runs.
   final String? command;
+
+  /// What it does in the running app, for the app's own tools that act there.
+  final AppAction? action;
 
   /// Where the request stands.
   final PermissionState state;
@@ -326,6 +331,7 @@ final class PermissionItem extends ChatItem {
     toolCallId: toolCallId,
     diffs: diffs,
     command: command,
+    action: action,
     state: state,
     selectedOptionId: optionId,
   );

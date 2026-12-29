@@ -3,6 +3,7 @@
 import 'package:flutter_code_agent/_core/acp/prompt_images.dart';
 import 'package:flutter_code_agent/_core/acp/question_form.dart';
 import 'package:flutter_code_agent/_core/acp/session_event.dart';
+import 'package:flutter_code_agent/chat/models/app_action.dart';
 import 'package:flutter_code_agent/chat/models/chat_item.dart';
 import 'package:flutter_code_agent/chat/models/turn_usage.dart';
 import 'package:flutter_code_agent/turn_restore/models/restore_plan.dart';
@@ -357,10 +358,12 @@ abstract final class ChatTranscript {
     final toolCall = _map(params['toolCall']);
     final content = _content(toolCall?['content']);
     final rawInput = _map(toolCall?['rawInput']);
+    final action = AppAction.parse(params['_meta']);
     return PermissionItem(
       seq,
       requestId: requestId,
-      title: _string(toolCall?['title']) ?? 'The agent asks for permission',
+      title: action?.summary ?? _string(toolCall?['title']) ?? 'The agent asks for permission',
+      action: action,
       toolCallId: _string(toolCall?['toolCallId']),
       diffs: content.whereType<ToolDiffContent>().toList(),
       command: _string(rawInput?['command']),

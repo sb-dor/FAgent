@@ -1,4 +1,6 @@
+import 'package:flutter_code_agent/_core/acp/app_tool_permission.dart';
 import 'package:flutter_code_agent/_core/widget/diff_view.dart';
+import 'package:flutter_code_agent/chat/models/app_action.dart';
 import 'package:flutter_code_agent/chat/models/chat_item.dart';
 import 'package:flutter_code_agent/permission_request/widgets/permission_card.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -303,5 +305,87 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Expired'), findsOneWidget);
+  });
+
+  group('an action in the running app', () {
+    Future<void> show(
+      WidgetTester tester,
+      AppAction action, {
+      Locale locale = const Locale('en'),
+    }) async {
+      await tester.pumpWidget(
+        testApp(
+          PermissionCard(
+            item: PermissionItem(
+              0,
+              requestId: 'codex#1#9',
+              title: 'mcp.flutter_code_agent.tap',
+              action: action,
+              options: const <PermissionOptionView>[
+                PermissionOptionView(optionId: 'allow_once', name: 'Allow', kind: 'allow_once'),
+                PermissionOptionView(
+                  optionId: allowInChatOption,
+                  name: 'Always in this chat',
+                  kind: 'allow_always',
+                ),
+                PermissionOptionView(optionId: 'cancel', name: 'Cancel', kind: 'reject_once'),
+              ],
+            ),
+            onAnswer: (_) {},
+          ),
+          locale: locale,
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    for (final (action, title) in const <(AppAction, String)>[
+      (AppAction(tool: 'tap', target: 'Pay'), 'Tap “Pay” in the running app?'),
+      (AppAction(tool: 'tap'), 'Tap in the running app?'),
+      (
+        AppAction(tool: 'enter_text', target: 'Name', text: 'Ann'),
+        'Type into “Name” in the running app?',
+      ),
+      (AppAction(tool: 'scroll', direction: 'down'), 'Scroll the running app?'),
+      (
+        AppAction(tool: 'scroll', direction: 'down', until: 'Item 9'),
+        'Scroll the running app to “Item 9”?',
+      ),
+    ]) {
+      testWidgets('$action is named in words', (tester) async {
+        await show(tester, action);
+
+        expect(find.text(title), findsOneWidget);
+        expect(find.textContaining('mcp.'), findsNothing);
+        expect(find.textContaining('tapping, typing and scrolling'), findsOneWidget);
+      });
+    }
+
+    testWidgets('typing shows the text, and that it is sent', (tester) async {
+      await show(
+        tester,
+        const AppAction(tool: 'enter_text', target: 'Name', text: 'Ann', submit: true),
+      );
+
+      expect(find.text('Ann'), findsOneWidget);
+      expect(find.textContaining('action key'), findsOneWidget);
+    });
+
+    testWidgets('clearing a field says so', (tester) async {
+      await show(tester, const AppAction(tool: 'enter_text', target: 'Name', text: ''));
+
+      expect(find.text('Clear “Name” in the running app?'), findsOneWidget);
+    });
+
+    testWidgets('in Russian', (tester) async {
+      await show(
+        tester,
+        const AppAction(tool: 'tap', target: 'Оплатить'),
+        locale: const Locale('ru'),
+      );
+
+      expect(find.text('Нажать «Оплатить» в запущенном приложении?'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, 'Всегда в этом чате'), findsOneWidget);
+    });
   });
 }

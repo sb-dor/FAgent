@@ -1,9 +1,11 @@
+import 'package:flutter_code_agent/_core/acp/app_tool_permission.dart';
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_text.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
 import 'package:flutter_code_agent/_core/localization/generated/generated_localization.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
 import 'package:flutter_code_agent/_core/widget/diff_view.dart';
+import 'package:flutter_code_agent/chat/models/app_action.dart';
 import 'package:flutter_code_agent/chat/models/chat_item.dart';
 import 'package:flutter_code_agent/chat/models/diff_lines_cache.dart';
 import 'package:material_ui/material_ui.dart';
@@ -41,7 +43,26 @@ class PermissionCard extends StatelessWidget {
   /// show the key hints.
   final bool keyboardTarget;
 
-  String _title(GeneratedLocalization localization) => item.command != null
+  /// What the agent wants to do in the running app.
+  static String _actionTitle(GeneratedLocalization localization, AppAction action) =>
+      switch (action) {
+        AppAction(tool: 'enter_text', :final target?, text: '') => localization.permissionAppClear(
+          target,
+        ),
+        AppAction(tool: 'enter_text', :final target?) => localization.permissionAppType(target),
+        AppAction(tool: 'scroll', :final until?) => localization.permissionAppScrollTo(until),
+        AppAction(tool: 'scroll') => localization.permissionAppScroll,
+        AppAction(:final target?) => localization.permissionAppTap(target),
+        _ => localization.permissionAppTapUnknown,
+      };
+
+  /// The name of [option]: the agent's word, but the app's own option is in the user's language.
+  static String _optionName(GeneratedLocalization localization, PermissionOptionView option) =>
+      option.optionId == allowInChatOption ? localization.permissionAlwaysInChat : option.name;
+
+  String _title(GeneratedLocalization localization) => item.action != null
+      ? _actionTitle(localization, item.action!)
+      : item.command != null
       ? localization.permissionRunCommand
       : item.diffs.isNotEmpty
       ? localization.permissionApplyEdits
@@ -61,12 +82,13 @@ class PermissionCard extends StatelessWidget {
     return item.options.toList()..sort((a, b) => rank(a).compareTo(rank(b)));
   }
 
-  Widget _button(PermissionOptionView option) {
+  Widget _button(GeneratedLocalization localization, PermissionOptionView option) {
+    final name = _optionName(localization, option);
     final label = keyboardTarget && option == item.acceptOption
-        ? _WithHint(option.name, '↵', opacity: 0.7)
+        ? _WithHint(name, '↵', opacity: 0.7)
         : keyboardTarget && option == item.rejectOption
-        ? _WithHint(option.name, 'Esc', opacity: 0.6)
-        : Text(option.name);
+        ? _WithHint(name, 'Esc', opacity: 0.6)
+        : Text(name);
     void onPressed() => onAnswer(option.optionId);
     return option == item.acceptOption
         ? FilledButton(onPressed: onPressed, child: label)
@@ -81,7 +103,10 @@ class PermissionCard extends StatelessWidget {
     final colors = context.colors;
     final localization = Localization.of(context);
     final pending = item.state == PermissionState.pending;
-    final command = item.command;
+    final action = item.action;
+    final typed = action?.text ?? '';
+    final block = typed.isNotEmpty ? typed : item.command;
+    final muted = theme.textTheme.bodySmall?.copyWith(color: colors.muted);
     return Card(
       margin: EdgeInsets.zero,
       elevation: 0,
@@ -102,7 +127,7 @@ class PermissionCard extends StatelessWidget {
                 Expanded(child: Text(_title(localization), style: theme.textTheme.labelLarge)),
               ],
             ),
-            if (command != null) ...<Widget>[
+            if (block != null) ...<Widget>[
               const SizedBox(height: 8),
               DecoratedBox(
                 decoration: BoxDecoration(
@@ -111,18 +136,25 @@ class PermissionCard extends StatelessWidget {
                 ),
                 child: Padding(
                   padding: const EdgeInsets.all(8),
-                  child: SelectableText('\$ $command', style: AppText.mono(context, size: 13)),
+                  child: SelectableText(
+                    typed.isNotEmpty ? block : '\$ $block',
+                    style: AppText.mono(context, size: 13),
+                  ),
                 ),
               ),
             ],
+            if (action?.submit ?? false) ...<Widget>[
+              const SizedBox(height: 8),
+              Text(localization.permissionAppSubmit, style: muted),
+            ],
             if (pending) _PermissionDiffs(diffs: item.diffs),
             const SizedBox(height: 12),
-            if (pending)
+            if (pending) ...<Widget>[
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: <Widget>[
-                  for (final option in _ordered) _button(option),
+                  for (final option in _ordered) _button(localization, option),
                   if (onRejectAndSay != null && item.rejectOption != null)
                     TextButton(
                       onPressed: onRejectAndSay,
@@ -130,12 +162,13 @@ class PermissionCard extends StatelessWidget {
                       child: Text(localization.permissionRejectAndSay),
                     ),
                 ],
-              )
-            else
-              Text(
-                _outcome(localization),
-                style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
               ),
+              if (item.options.any((option) => option.optionId == allowInChatOption)) ...<Widget>[
+                const SizedBox(height: 8),
+                Text(localization.permissionAlwaysInChatHint, style: muted),
+              ],
+            ] else
+              Text(_outcome(localization), style: muted),
           ],
         ),
       ),
@@ -149,7 +182,7 @@ class PermissionCard extends StatelessWidget {
         final verdict = (option?.allows ?? false)
             ? localization.permissionAllowed
             : localization.permissionRejected;
-        return option == null ? verdict : '$verdict · ${option.name}';
+        return option == null ? verdict : '$verdict · ${_optionName(localization, option)}';
       case PermissionState.cancelled:
         return localization.permissionCancelled;
       case PermissionState.stale:
