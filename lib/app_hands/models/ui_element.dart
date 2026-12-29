@@ -35,7 +35,7 @@ final class UiElement {
       value: json['value'] as String?,
       hiddenLength: (json['hiddenLength'] as num?)?.toInt(),
       readOnly: json['readOnly'] == true,
-      checked: json['checked'] as bool?,
+      checked: json['checked'] is bool ? json['checked']! as bool : null,
       selected: json['selected'] == true,
       visible: json['visible'] == true,
       place: x is num && y is num && width is num && height is num

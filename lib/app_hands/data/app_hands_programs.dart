@@ -263,13 +263,23 @@ const endings = <String>[
   'Destination',
 ];
 
+// Widgets out of sight of this library are known by their names, and the project may have a widget of
+// the same name: what it does not have is null.
+Object? read(Object? Function() get) {
+  try {
+    return get();
+  } catch (_) {
+    return null;
+  }
+}
+
 String? labelOf(Widget widget) {
   final label = widget is Semantics
       ? widget.properties.label
       : nameOf(widget) == 'Tooltip'
-      ? (widget as dynamic).message as String?
+      ? read(() => (widget as dynamic).message)
       : null;
-  return label == null || label.isEmpty ? null : label;
+  return label is String && label.isNotEmpty ? label : null;
 }
 
 // What an element is called: the nearest widget around it that says so by its name, or the nearest
@@ -303,24 +313,27 @@ Map<String, Object?> whatIs(Element element) {
   }
   final widget = kind;
   final name = widget == null ? nameOf(element.widget) : nameOf(widget);
+  final checked = const {'Checkbox', 'Switch', 'CheckboxListTile', 'SwitchListTile',
+          'CupertinoSwitch', 'CupertinoCheckbox'}.contains(name)
+      ? read(() => (widget as dynamic).value)
+      : null;
+  final keyText = read(() => key == null ? null : '$key');
   return {
     'kind': name,
     'kindElement': kindElement ?? element,
-    if (key != null) 'key': '$key',
+    if (keyText != null) 'key': keyText,
     if (label != null) 'label': label,
-    if (const {'Checkbox', 'Switch', 'CheckboxListTile', 'SwitchListTile', 'CupertinoSwitch',
-        'CupertinoCheckbox'}.contains(name))
-      'checked': (widget as dynamic).value,
+    if (checked is bool) 'checked': checked,
     if (const {'ChoiceChip', 'FilterChip', 'InputChip', 'ListTile'}.contains(name))
-      if ((widget as dynamic).selected == true) 'selected': true,
+      if (read(() => (widget as dynamic).selected) == true) 'selected': true,
   };
 }
 
 bool isTapped(Element element) {
   final widget = element.widget;
   if (nameOf(widget) != 'RawGestureDetector') return false;
-  final gestures = (widget as dynamic).gestures as Map<Type, Object?>;
-  if (!gestures.keys.any((type) => '$type' == 'TapGestureRecognizer')) return false;
+  final gestures = read(() => (widget as dynamic).gestures);
+  if (gestures is! Map || !gestures.keys.any((type) => '$type' == 'TapGestureRecognizer')) return false;
   Widget? parent;
   element.visitAncestorElements((at) {
     parent = at.widget;
@@ -331,9 +344,9 @@ bool isTapped(Element element) {
   return switch (nameOf(around)) {
     // The field itself is listed.
     'TextSelectionGestureDetector' => false,
-    'GestureDetector' => (around as dynamic).onTap != null ||
-        (around as dynamic).onTapUp != null ||
-        (around as dynamic).onTapDown != null,
+    'GestureDetector' => read(() => (around as dynamic).onTap) != null ||
+        read(() => (around as dynamic).onTapUp) != null ||
+        read(() => (around as dynamic).onTapDown) != null,
     _ => true,
   };
 }
@@ -350,7 +363,7 @@ List<Map<String, Object?>> scan() {
     // The handles of a selected text, over the page.
     if (name == '_SelectionHandleOverlay') return;
     // A page or a dialog that another one covers.
-    if (name == '_ModalScopeStatus' && (widget as dynamic).isCurrent != true) return;
+    if (name == '_ModalScopeStatus' && read(() => (widget as dynamic).isCurrent) == false) return;
     if (widget is IgnorePointer && widget.ignoring) ignored = true;
     if (widget is AbsorbPointer && widget.absorbing) ignored = true;
     if (element is StatefulElement && element.state is ScrollableState) {
@@ -391,7 +404,8 @@ List<Map<String, Object?>> scan() {
     }
     if (name == 'Slider' || name == 'CupertinoSlider') {
       final object = element.renderObject;
-      if ((widget as dynamic).onChanged != null && object != null) {
+      final value = read(() => (widget as dynamic).value);
+      if (object != null && value is num && read(() => (widget as dynamic).onChanged) != null) {
         targets.add(object);
         items.add({
           ...whatIs(element),
@@ -399,10 +413,10 @@ List<Map<String, Object?>> scan() {
           'box': object,
           'texts': <String>[],
           'ignored': ignored,
-          'value': '${(widget as dynamic).value}',
+          'value': '$value',
         });
+        return;
       }
-      return;
     }
     if (widget is RichText) {
       final text = clean(widget.text.toPlainText(includePlaceholders: false));
