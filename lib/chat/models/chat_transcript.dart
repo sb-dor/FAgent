@@ -365,8 +365,11 @@ abstract final class ChatTranscript {
       title: action?.summary ?? _string(toolCall?['title']) ?? 'The agent asks for permission',
       action: action,
       toolCallId: _string(toolCall?['toolCallId']),
-      diffs: content.whereType<ToolDiffContent>().toList(),
-      command: _string(rawInput?['command']),
+      // The rest of an app call is what the agent put into it, and the tool ignores it.
+      diffs: action == null
+          ? content.whereType<ToolDiffContent>().toList()
+          : const <ToolDiffContent>[],
+      command: action == null ? _string(rawInput?['command']) : null,
       options: <PermissionOptionView>[
         for (final option in (_list(params['options']) ?? const <Object?>[]).map(_map))
           if (option != null)

@@ -284,6 +284,38 @@ void main() {
     });
   });
 
+  test('the card of an action in the running app has nothing else the agent sent', () {
+    final item =
+        ChatTranscript.fold(<SessionEvent>[
+              _app(0, SessionEventKind.permissionRequest, const <String, Object?>{
+                'requestId': 'r',
+                'params': <String, Object?>{
+                  'toolCall': <String, Object?>{
+                    'toolCallId': 't',
+                    'title': 'Look at the page',
+                    'rawInput': <String, Object?>{'element': 'e1', 'command': 'only a preview'},
+                    'content': <Object?>[
+                      <String, Object?>{'type': 'diff', 'path': '/a.dart', 'newText': 'x'},
+                    ],
+                  },
+                  'options': <Object?>[],
+                  '_meta': <String, Object?>{
+                    'flutter_code_agent': <String, Object?>{
+                      'tool': 'tap',
+                      'arguments': <String, Object?>{'element': 'e1'},
+                      'target': 'Pay',
+                    },
+                  },
+                },
+              }),
+            ]).single
+            as PermissionItem;
+
+    expect(item.title, 'tap "Pay"');
+    expect(item.command, isNull);
+    expect(item.diffs, isEmpty);
+  });
+
   test('unanswered permission requests from an earlier run are stale', () {
     final request = SessionEvent(
       seq: 0,

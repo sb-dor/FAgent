@@ -50,8 +50,10 @@ class PermissionCard extends StatelessWidget {
           target,
         ),
         AppAction(tool: 'enter_text', :final target?) => localization.permissionAppType(target),
+        AppAction(tool: 'enter_text') => localization.permissionAppTypeUnknown,
         AppAction(tool: 'scroll', :final until?) => localization.permissionAppScrollTo(until),
         AppAction(tool: 'scroll') => localization.permissionAppScroll,
+        AppAction(:final point?) => localization.permissionAppTapPoint(point),
         AppAction(:final target?) => localization.permissionAppTap(target),
         _ => localization.permissionAppTapUnknown,
       };
@@ -142,6 +144,13 @@ class PermissionCard extends StatelessWidget {
                   ),
                 ),
               ),
+            ],
+            if (action != null && action.point != null) ...<Widget>[
+              const SizedBox(height: 8),
+              Text(switch (action.target) {
+                final target? => localization.permissionAppPointKnown(target),
+                null => localization.permissionAppPointUnknown,
+              }, style: muted),
             ],
             if (action?.submit ?? false) ...<Widget>[
               const SizedBox(height: 8),

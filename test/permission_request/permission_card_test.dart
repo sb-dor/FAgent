@@ -342,6 +342,8 @@ void main() {
     for (final (action, title) in const <(AppAction, String)>[
       (AppAction(tool: 'tap', target: 'Pay'), 'Tap “Pay” in the running app?'),
       (AppAction(tool: 'tap'), 'Tap in the running app?'),
+      (AppAction(tool: 'enter_text', text: 'Ann'), 'Type into the running app?'),
+      (AppAction(tool: 'tap', point: '10,20'), 'Tap the point 10,20 in the running app?'),
       (
         AppAction(tool: 'enter_text', target: 'Name', text: 'Ann'),
         'Type into “Name” in the running app?',
@@ -369,6 +371,14 @@ void main() {
 
       expect(find.text('Ann'), findsOneWidget);
       expect(find.textContaining('action key'), findsOneWidget);
+    });
+
+    testWidgets('a point says what was there, or that it is not known', (tester) async {
+      await show(tester, const AppAction(tool: 'tap', point: '10,20', target: 'Pay'));
+      expect(find.text('“Pay” was there when the agent last looked.'), findsOneWidget);
+
+      await show(tester, const AppAction(tool: 'tap', point: '10,20'));
+      expect(find.text('FAgent does not know what is there.'), findsOneWidget);
     });
 
     testWidgets('clearing a field says so', (tester) async {

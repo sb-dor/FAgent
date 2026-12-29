@@ -10,6 +10,7 @@ final class AppAction {
   const AppAction({
     required this.tool,
     this.target,
+    this.point,
     this.text,
     this.submit = false,
     this.direction,
@@ -28,25 +29,36 @@ final class AppAction {
         when appMcpActingTools.contains(tool)) {
       final known = (meta[appMcpServerName]! as Map<Object?, Object?>)['target'];
       final (x, y, element) = (arguments['x'], arguments['y'], arguments['element']);
-      final (text, direction, until) = (
-        arguments['text'],
-        arguments['direction'],
-        arguments['until'],
-      );
-      return AppAction(
-        tool: tool,
-        target: known is String && known.isNotEmpty
-            ? known
-            : element is String
-            ? element
-            : x is num && y is num
-            ? '$x,$y'
-            : null,
-        text: text is String ? text : null,
-        submit: arguments['submit'] == true,
-        direction: direction is String ? direction : null,
-        until: until is String ? until : null,
-      );
+      // The agent's own word counts only when it has the form of a name of the list.
+      final target = known is String && known.isNotEmpty
+          ? known
+          : element is String && RegExp(r'^e\d+$').hasMatch(element)
+          ? element
+          : null;
+      String? word(String argument) => switch (arguments[argument]) {
+        final String value => value,
+        _ => null,
+      };
+      // Only what the tool reads: the rest would be the agent's own words on the card.
+      return switch (tool) {
+        'enter_text' => AppAction(
+          tool: tool,
+          target: target,
+          text: word('text'),
+          submit: arguments['submit'] == true,
+        ),
+        'scroll' => AppAction(
+          tool: tool,
+          target: target,
+          direction: word('direction'),
+          until: word('until'),
+        ),
+        _ => AppAction(
+          tool: tool,
+          target: target,
+          point: element == null && x is num && y is num ? '$x,$y' : null,
+        ),
+      };
     }
     return null;
   }
@@ -54,9 +66,12 @@ final class AppAction {
   /// `tap`, `enter_text` or `scroll`.
   final String tool;
 
-  /// What it is on: the text of a button, the name the agent used when the app knows no better, or
-  /// a point (`10,20`).
+  /// What it is on: the text of a button, or the name the agent used when the app knows no better.
+  /// With a [point] it is what the agent's last list had there.
   final String? target;
+
+  /// The point to tap instead of an element, for example `10,20`.
+  final String? point;
 
   /// The text to type.
   final String? text;
@@ -71,8 +86,12 @@ final class AppAction {
   final String? until;
 
   /// The action in short, for a list or a log.
-  String get summary =>
-      <String>[tool, ?direction, if (until ?? target case final what?) '"$what"'].join(' ');
+  String get summary => <String>[
+    tool,
+    ?direction,
+    ?point,
+    if (until ?? target case final what?) point == null ? '"$what"' : '("$what")',
+  ].join(' ');
 
   @override
   bool operator ==(Object other) =>
@@ -80,13 +99,14 @@ final class AppAction {
       other is AppAction &&
           other.tool == tool &&
           other.target == target &&
+          other.point == point &&
           other.text == text &&
           other.submit == submit &&
           other.direction == direction &&
           other.until == until;
 
   @override
-  int get hashCode => Object.hash(tool, target, text, submit, direction, until);
+  int get hashCode => Object.hash(tool, target, point, text, submit, direction, until);
 
   @override
   String toString() => 'AppAction($summary)';
