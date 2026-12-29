@@ -2,6 +2,7 @@ import 'dart:io' as io;
 
 import 'package:drift/drift.dart';
 import 'package:flutter_code_agent/_core/database/database.dart';
+import 'package:flutter_code_agent/_core/database/project_settings.dart';
 import 'package:path/path.dart' as p;
 
 /// Whether agents may run a folder's settings and hooks.
@@ -10,7 +11,7 @@ abstract interface class IProjectTrustRepository {
   /// (relative paths), shown in the trust dialog.
   Future<List<String>> agentSettingsFiles(String projectPath);
 
-  /// Records the user's trust in project [projectId].
+  /// Records the user's trust in project [projectId]; that of a copy is its project's.
   Future<void> trust(int projectId);
 }
 
@@ -36,8 +37,10 @@ final class ProjectTrustRepositoryImpl implements IProjectTrustRepository {
   ];
 
   @override
-  Future<void> trust(int projectId) =>
-      (_database.update(_database.projectsTable)..where((p) => p.id.equals(projectId))).write(
-        ProjectsTableCompanion(trustedAt: Value<DateTime>(DateTime.now())),
-      );
+  Future<void> trust(int projectId) async {
+    final id = await settingsProjectId(_database, projectId);
+    await (_database.update(_database.projectsTable)..where((p) => p.id.equals(id))).write(
+      ProjectsTableCompanion(trustedAt: Value<DateTime>(DateTime.now())),
+    );
+  }
 }

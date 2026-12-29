@@ -15,7 +15,11 @@ sealed class ProjectsState with _$ProjectsState {
 
   const factory ProjectsState.error({Object? error}) = Projects$ErrorState;
 
-  const factory ProjectsState.completed(List<Project> projects) = Projects$CompletedState;
+  /// The [projects] the user opened, and the [copies] of them chats work in.
+  const factory ProjectsState.completed(
+    List<Project> projects, {
+    @Default(<Project>[]) List<Project> copies,
+  }) = Projects$CompletedState;
 }
 
 /// Keeps the sidebar's project list in sync with the database.
@@ -33,10 +37,28 @@ final class ProjectsController extends StateController<ProjectsState>
     setState(const ProjectsState.inProgress());
     await _subscription?.cancel();
     _subscription = _repository.watchProjects().listen(
-      (projects) => setState(ProjectsState.completed(projects)),
+      (all) => setState(
+        ProjectsState.completed(
+          <Project>[
+            for (final project in all)
+              if (!project.isCopy) project,
+          ],
+          copies: <Project>[
+            for (final project in all)
+              if (project.isCopy) project,
+          ],
+        ),
+      ),
       onError: (Object error) => setState(ProjectsState.error(error: error)),
     );
   }, error: (error, stackTrace) async => setState(ProjectsState.error(error: error)));
+
+  /// Project or copy [id]; `null` when it is not known (yet).
+  Project? find(int id) => switch (state) {
+    Projects$CompletedState(:final projects, :final copies) =>
+      projects.followedBy(copies).where((project) => project.id == id).firstOrNull,
+    _ => null,
+  };
 
   /// Shows [path] in Finder. Throws when it cannot.
   Future<void> reveal(String path) => _repository.reveal(path);

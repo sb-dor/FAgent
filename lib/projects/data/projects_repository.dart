@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:flutter_code_agent/_core/acp/agent_hub.dart';
 import 'package:flutter_code_agent/_core/chat_queue/queued_chats.dart';
 import 'package:flutter_code_agent/_core/database/database.dart';
+import 'package:flutter_code_agent/_core/database/project_settings.dart';
 import 'package:flutter_code_agent/_core/pub_workspace/pub_workspace.dart';
 import 'package:flutter_code_agent/_core/utils/expected_exception.dart';
 import 'package:flutter_code_agent/projects/models/project.dart';
@@ -38,7 +39,7 @@ typedef ProcessRunner = Future<ProcessResult> Function(String executable, List<S
 
 /// Projects in the sidebar.
 abstract interface class IProjectsRepository {
-  /// Every project, most recently opened first. Closes when cancelled.
+  /// Every project and every copy, most recently opened first. Closes when cancelled.
   Stream<List<Project>> watchProjects();
 
   /// Forgets project [projectId]; its chats and their events are deleted with it, and so are the
@@ -91,7 +92,12 @@ final class ProjectsRepositoryImpl implements IProjectsRepository {
               ),
             ]))
           .watch()
-          .map((rows) => rows.map(Project.fromRow).toList(growable: false));
+          .map((rows) {
+            final byId = <int, ProjectRow>{for (final row in rows) row.id: row};
+            return <Project>[
+              for (final row in rows) Project.fromRow(row, parent: byId[row.parentId]),
+            ];
+          });
 
   // The foreign keys cascade (`PRAGMA foreign_keys = ON`): chats and events go with the project.
   @override
@@ -118,10 +124,12 @@ final class ProjectsRepositoryImpl implements IProjectsRepository {
   }
 
   @override
-  Future<void> markRulesOffered(int projectId) =>
-      (_database.update(_database.projectsTable)..where((p) => p.id.equals(projectId))).write(
-        const ProjectsTableCompanion(rulesOffered: Value<bool>(true)),
-      );
+  Future<void> markRulesOffered(int projectId) async {
+    final id = await settingsProjectId(_database, projectId);
+    await (_database.update(_database.projectsTable)..where((p) => p.id.equals(id))).write(
+      const ProjectsTableCompanion(rulesOffered: Value<bool>(true)),
+    );
+  }
 
   @override
   Future<bool> isMonorepo(String path) async => isPubMonorepo(path);
