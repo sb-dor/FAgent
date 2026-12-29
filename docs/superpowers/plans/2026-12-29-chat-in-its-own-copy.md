@@ -51,11 +51,11 @@ and remove it. The settings a copy shares with its project are read by `Project.
 **Produces:** `Project.parentId`, `.branch`, `.baseCommit`, `.isCopy`, `.settingsId`;
 `Projects$CompletedState(projects, {copies})`; `Future<int> settingsProjectId(AppDatabase, int)`.
 
-- [ ] Migration 13 → 14 keeps projects, with `parent_id`, `branch`, `base_commit` null.
-- [ ] Deleting a project deletes its copies and their chats.
-- [ ] A copy has the trust and the `rulesOffered` of its parent, whenever they change; `trust` and
+- [x] Migration 13 → 14 keeps projects, with `parent_id`, `branch`, `base_commit` null.
+- [x] Deleting a project deletes its copies and their chats.
+- [x] A copy has the trust and the `rulesOffered` of its parent, whenever they change; `trust` and
       `markRulesOffered` of a copy write the parent.
-- [ ] The state keeps projects and copies apart.
+- [x] The state keeps projects and copies apart.
 
 ### Task 2: Moving a chat that has not started
 
@@ -64,7 +64,7 @@ and remove it. The settings a copy shares with its project are read by `Project.
 **Produces:** `Future<bool> AgentHub.moveTo(int sessionId, String folder)`: `false` once the chat has an
 agent session or is starting one.
 
-- [ ] After it, the first prompt opens `session/new` with the new `cwd`; a started chat stays.
+- [x] After it, the first prompt opens `session/new` with the new `cwd`; a started chat stays.
 
 ### Task 3: Making a copy
 
@@ -84,16 +84,17 @@ abstract interface class IProjectCopyRepository {
 String? branchWords(String message); // 'Экран корзины!' → 'ekran-korziny'
 ```
 
-- [ ] A copy at the last commit on `fagent/chat-1`; the project's uncommitted files stay behind.
-- [ ] Generated `.dart` files, `.claude/settings.local.json`, the fvm link and the files of
+- [x] A copy at the last commit on `fagent/chat-1`; the project's uncommitted files stay behind.
+- [x] Generated `.dart` files, `.claude/settings.local.json`, the fvm link and the files of
       `.worktreeinclude` come along; `build/`, `.dart_tool/` and files that are not ignored do not.
-- [ ] A project in a subfolder; a taken number and a taken branch; no git; no commit.
-- [ ] git fails → no folder, no branch, no row, the chat stays. `pub get` fails → the copy stays, with a
+- [x] A project in a subfolder; a taken number and a taken branch; no git; no commit.
+- [x] git fails → no folder, no branch, no row, the chat stays. `pub get` fails → the copy stays, with a
       warning.
-- [ ] `run_configs` rows are copied.
-- [ ] `leave` puts the chat back and removes a copy with nothing in it; one with work or another chat stays.
-- [ ] `nameBranch` renames once, adds a number to a taken name, and does nothing without words.
-- [ ] The controller knows every chat it works for (`working`) and reports each end.
+- [x] `run_configs` rows are copied.
+- [x] `leave` puts the chat back and removes a copy with nothing in it; with another chat the copy stays, and
+      with work in it nothing changes and the chat says why.
+- [x] `nameBranch` renames once, adds a number to a taken name, and does nothing without words.
+- [x] The controller knows every chat it works for (`working`) and reports each end.
 
 ### Task 4: The chip
 
@@ -104,10 +105,10 @@ String? branchWords(String message); // 'Экран корзины!' → 'ekran-
 
 **Produces:** `WorkspaceDataController.moveSelection(int projectId)`: another project, the same chat.
 
-- [ ] The menu, its grey row without git or a commit, the count of uncommitted files; only the branch
+- [x] The menu, its grey row without git or a commit, the count of uncommitted files; only the branch
       once the chat has started.
-- [ ] The selection follows its chat into the copy with the draft kept.
-- [ ] Send waits for the copy, then names the branch, then sends.
+- [x] The selection follows its chat into the copy with the draft kept.
+- [x] Send waits for the copy, then names the branch, then sends.
 
 ### Task 5: The window around a copy
 
@@ -115,10 +116,10 @@ String? branchWords(String message); // 'Экран корзины!' → 'ekran-
 `lib/session_context/data/session_context_repository.dart`, `lib/app_mcp_tools/data/skill_tools.dart`,
 `lib/app_run/controller/run_controller.dart`.
 
-- [ ] The chat stays in its project's group with a branch icon; the title is `chat · project · branch`.
-- [ ] `⌘N` and the name in the sidebar go to the project; a fork stays in the copy.
-- [ ] Skills, MCP servers and the rules offer are the project's; the device is the project's at first.
-- [ ] A branch the agent changed is shown.
+- [x] The chat stays in its project's group with a branch icon; the title is `chat · project · branch`.
+- [x] `⌘N` and the name in the sidebar go to the project; a fork stays in the copy.
+- [x] Skills, MCP servers and the rules offer are the project's; the device is the project's at first.
+- [x] A branch the agent changed is shown.
 
 ### Task 6: Merge
 
@@ -135,10 +136,10 @@ abstract interface class IProjectCopyMergeRepository {
 
 `CopyMerge`: `branch`, `into`, `head`, `intoHead`, `subjects`, `count`, `uncommitted`, `conflicts`, `inTheWay`.
 
-- [ ] Merges into the checked-out branch, beside unrelated uncommitted changes.
-- [ ] Conflicts and files in the way are named and nothing changes; a moved branch, a busy agent and unsaved
+- [x] Merges into the checked-out branch, beside unrelated uncommitted changes.
+- [x] Conflicts and files in the way are named and nothing changes; a moved branch, a busy agent and unsaved
       files refuse.
-- [ ] The bar above the files, the question, the draft for the agent.
+- [x] The bar above the files, the question, the draft for the agent.
 
 ### Task 7: Removal
 
@@ -149,22 +150,22 @@ abstract interface class IProjectCopyMergeRepository {
 
 ```dart
 abstract interface class IProjectCopyDeletionRepository {
-  Future<CopyWork> look(int copyId);
-  Future<void> delete(int copyId, CopyWork seen);
+  Future<Map<int, CopyContents>> look(int projectId); // the copy, or all copies of a project
+  Future<void> delete(int projectId, Map<int, CopyContents> seen);
 }
 ```
 
-`CopyWork`: `branch`, `uncommitted`, `ownCommits`, `isGone`.
+`CopyContents`: `branch`, `head`, `uncommitted`, `ownCommits`, `chats`, `isGone`, `isUnreadable`.
 
-- [ ] Each row of the table in the spec, detached commits included (they get a branch).
-- [ ] New work since the question → nothing is deleted and it asks again.
-- [ ] The app stops first; a busy agent refuses.
-- [ ] Removing the project asks about its copies.
-- [ ] A copy without its folder: "The copy is gone", readable, no composer, can be deleted.
+- [x] Each row of the table in the spec, detached commits included (they get a branch).
+- [x] New work since the question → nothing is deleted and it asks again.
+- [x] The app stops first; a busy agent refuses.
+- [x] Removing the project asks about its copies.
+- [x] A copy without its folder: "The copy is gone", readable, no composer, can be deleted.
 
 ### Task 8: New projects and the docs
 
-- [ ] `.worktreeinclude` in the template; README, `docs/PLAN.md`, the spec's status.
+- [x] `.worktreeinclude` in the template; README, `docs/PLAN.md`, the spec's status.
 
 ### Task 9: The end
 

@@ -82,7 +82,15 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
   agent" puts a request to write the message and commit into the chat instead. A push shows the branch,
   the remote and the commits first; a pull request is created with `gh`, or on the page of GitHub, GitLab
   or Bitbucket when `gh` is not signed in, and work on the main branch gets a branch of its own. What git
-  or a hook says is shown as it is. FAgent never forces a push, amends or merges.
+  or a hook says is shown as it is. FAgent never forces a push or amends.
+- **A chat in its own copy of the project.** A chip in a new chat gives it a branch in a folder of its own
+  (`git worktree`, in `~/.fagent/copies`), so several agents work on one project at once, and none of them
+  touches your files. Changes, Code and Run follow the open chat. "Merge into main" brings the commits back
+  after a question; a conflict changes nothing, is named and can go to the agent. A copy goes with its last
+  chat: uncommitted files are asked about, and commits that are nowhere else stay on their branch.
+  It starts from the last commit, with the generated `.dart` files and what `.worktreeinclude` names
+  (`.env`, `config/*.local.json`). The first run in a copy builds from nothing and takes the room of one more
+  `build/`. Both apps have the same application ID: on a phone the app of the copy replaces the project's.
 - **Permission requests** in a dialog: allow once, always (as a rule you can edit later) or reject.
 - **Questions of the agent** in a card, with its options, their sketches and a field for your own
   answer: pick with ↑ ↓ or 1–9, answer with ↵, skip with Esc. Forms of MCP servers look the same.

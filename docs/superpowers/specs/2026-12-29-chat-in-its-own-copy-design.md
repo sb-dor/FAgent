@@ -1,7 +1,7 @@
 # A chat in its own copy of the project
 
 Stage 6 of [What FAgent takes over from Claude Code](2026-12-28-claude-code-parity-design.md).
-Status: waits for approval.
+Status: approved on 2026-12-29 and built.
 
 ## Why
 
