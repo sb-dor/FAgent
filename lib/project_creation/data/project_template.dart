@@ -90,6 +90,11 @@ const List<String> projectTemplateFiles = <String>[
   'lib/initialization/data/initialize_dependencies.dart',
   'lib/home/widgets/home_screen.dart',
   'test/widget_test.dart',
+  'test/_core/constant/config_test.dart',
+  'test/_core/utils/json_date_test.dart',
+  'test/_core/utils/local_pagination_test.dart',
+  'test/_core/utils/text_input_formatters_test.dart',
+  'test/_core/widget/error_screens_test.dart',
   'l10n.yaml',
   'analysis_options.yaml',
   'config/.gitkeep',
@@ -190,6 +195,11 @@ const List<String> projectTemplateAppFiles = <String>[
   'config/.gitkeep',
 ];
 
+  'test/_core/constant/config_test.dart',
+  'test/_core/utils/json_date_test.dart',
+  'test/_core/utils/local_pagination_test.dart',
+  'test/_core/utils/text_input_formatters_test.dart',
+  'test/_core/widget/error_screens_test.dart',
 /// The files of [projectTemplateFiles] of the shared `packages/ui` package.
 const List<String> projectTemplateUiFiles = <String>[
   'packages/ui/lib/ui.dart',
