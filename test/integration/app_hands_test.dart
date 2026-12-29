@@ -1,7 +1,6 @@
 @Tags(<String>['flutter'])
 library;
 
-import 'dart:async';
 import 'dart:io' as io;
 
 import 'package:flutter_code_agent/_core/flutter_daemon/flutter_executable.dart';
@@ -224,7 +223,6 @@ void main() {
 }
 
 const String _app = r'''
-import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
