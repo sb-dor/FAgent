@@ -52,24 +52,20 @@ void main() {
   /// What the app answers, one after the other; the last one stays.
   late List<Map<String, Object?>> answers;
 
-  /// What the app says when it is asked whether it moves; quiet when empty.
-  late List<bool> moving;
-
   ScriptedVmService newVm() {
     final service = ScriptedVmService(
       isolates: <String, List<String>>{'isolates/1': inspectorExtensions},
     )..libraries = const <String>[handsLibrary, inspectorLibrary];
     return service
       ..onEvaluate = (expression) {
-        if (expression.contains('hasScheduledFrame')) {
-          return '${moving.isNotEmpty && moving.removeAt(0)}';
-        }
         if (!expression.contains('postEvent')) return 'tools';
         programs.add(expression);
         final request = RegExp("'request': '([^']+)'").firstMatch(expression)!.group(1);
         final answer = answers.length > 1 ? answers.removeAt(0) : answers.single;
         scheduleMicrotask(
-          () => service.emitExtension(handsEvent, <String, Object?>{'request': request, ...answer}),
+          () => service
+            ..emitExtension(handsEvent, <String, Object?>{'request': request, ...answer})
+            ..emitExtension(handsEvent, <String, Object?>{'request': request, 'still': true}),
         );
         return 'sent';
       };
@@ -79,7 +75,6 @@ void main() {
     states = StreamController<RunState>.broadcast();
     run = _running();
     programs = <String>[];
-    moving = <bool>[];
     connections = 0;
     answers = <Map<String, Object?>>[
       <String, Object?>{
@@ -97,8 +92,6 @@ void main() {
         return AppHandsClient.attach(vm.service, timeout: const Duration(milliseconds: 300));
       },
       poll: const Duration(milliseconds: 1),
-      stillness: const Duration(milliseconds: 60),
-      loading: const Duration(milliseconds: 1),
       starting: const Duration(milliseconds: 100),
     );
   });
@@ -192,31 +185,6 @@ void main() {
     await expectLater(hands.tapAt(1, 5000, 5), _fails('outside'));
   });
 
-  test('waits until the app is still, but not for an animation without an end', () async {
-    answers = <Map<String, Object?>>[
-      <String, Object?>{'ok': true},
-    ];
-    moving = <bool>[true, true, false, false, true];
-    await hands.tapAt(1, 5, 5);
-    expect(moving, <bool>[true]);
-
-    moving = List<bool>.filled(100000, true, growable: true);
-    await hands.tapAt(1, 5, 5).timeout(const Duration(seconds: 2));
-  });
-
-  test('an app that went away after the tap is no failure', () async {
-    await hands.screen(1);
-    answers = <Map<String, Object?>>[
-      <String, Object?>{'item': _button('Quit')},
-    ];
-    final evaluate = vm.onEvaluate!;
-    vm.onEvaluate = (expression) => expression.contains('hasScheduledFrame')
-        ? Exception('the app is gone')
-        : evaluate(expression);
-
-    expect((await hands.tap(1, 'e1')).text, 'Quit');
-  });
-
   test('types a text without putting it into the source', () async {
     await hands.screen(1);
     answers = <Map<String, Object?>>[
@@ -268,31 +236,16 @@ void main() {
 
   test('scrolls until a text is seen and names the element', () async {
     answers = <Map<String, Object?>>[
-      <String, Object?>{'moved': 300, 'left': 700},
-      <String, Object?>{'moved': 300, 'left': 400},
-      <String, Object?>{'item': _button('Item 9', id: 'inspector-9')},
+      <String, Object?>{'item': _button('Item 9', id: 'inspector-9'), 'moved': 600, 'left': 400},
     ];
 
     final result = await hands.scroll(1, ScrollTowards.down, until: 'item 9');
 
     expect(result.moved, 600);
+    expect(result.left, 400);
     expect(result.found?.id, 'e1');
     expect(hands.known(1, 'e1')?.text, 'Item 9');
-  });
-
-  test('a list that loads more at its end is scrolled on', () async {
-    answers = <Map<String, Object?>>[
-      <String, Object?>{'end': true},
-      <String, Object?>{'moved': 300, 'left': 0},
-      <String, Object?>{'end': true},
-      <String, Object?>{'end': true},
-    ];
-
-    final result = await hands.scroll(1, ScrollTowards.down, until: 'nowhere');
-
-    expect(result.found, isNull);
-    expect(result.moved, 300);
-    expect(result.left, 0);
+    expect(programs, hasLength(1));
   });
 
   test('a screen that does not scroll', () async {

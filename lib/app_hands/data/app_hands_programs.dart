@@ -109,58 +109,99 @@ answer(item == null ? {'gone': true} : {'item': plain(item)});
 /// Scrolls towards [direction] (`up`, `down`, `left`, `right`) by [distance], or by most of what is
 /// seen: the widest scroll view that still has room there, or the one around the element [id].
 ///
-/// With [until] it first looks for that text on the screen and does not scroll when it is there.
-/// Answers `item` (what was found), `moved` and `left` (the room that remains), `end` when there is
-/// no room, `none` when nothing scrolls that way, or `gone`.
-String scrollProgram(String direction, {double? distance, String? until, String? id}) =>
+/// With [until] it scrolls on until that text is on the screen, for [work] at most, and it does not
+/// scroll when the text is there already. A list gets [loading] to load more at its end.
+///
+/// Answers `moved` and `left` (the room that remains), with `item` when the text was found; or
+/// `none` when nothing scrolls that way, or `gone`.
+String scrollProgram(
+  String direction, {
+  required Duration work,
+  required Duration loading,
+  double? distance,
+  String? until,
+  String? id,
+}) =>
     '''
 $_scan
 $_find
-final items = scan();
-${until == null ? '' : '''
-final wanted = ${_text(until)}.toLowerCase();
-for (final item in items) {
-  if (item['point'] != null && '\${item['text']}'.toLowerCase().contains(wanted)) {
-    final element = item['element'];
-    return answer({
-      'item': {...plain(item), if (element != null) 'id': service.toId(element, '$handsObjectGroup')},
-    });
-  }
-}
-'''}
 final around = ${id == null ? 'null' : 'find(${_text(id)})'};
 if (${id != null} && around == null) return answer({'gone': true});
+// The element itself may leave the list while it scrolls; what is around it stays.
 final inside = <Element>{};
 (around?['element'] as Element?)?.visitAncestorElements((element) => inside.add(element));
-ScrollableState? best;
-var bestArea = -1.0;
-var some = false;
+final wanted = ${until == null ? 'null' : '${_text(until)}.toLowerCase()'};
+final time = Stopwatch()..start();
+var moved = 0.0;
+var ends = 0;
+double? left;
 double room(ScrollableState state) => state.axisDirection.name == '$direction'
     ? state.position.maxScrollExtent - state.position.pixels
     : state.position.pixels - state.position.minScrollExtent;
-for (final (element, state) in scrollables) {
-  if (around != null && !inside.contains(element)) continue;
-  final vertical = axisDirectionToAxis(state.axisDirection) == Axis.vertical;
-  if (vertical != ${direction == 'up' || direction == 'down'}) continue;
-  final position = state.position;
-  if (!position.hasContentDimensions || !position.hasPixels) continue;
-  if (!position.physics.shouldAcceptUserOffset(position)) continue;
-  final rect = seen(element.renderObject);
-  if (rect == null) continue;
-  some = true;
-  final area = rect.width * rect.height;
-  if (room(state) > 0.5 && area > bestArea) {
-    best = state;
-    bestArea = area;
+
+void step() {
+  final items = scan();
+  if (wanted != null) {
+    for (final item in items) {
+      if (item['point'] != null && '\${item['text']}'.toLowerCase().contains(wanted)) {
+        final element = item['element'];
+        return answer({
+          'moved': moved,
+          if (left != null) 'left': left,
+          'item': {
+            ...plain(item),
+            if (element != null) 'id': service.toId(element, '$handsObjectGroup'),
+          },
+        });
+      }
+    }
   }
+  ScrollableState? best;
+  var bestArea = -1.0;
+  var some = false;
+  for (final (element, state) in scrollables) {
+    if (around != null && !inside.contains(element)) continue;
+    final vertical = axisDirectionToAxis(state.axisDirection) == Axis.vertical;
+    if (vertical != ${direction == 'up' || direction == 'down'}) continue;
+    final position = state.position;
+    if (!position.hasContentDimensions || !position.hasPixels) continue;
+    if (!position.physics.shouldAcceptUserOffset(position)) continue;
+    final rect = seen(element.renderObject);
+    if (rect == null) continue;
+    some = true;
+    final area = rect.width * rect.height;
+    if (room(state) > 0.5 && area > bestArea) {
+      best = state;
+      bestArea = area;
+    }
+  }
+  final state = best;
+  if (state == null) {
+    if (!some) return answer({'none': true});
+    left = 0;
+    if (wanted == null || ++ends > 1) return answer({'moved': moved, 'left': left});
+    // The list may load more now that its end is seen.
+    Future<void>.delayed(const Duration(milliseconds: ${loading.inMilliseconds}))
+        .then((_) => still(step));
+    return;
+  }
+  ends = 0;
+  final position = state.position;
+  final by = math.min(room(state), ${distance ?? 'position.viewportDimension * 0.8'});
+  moved += by;
+  left = room(state) - by;
+  Future<double>.value(state.axisDirection.name == '$direction' ? by : -by)
+      .then(position.pointerScroll);
+  Future<void>.delayed(const Duration(milliseconds: 20)).then((_) => still(() {
+    if (wanted == null || time.elapsedMilliseconds > ${work.inMilliseconds}) {
+      answer({'moved': moved, 'left': left});
+    } else {
+      step();
+    }
+  }));
 }
-final state = best;
-if (state == null) return answer(some ? {'end': true} : {'none': true});
-final position = state.position;
-final step = math.min(room(state), ${distance ?? 'position.viewportDimension * 0.8'});
-answer({'moved': step, 'left': room(state) - step});
-Future<double>.value(state.axisDirection.name == '$direction' ? step : -step)
-    .then(position.pointerScroll);
+
+step();
 ''';
 
 /// [value] as an expression that has none of its characters in the source.

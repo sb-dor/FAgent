@@ -174,6 +174,24 @@ void main() {
       expect(await shows('Item 0'), isTrue);
     });
 
+    test('scrolls the list around an element, also when the element leaves it', () async {
+      final result = await hands.scroll(
+        1,
+        ScrollTowards.down,
+        until: 'Item 30',
+        element: await idOf('Item 0'),
+      );
+
+      expect(result.found?.text, 'Item 30');
+    });
+
+    test('an animation without an end does not hold it up', () async {
+      await hands.tap(1, await idOf('Spin'));
+
+      await hands.tap(1, await idOf('Add'));
+      expect(await shows('Count 1'), isTrue);
+    });
+
     test('says when a text is not in the list', () async {
       final result = await hands.scroll(1, ScrollTowards.down, until: 'Nowhere');
 
@@ -223,6 +241,7 @@ void main() {
 }
 
 const String _app = r'''
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -243,6 +262,7 @@ class _HomeState extends State<Home> {
   final password = TextEditingController(text: 'secret');
   int count = 0;
   bool on = false;
+  bool spin = false;
   String log = '';
 
   void say(String value) => setState(() => log = value);
@@ -296,6 +316,8 @@ class _HomeState extends State<Home> {
                 child: const Text('Dialog'),
               ),
               GestureDetector(onTap: () => say('pill'), child: const Text('Buy pill')),
+              if (spin) const CircularProgressIndicator(),
+              TextButton(onPressed: () => setState(() => spin = true), child: const Text('Spin')),
               Switch(value: on, onChanged: (value) => setState(() => on = value)),
             ],
           ),

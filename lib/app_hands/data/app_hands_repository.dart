@@ -57,31 +57,26 @@ abstract interface class IAppHandsRepository {
 final class AppHandsRepositoryImpl implements IAppHandsRepository {
   /// {@macro app_hands_repository}
   ///
-  /// The app is still when it was asked twice, [poll] apart, and had no frame to draw; [stillness]
-  /// is how long that may take. [loading] is how long a list may take to load more at its end, and
-  /// [starting] how long an app that just started may take to say where it can be debugged.
+  /// An app that just started gets [starting] to say where it can be debugged; it is asked every
+  /// [poll].
   AppHandsRepositoryImpl({
     required this._currentRun,
     required this._watchRun,
     this._connect = AppHandsClient.connect,
     this._poll = const Duration(milliseconds: 100),
-    this._stillness = const Duration(seconds: 2),
-    this._loading = const Duration(seconds: 1),
     this._starting = const Duration(seconds: 10),
   });
 
-  /// How often one call scrolls at most.
-  static const int maxScrolls = 50;
-
   /// How long one call scrolls at most.
-  static const Duration maxScrollTime = Duration(seconds: 30);
+  static const Duration maxScrollTime = Duration(seconds: 25);
+
+  /// How long a list may take to load more at its end.
+  static const Duration _loading = Duration(seconds: 1);
 
   final RunState Function(int projectId) _currentRun;
   final Stream<RunState> Function(int projectId) _watchRun;
   final Future<AppHandsClient> Function(Uri vmServiceUri) _connect;
   final Duration _poll;
-  final Duration _stillness;
-  final Duration _loading;
   final Duration _starting;
 
   final Map<int, _ProjectHands> _projects = <int, _ProjectHands>{};
@@ -89,8 +84,6 @@ final class AppHandsRepositoryImpl implements IAppHandsRepository {
 
   @override
   Future<AppScreen> screen(int projectId) => _act(projectId, (hands) async {
-    // After a hot restart, or while a page slides in, the screen is not there yet.
-    await _untilStill(hands);
     final answer = await hands.run(screenProgram());
     hands.project.elements.clear();
     return AppScreen(
@@ -105,19 +98,17 @@ final class AppHandsRepositoryImpl implements IAppHandsRepository {
 
   @override
   Future<UiElement> tap(int projectId, String element) => _act(projectId, (hands) async {
-    final answer = await hands.run(tapElementProgram(hands.idOf(element)));
+    final answer = await hands.run(tapElementProgram(hands.idOf(element)), settle: true);
     _check(answer, element);
-    await _untilStill(hands);
     return UiElement.fromJson(_object(answer['item']), id: element);
   });
 
   @override
   Future<void> tapAt(int projectId, double x, double y) => _act(projectId, (hands) async {
-    final answer = await hands.run(tapPointProgram(x, y));
+    final answer = await hands.run(tapPointProgram(x, y), settle: true);
     if (answer['outside'] == true) {
       throw HandsFailure('The point ${x.round()},${y.round()} is outside the window.');
     }
-    await _untilStill(hands);
   });
 
   @override
@@ -125,7 +116,6 @@ final class AppHandsRepositoryImpl implements IAppHandsRepository {
       _act(projectId, (hands) async {
         final id = hands.idOf(element);
         _check(await hands.run(enterTextProgram(id, text, submit: submit)), element);
-        await _untilStill(hands);
         try {
           final after = await hands.run(readFieldProgram(id));
           return after['item'] == null
@@ -144,39 +134,26 @@ final class AppHandsRepositoryImpl implements IAppHandsRepository {
     String? until,
     String? element,
   }) => _act(projectId, (hands) async {
-    final program = scrollProgram(
-      towards.name,
-      distance: distance,
-      until: until,
-      id: element == null ? null : hands.idOf(element),
+    final answer = await hands.run(
+      work: maxScrollTime,
+      scrollProgram(
+        towards.name,
+        work: maxScrollTime,
+        loading: _loading,
+        distance: distance,
+        until: until,
+        id: element == null ? null : hands.idOf(element),
+      ),
     );
-    final time = Stopwatch()..start();
-    var moved = 0.0;
-    double? left;
-    var ends = 0;
-    for (var i = 0; i < maxScrolls && time.elapsed < maxScrollTime; i++) {
-      final answer = await hands.run(program);
-      if (answer['none'] == true) {
-        throw HandsFailure('Nothing on the screen scrolls ${towards.name}.');
-      }
-      _check(answer, element);
-      if (answer['item'] case final Object item) {
-        return ScrollResult(moved: moved, left: left, found: hands.remember(item));
-      }
-      if (answer['end'] == true) {
-        left = 0;
-        // The list may load more now that its end is seen.
-        if (until == null || ++ends > 1) break;
-        await Future<void>.delayed(_loading);
-        continue;
-      }
-      ends = 0;
-      moved += (answer['moved']! as num).toDouble();
-      left = (answer['left']! as num).toDouble();
-      await _untilStill(hands);
-      if (until == null) break;
+    if (answer['none'] == true) {
+      throw HandsFailure('Nothing on the screen scrolls ${towards.name}.');
     }
-    return ScrollResult(moved: moved, left: left);
+    _check(answer, element);
+    return ScrollResult(
+      moved: (answer['moved']! as num).toDouble(),
+      left: (answer['left'] as num?)?.toDouble(),
+      found: answer['item'] == null ? null : hands.remember(answer['item']),
+    );
   });
 
   @override
@@ -256,20 +233,6 @@ final class AppHandsRepositoryImpl implements IAppHandsRepository {
     return client;
   }
 
-  /// Waits until the app has nothing to draw. The action is done by then: an app that went away
-  /// because of it is no failure.
-  Future<void> _untilStill(_Hands hands) async {
-    final time = Stopwatch()..start();
-    try {
-      for (var quiet = 0; quiet < 2 && time.elapsed < _stillness;) {
-        await Future<void>.delayed(_poll);
-        quiet = await hands.client.isMoving(hands.isolate) ? 0 : quiet + 1;
-      }
-    } on HandsFailure catch (failure) {
-      l.v6('App hands | the app is gone after an action: $failure');
-    }
-  }
-
   static void _check(Map<String, Object?> answer, String? element) {
     if (answer['gone'] == true) {
       throw HandsFailure('$element is no longer there. Call ui_elements again.');
@@ -329,7 +292,11 @@ final class _Hands {
   final AppHandsClient client;
   final AppIsolate isolate;
 
-  Future<Map<String, Object?>> run(String program) => client.run(isolate, program);
+  Future<Map<String, Object?>> run(
+    String program, {
+    bool settle = false,
+    Duration work = Duration.zero,
+  }) => client.run(isolate, program, settle: settle, work: work);
 
   /// The inspector id of [element].
   String idOf(String element) =>

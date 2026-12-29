@@ -32,7 +32,8 @@ final class AppHandsClient {
   AppHandsClient.attach(
     this._service, {
     this.timeout = const Duration(seconds: 10),
-    this.starting = const Duration(seconds: 5),
+    this.starting = const Duration(seconds: 15),
+    this.stillness = const Duration(seconds: 2),
   }) {
     _events = _service.onExtensionEvent.listen(_onEvent);
     unawaited(_service.onDone.then((_) => close()));
@@ -50,10 +51,12 @@ final class AppHandsClient {
   /// How long the app may take until it has the widget inspector, after a start or a hot restart.
   final Duration starting;
 
+  /// How long a program waits for an app that moves; an animation may have no end.
+  final Duration stillness;
+
   final VmService _service;
   late final StreamSubscription<Event> _events;
-  final Map<String, Completer<Map<String, Object?>>> _waiting =
-      <String, Completer<Map<String, Object?>>>{};
+  final Map<String, _Waiting> _waiting = <String, _Waiting>{};
   Future<Success>? _listening;
   int _requests = 0;
   bool _closed = false;
@@ -101,10 +104,22 @@ final class AppHandsClient {
     return null;
   }
 
-  /// Runs [program], the body of a function, in [isolate] and returns what it answers. It calls
-  /// `answer` with a JSON map, once. `tools` has the app's `WidgetInspectorService` and the function
-  /// that says whether the project created a widget.
-  Future<Map<String, Object?>> run(AppIsolate isolate, String program) => _guarded(() async {
+  /// Runs [program], the body of a function, in [isolate] once the app is still, and returns what it
+  /// answers. The program calls `answer` with a JSON map, once. `tools` has the app's
+  /// `WidgetInspectorService` and the function that says whether the project created a widget, and
+  /// `still` calls a function once the app has nothing to draw.
+  ///
+  /// With [settle] it also waits until the app is still after the answer; an app that went away by
+  /// then is no failure, since the program did its work. [work] is the time the program itself may
+  /// take.
+  ///
+  /// The app watches itself for all that: one evaluation takes a web app half a second and more.
+  Future<Map<String, Object?>> run(
+    AppIsolate isolate,
+    String program, {
+    bool settle = false,
+    Duration work = Duration.zero,
+  }) => _guarded(limit: timeout + work + (settle ? stillness + _late : Duration.zero), () async {
     await (_listening ??= _service.streamListen(EventStreams.kExtension));
     final tools = await _evaluate(
       isolate.id,
@@ -112,33 +127,23 @@ final class AppHandsClient {
       '<Object>[WidgetInspectorService.instance, debugIsLocalCreationLocation]',
     );
     final request = '${++_requests}';
-    final answer = _waiting[request] = Completer<Map<String, Object?>>();
-    // [close] may fail it before anyone waits for it.
-    answer.future.ignore();
+    final waiting = _waiting[request] = _Waiting();
     try {
       await _evaluate(
         isolate.id,
         isolate.library,
-        _wrap(program, request),
+        _wrap(program, request, settle: settle),
         scope: <String, String>{'tools': tools.id!},
       );
-      final data = await answer.future;
+      final data = await waiting.answer.future;
       if (data['error'] case final Object error) throw HandsFailure('The app failed: $error');
+      if (settle) {
+        await waiting.still.future.timeout(stillness + _late, onTimeout: () => null);
+      }
       return data;
     } finally {
       _waiting.remove(request);
     }
-  });
-
-  /// Whether the app in [isolate] has a frame to draw or an animation that runs.
-  Future<bool> isMoving(AppIsolate isolate) => _guarded(() async {
-    final value = await _evaluate(
-      isolate.id,
-      isolate.library,
-      r"'${WidgetsBinding.instance.hasScheduledFrame || "
-      "WidgetsBinding.instance.transientCallbackCount > 0}'",
-    );
-    return value.valueAsString == 'true';
   });
 
   /// Closes the connection; a call that waits fails. Calling it again does nothing.
@@ -146,7 +151,8 @@ final class AppHandsClient {
     if (_closed) return;
     _closed = true;
     for (final waiting in _waiting.values.toList()) {
-      if (!waiting.isCompleted) waiting.completeError(_gone);
+      if (!waiting.answer.isCompleted) waiting.answer.completeError(_gone);
+      if (!waiting.still.isCompleted) waiting.still.complete();
     }
     await _events.cancel();
     await _service.dispose();
@@ -154,27 +160,53 @@ final class AppHandsClient {
 
   static const HandsFailure _gone = HandsFailure('The connection to the app was lost.');
 
+  /// How long the news that the app is still may be on its way.
+  static const Duration _late = Duration(milliseconds: 500);
+
   /// The work happens after a frame, in a microtask: between two frames, in the app's own zone. The
   /// frame is forced, so it comes also when nothing moves. An app that was held up for longer than
   /// [timeout] does nothing: the agent was already told that it failed.
-  String _wrap(String program, String request) =>
+  String _wrap(String program, String request, {required bool settle}) =>
       '''
 (() {
   final since = Stopwatch()..start();
-  void answer(Map<String, Object?> data) => WidgetsBinding.instance.postEvent(
-    '$handsEvent',
-    <String, Object?>{'request': '$request', ...data},
-  );
-  WidgetsBinding.instance
+  final binding = WidgetsBinding.instance;
+  void post(Map<String, Object?> data) =>
+      binding.postEvent('$handsEvent', <String, Object?>{'request': '$request', ...data});
+  void still(void Function() next) {
+    final waited = Stopwatch()..start();
+    var quiet = 0;
+    void look(Object? _) {
+      quiet = binding.hasScheduledFrame || binding.transientCallbackCount > 0 ? 0 : quiet + 1;
+      if (quiet < 2 && waited.elapsedMilliseconds < ${stillness.inMilliseconds}) {
+        Future<void>.delayed(const Duration(milliseconds: 50)).then(look);
+        return;
+      }
+      try {
+        next();
+      } catch (error) {
+        post({'error': '\$error'});
+      }
+    }
+    look(null);
+  }
+  void answer(Map<String, Object?> data) {
+    post(data);
+    if ($settle) {
+      Future<void>.delayed(const Duration(milliseconds: 50))
+          .then((_) => still(() => post({'still': true})));
+    }
+  }
+  still(() => binding
     ..addPostFrameCallback((_) => scheduleMicrotask(() {
       if (since.elapsedMilliseconds > ${timeout.inMilliseconds}) return;
       try {
         $program
       } catch (error) {
-        answer({'error': '\$error'});
+        post({'error': '\$error'});
       }
     }))
-    ..scheduleForcedFrame();
+    ..scheduleForcedFrame());
   return 'sent';
 })()
 ''';
@@ -203,13 +235,15 @@ final class AppHandsClient {
     if (event.extensionKind != handsEvent) return;
     final data = event.extensionData?.data;
     final waiting = _waiting[data?['request']];
-    if (data != null && waiting != null && !waiting.isCompleted) waiting.complete(data);
+    if (data == null || waiting == null) return;
+    final completer = data['still'] == true ? waiting.still : waiting.answer;
+    if (!completer.isCompleted) completer.complete(data);
   }
 
-  Future<T> _guarded<T>(Future<T> Function() call) async {
+  Future<T> _guarded<T>(Future<T> Function() call, {Duration? limit}) async {
     if (_closed) throw _gone;
     try {
-      return await call().timeout(timeout);
+      return await call().timeout(limit ?? timeout);
     } on TimeoutException {
       throw const HandsFailure(
         'The app did not answer. It may be busy, or in the background on a phone.',
@@ -220,4 +254,15 @@ final class AppHandsClient {
       throw _closed ? _gone : HandsFailure('The app failed: ${error.details ?? error.message}');
     }
   }
+}
+
+/// A program that did not answer yet, or whose app still moves.
+final class _Waiting {
+  _Waiting() {
+    // `close` may fail it before anyone waits for it.
+    answer.future.ignore();
+  }
+
+  final Completer<Map<String, Object?>> answer = Completer<Map<String, Object?>>();
+  final Completer<Map<String, Object?>?> still = Completer<Map<String, Object?>?>();
 }

@@ -26,6 +26,7 @@ void main() {
       vm.service,
       timeout: const Duration(milliseconds: 200),
       starting: const Duration(milliseconds: 100),
+      stillness: const Duration(milliseconds: 100),
     );
   }
 
@@ -131,12 +132,58 @@ void main() {
     await expectLater(client.isolate(), _fails('paused'));
   });
 
-  test('says whether the app is still moving', () async {
+  test('waits until the app is still after an action', () async {
+    late String token;
+    vm.onEvaluate = (expression) {
+      if (expression.contains('postEvent')) {
+        token = _token(expression);
+        scheduleMicrotask(
+          () => vm.emitExtension(handsEvent, <String, Object?>{'request': token, 'ok': true}),
+        );
+      }
+      return 'sent';
+    };
     final isolate = await client.isolate();
-    vm.onEvaluate = (_) => 'true';
-    expect(await client.isMoving(isolate), isTrue);
-    vm.onEvaluate = (_) => 'false';
-    expect(await client.isMoving(isolate), isFalse);
+    var done = false;
+    final result = client.run(isolate, '', settle: true).then((answer) {
+      done = true;
+      return answer;
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(done, isFalse);
+    vm.emitExtension(handsEvent, <String, Object?>{'request': token, 'still': true});
+
+    expect((await result)['ok'], isTrue);
+  });
+
+  test('an app that went away after the action is no failure', () async {
+    answers(<String, Object?>{'ok': true});
+    final isolate = await client.isolate();
+    final silent = client.run(isolate, '', settle: true);
+    expect((await silent)['ok'], isTrue);
+
+    final closed = client.run(isolate, '', settle: true);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await client.close();
+    expect((await closed)['ok'], isTrue);
+  });
+
+  test('a program may be given more time', () async {
+    vm.onEvaluate = (expression) {
+      if (expression.contains('postEvent')) {
+        final token = _token(expression);
+        Timer(
+          const Duration(milliseconds: 300),
+          () => vm.emitExtension(handsEvent, <String, Object?>{'request': token, 'ok': true}),
+        );
+      }
+      return 'sent';
+    };
+    final isolate = await client.isolate();
+
+    final answer = await client.run(isolate, '', work: const Duration(milliseconds: 500));
+    expect(answer['ok'], isTrue);
+    await expectLater(client.run(isolate, ''), _fails('did not answer'));
   });
 
   test('a lost connection ends a program that waits', () async {
