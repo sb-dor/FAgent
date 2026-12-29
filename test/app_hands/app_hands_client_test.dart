@@ -116,6 +116,47 @@ void main() {
     expect((await isolate).id, 'isolates/2');
   });
 
+  test('an app may take longer to start than to answer', () async {
+    start(isolates: <String, List<String>>{'isolates/2': <String>[]});
+    final slow = AppHandsClient.attach(
+      vm.service,
+      timeout: const Duration(milliseconds: 50),
+      starting: const Duration(milliseconds: 400),
+    );
+    addTearDown(slow.close);
+    final isolate = slow.isolate();
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    vm.isolates['isolates/2'] = inspectorExtensions;
+
+    expect((await isolate).id, 'isolates/2');
+  });
+
+  test('a program is not sent once the call has failed', () async {
+    final isolate = await client.isolate();
+    final expressions = <String>[];
+    vm.onEvaluate = (expression) {
+      expressions.add(expression);
+      return 'sent';
+    };
+    final awake = Completer<void>();
+    vm.busy = awake.future;
+    // The limit of a call that settles is longer than the time a program has to begin.
+    await expectLater(client.run(isolate, '', settle: true), _fails('did not answer'));
+    awake.complete();
+    await pumpEventQueue();
+
+    expect(expressions.where((expression) => expression.contains('postEvent')), isEmpty);
+  });
+
+  test('a program knows since when its call waits', () async {
+    answers(<String, Object?>{'ok': true});
+    await client.run(await client.isolate(), '');
+
+    final [tools, program] = vm.requestsTo('evaluate');
+    expect(tools['expression'], contains('Stopwatch()..start()'));
+    expect(program['expression'], contains('tools[2].elapsedMilliseconds >'));
+  });
+
   test('an app without the inspector is a failure', () async {
     start(
       isolates: <String, List<String>>{
@@ -173,7 +214,7 @@ void main() {
       if (expression.contains('postEvent')) {
         final token = _token(expression);
         Timer(
-          const Duration(milliseconds: 300),
+          const Duration(milliseconds: 900),
           () => vm.emitExtension(handsEvent, <String, Object?>{'request': token, 'ok': true}),
         );
       }

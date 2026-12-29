@@ -76,6 +76,9 @@ final class ScriptedVmService {
   /// Answers an `evaluate`: the string the expression gives, or an [Exception] that fails it.
   Object Function(String expression)? onEvaluate;
 
+  /// While it is not completed, no `evaluate` is answered, as in a busy app.
+  Future<void>? busy;
+
   /// Whether the client side was disposed.
   bool disposed = false;
 
@@ -134,8 +137,11 @@ final class ScriptedVmService {
         });
       case 'evaluate':
         final value = onEvaluate?.call(params['expression']! as String) ?? 'null';
-        _respond(
-          id,
+        void respond(Map<String, Object?> result) => switch (busy) {
+          final busy? => unawaited(busy.then((_) => _respond(id, result))),
+          null => _respond(id, result),
+        };
+        respond(
           value is Exception
               ? <String, Object?>{
                   'type': '@Error',

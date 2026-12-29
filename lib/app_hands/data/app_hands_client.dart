@@ -66,7 +66,7 @@ final class AppHandsClient {
 
   /// The isolate programs run in; ask again before every action, since a hot restart starts a new
   /// one.
-  Future<AppIsolate> isolate() => _guarded(() async {
+  Future<AppIsolate> isolate() => _guarded(limit: starting + timeout, () async {
     final time = Stopwatch()..start();
     for (;;) {
       if (await _isolate() case final isolate?) return isolate;
@@ -119,20 +119,24 @@ final class AppHandsClient {
     String program, {
     bool settle = false,
     Duration work = Duration.zero,
-  }) => _guarded(limit: timeout + work + (settle ? stillness + _late : Duration.zero), () async {
+  }) => _guarded(limit: timeout + work + _late + (settle ? stillness : Duration.zero), () async {
+    final time = Stopwatch()..start();
     await (_listening ??= _service.streamListen(EventStreams.kExtension));
     final tools = await _evaluate(
       isolate.id,
       isolate.inspector,
-      '<Object>[WidgetInspectorService.instance, debugIsLocalCreationLocation]',
+      '<Object>[WidgetInspectorService.instance, debugIsLocalCreationLocation, Stopwatch()..start()]',
     );
+    // The program must not act once the agent was told that the call failed.
+    final left = timeout - time.elapsed;
+    if (left <= Duration.zero) throw TimeoutException('The app was busy');
     final request = '${++_requests}';
     final waiting = _waiting[request] = _Waiting();
     try {
       await _evaluate(
         isolate.id,
         isolate.library,
-        _wrap(program, request, settle: settle),
+        _wrap(program, request, left: left, settle: settle),
         scope: <String, String>{'tools': tools.id!},
       );
       final data = await waiting.answer.future;
@@ -160,16 +164,16 @@ final class AppHandsClient {
 
   static const HandsFailure _gone = HandsFailure('The connection to the app was lost.');
 
-  /// How long the news that the app is still may be on its way.
+  /// How long an answer may be on its way.
   static const Duration _late = Duration(milliseconds: 500);
 
   /// The work happens after a frame, in a microtask: between two frames, in the app's own zone. The
   /// frame is forced, so it comes also when nothing moves. An app that was held up for longer than
-  /// [timeout] does nothing: the agent was already told that it failed.
-  String _wrap(String program, String request, {required bool settle}) =>
+  /// what is [left] of the [timeout] does nothing: the agent was already told that it failed. The
+  /// app's own watch says so, since the clock of a phone may differ.
+  String _wrap(String program, String request, {required Duration left, required bool settle}) =>
       '''
 (() {
-  final since = Stopwatch()..start();
   final binding = WidgetsBinding.instance;
   void post(Map<String, Object?> data) =>
       binding.postEvent('$handsEvent', <String, Object?>{'request': '$request', ...data});
@@ -199,7 +203,7 @@ final class AppHandsClient {
   }
   still(() => binding
     ..addPostFrameCallback((_) => scheduleMicrotask(() {
-      if (since.elapsedMilliseconds > ${timeout.inMilliseconds}) return;
+      if (tools[2].elapsedMilliseconds > ${left.inMilliseconds}) return;
       try {
         $program
       } catch (error) {
