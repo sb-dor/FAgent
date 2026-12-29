@@ -1,5 +1,7 @@
 // ignore_for_file: avoid_classes_with_only_static_members
 
+import 'package:{{package}}/_core/utils/date_util.dart';
+
 /// Utility class for working with JSON.
 sealed class JsonUtil {
   /// Extracts a value from [json] and casts it to [T].
@@ -21,8 +23,7 @@ sealed class JsonUtil {
   /// [int] - [DateTime] format: seconds since epoch
   static DateTime? extractDateTimeOrNull(Map<String, Object?> json, String key) =>
       switch (json[key]) {
-        String value => DateTime.tryParse(value),
-        int value => DateTime.fromMillisecondsSinceEpoch(value * 1000),
+        final Object value when value is String || value is int => fromJsonDateTimeOrNull(value),
         _ => null,
       };
 }

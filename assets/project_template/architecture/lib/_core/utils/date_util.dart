@@ -22,6 +22,9 @@ DateTime fromJsonDateTime(Object json) =>
     (throw ArgumentError.value(json, 'json', 'Invalid DateTime value'));
 
 /// Restore the [DateTime] from a JSON value or return `null` if the value is `null`.
+///
+/// A number is seconds since the epoch, as servers and JWTs send it. This is the one place that
+/// decides it (`JsonUtil` reads dates here too): change it here for an API that sends milliseconds.
 DateTime? fromJsonDateTimeOrNull(Object? json) => switch (json) {
   // As [DateTimeFromJsonDecoder]: UTC for a `Z` suffix, local time for an offset.
   String s => switch (DateTime.tryParse(s)) {
@@ -29,7 +32,7 @@ DateTime? fromJsonDateTimeOrNull(Object? json) => switch (json) {
     final DateTime dateTime => s.endsWith('Z') ? dateTime.toUtc() : dateTime.toLocal(),
   },
   null => null,
-  int ms => DateTime.fromMillisecondsSinceEpoch(ms),
+  int seconds => DateTime.fromMillisecondsSinceEpoch(seconds * 1000),
   DateTime dt => dt,
   _ => throw ArgumentError.value(json, 'json', 'Invalid DateTime value'),
 };
