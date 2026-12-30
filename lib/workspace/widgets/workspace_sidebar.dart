@@ -5,7 +5,6 @@ import 'package:flutter_code_agent/_core/widget/selector_chip.dart';
 import 'package:flutter_code_agent/project_creation/widgets/creation_chip.dart';
 import 'package:flutter_code_agent/projects/controller/projects_controller.dart';
 import 'package:flutter_code_agent/projects/models/project.dart';
-import 'package:flutter_code_agent/sessions/controller/sessions_controller.dart';
 import 'package:flutter_code_agent/sessions/models/chat_session.dart';
 import 'package:flutter_code_agent/workspace/widgets/controllers/workspace_data_controller.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_chat_tile.dart';
@@ -16,9 +15,9 @@ import 'package:flutter_code_agent/workspace/widgets/workspace_sidebar_order.dar
 import 'package:flutter_code_agent/workspace/widgets/workspace_sidebar_row.dart';
 import 'package:material_ui/material_ui.dart';
 
-enum _ProjectAction { continueSession, reveal, settings, addToProject, remove }
+enum _ProjectAction { continueSession, archive, reveal, settings, addToProject, remove }
 
-enum _ChatAction { rename, fork, delete }
+enum _ChatAction { rename, fork, archive, delete }
 
 enum _AddProjectAction { openFolder, newFlutter, clone }
 
@@ -87,6 +86,11 @@ class _WorkspaceSidebarState extends State<WorkspaceSidebar> {
                 icon: Icons.call_split,
               ),
             AppMenuItem<_ChatAction>(
+              value: _ChatAction.archive,
+              title: session.isArchived ? localization.chatUnarchive : localization.chatArchive,
+              icon: session.isArchived ? Icons.unarchive_outlined : Icons.archive_outlined,
+            ),
+            AppMenuItem<_ChatAction>(
               value: _ChatAction.delete,
               title: localization.chatDelete,
               icon: Icons.delete_outline,
@@ -102,6 +106,10 @@ class _WorkspaceSidebarState extends State<WorkspaceSidebar> {
         setState(() => _renaming = session.id);
       case _ChatAction.fork:
         _scope.forkChat(session);
+      case _ChatAction.archive:
+        session.isArchived
+            ? _scope.chatActionsController.unarchive(session.id)
+            : _scope.chatActionsController.archive(session.id);
       case _ChatAction.delete:
         _scope.deleteChat(session).ignore();
       case null:
@@ -179,11 +187,7 @@ class _WorkspaceSidebarState extends State<WorkspaceSidebar> {
     if (projectsState is! Projects$CompletedState) return const SizedBox.shrink();
     if (projectsState.projects.isEmpty) return _Message(localization.noProjectsYet);
 
-    final sessions = switch (_scope.sessionsController.state) {
-      Sessions$CompletedState(:final sessions) => sessions,
-      _ => const <ChatSession>[],
-    };
-    final items = _items(projectsState.projects, sessions);
+    final items = _items(projectsState.projects, _scope.sidebarSessions);
     final selectedSession = _scope.dataController.sessionId;
     return ListView.builder(
       itemCount: items.length,
@@ -269,6 +273,14 @@ class _WorkspaceSidebarState extends State<WorkspaceSidebar> {
                 title: localization.sessionContinue,
                 icon: Icons.history,
               ),
+            if (_scope.hasArchive(project.id))
+              AppMenuItem<_ProjectAction>(
+                value: _ProjectAction.archive,
+                title: _scope.dataController.isArchiveOpen(project.id)
+                    ? localization.archiveHide
+                    : localization.archiveShow,
+                icon: Icons.archive_outlined,
+              ),
             AppMenuItem<_ProjectAction>(
               value: _ProjectAction.reveal,
               title: localization.showInFinder,
@@ -299,6 +311,8 @@ class _WorkspaceSidebarState extends State<WorkspaceSidebar> {
     switch (action) {
       case _ProjectAction.continueSession:
         _scope.continueSession(project).ignore();
+      case _ProjectAction.archive:
+        _scope.dataController.toggleArchive(project.id);
       case _ProjectAction.reveal:
         _scope.revealProject(project).ignore();
       case _ProjectAction.settings:

@@ -170,7 +170,8 @@ class _WorkspaceChatTileState extends State<WorkspaceChatTile> {
                             title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodyMedium,
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(color: widget.session.isArchived ? colors.muted : null),
                           )
                         : CallbackShortcuts(
                             bindings: <ShortcutActivator, VoidCallback>{
@@ -191,6 +192,15 @@ class _WorkspaceChatTileState extends State<WorkspaceChatTile> {
                             ),
                           ),
                   ),
+                  if (widget.session.isArchived && name == null) ...<Widget>[
+                    const SizedBox(width: 6),
+                    Icon(
+                      Icons.archive_outlined,
+                      size: 12,
+                      color: colors.muted,
+                      semanticLabel: localization.chatArchived,
+                    ),
+                  ],
                   if (widget.isInCopy && name == null) ...<Widget>[
                     const SizedBox(width: 6),
                     Icon(

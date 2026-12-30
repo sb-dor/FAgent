@@ -35,6 +35,7 @@ class WorkspaceDataController with ChangeNotifier {
   String? _section;
   RightPaneTab _paneTab = RightPaneTab.changes;
   final Set<int> _collapsedProjects = <int>{};
+  final Set<int> _openArchives = <int>{};
   final ValueNotifier<ChatHandle?> _chatHandle = ValueNotifier<ChatHandle?>(null);
   String? _selectedChangePath;
   ({String? itemId, int? projectId})? _skillsTarget;
@@ -94,6 +95,15 @@ class WorkspaceDataController with ChangeNotifier {
   /// Collapses project [projectId] in the sidebar, or expands it if it is collapsed.
   void toggleCollapsed(int projectId) {
     if (!_collapsedProjects.remove(projectId)) _collapsedProjects.add(projectId);
+    notifyListeners();
+  }
+
+  /// Whether the sidebar shows the archived chats of project [projectId]; until the window closes.
+  bool isArchiveOpen(int projectId) => _openArchives.contains(projectId);
+
+  /// Shows the archived chats of project [projectId] in the sidebar, or hides them again.
+  void toggleArchive(int projectId) {
+    if (!_openArchives.remove(projectId)) _openArchives.add(projectId);
     notifyListeners();
   }
 

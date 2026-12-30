@@ -2,7 +2,6 @@ import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:flutter_code_agent/_core/acp/session_event.dart';
 import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_config_widget.dart';
-import 'package:flutter_code_agent/initialization/models/dependencies.dart';
 import 'package:flutter_code_agent/workspace/widgets/controllers/workspace_data_controller.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_config_widget.dart';
 import 'package:flutter_test/flutter_test.dart';

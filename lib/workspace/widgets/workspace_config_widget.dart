@@ -886,19 +886,29 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     if (codeWorkspace?.tabs.mode == CodeViewMode.code) setCodeMode(CodeViewMode.both);
   });
 
+  /// The chats the sidebar shows: an archived one only when asked for, or while it is open.
+  List<ChatSession> get sidebarSessions => <ChatSession>[
+    for (final chat in _chats)
+      if (!chat.isArchived ||
+          chat.id == dataController.sessionId ||
+          dataController.isArchiveOpen(projectsController.projectOf(chat.projectId)))
+        chat,
+  ];
+
+  /// Whether project [projectId] has archived chats, in its copies too.
+  bool hasArchive(int projectId) => _chats.any(
+    (chat) => chat.isArchived && projectsController.projectOf(chat.projectId) == projectId,
+  );
+
   /// Opens the chat [step] places further in the sidebar (`-1` for the one before).
   void openNeighbourChat(int step) {
     final projects = switch (projectsController.state) {
       Projects$CompletedState(:final projects) => projects,
       _ => const <Project>[],
     };
-    final sessions = switch (sessionsController.state) {
-      Sessions$CompletedState(:final sessions) => sessions,
-      _ => const <ChatSession>[],
-    };
     final chats = sidebarChats(
       projects,
-      sessions,
+      sidebarSessions,
       collapsed: dataController.collapsedProjects,
       projectOf: projectsController.projectOf,
     );
@@ -1219,7 +1229,8 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
 
   void _onChatAction() {
     switch (chatActionsController.state) {
-      case ChatActions$DeletedState(:final sessionId):
+      case ChatActions$DeletedState(:final sessionId) ||
+          ChatActions$ArchivedState(:final sessionId):
         // The project stays selected: the chat area shows the pick-a-chat hint.
         if (dataController.sessionId == sessionId) dataController.selectSession(null);
       case ChatActions$BusyState():

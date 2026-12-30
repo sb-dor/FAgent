@@ -946,4 +946,83 @@ void main() {
       await disposeTestApp(tester, dependencies);
     });
   });
+
+  group('the archive', () {
+    Future<void> menu(WidgetTester tester, Finder target, String item, {int? buttons}) async {
+      await tester.tap(target, buttons: buttons ?? kSecondaryButton);
+      await settle(tester);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(item));
+      await settle(tester);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> project(WidgetTester tester, String item) =>
+        menu(tester, find.byTooltip('Project actions'), item, buttons: kPrimaryButton);
+
+    Finder tile(String title) =>
+        find.descendant(of: find.byType(WorkspaceChatTile), matching: find.text(title));
+
+    Future<(int, int)> pumpTwo(WidgetTester tester) async {
+      useWindow(tester, 1280, 800);
+      final ids = (await tester.runAsync(() async {
+        final shop = await addProject('shop');
+        return (await addChat(shop, 'Cart', minutes: 2), await addChat(shop, 'Menu', minutes: 1));
+      }))!;
+      await pumpSidebar(tester);
+      return ids;
+    }
+
+    testWidgets('takes a chat out of the list, and shows it when asked', (tester) async {
+      final (cart, _) = await pumpTwo(tester);
+      scopeOf(tester).openChat(1, cart);
+      await settle(tester);
+
+      await menu(tester, tile('Cart'), 'Archive');
+      expect(tile('Cart'), findsNothing);
+      expect(tile('Menu'), findsOneWidget);
+      expect(scopeOf(tester).dataController.sessionId, isNull);
+      expect(scopeOf(tester).dataController.projectId, 1);
+
+      await project(tester, 'Show archived chats');
+      expect(tile('Cart'), findsOneWidget);
+
+      await project(tester, 'Hide archived chats');
+      expect(tile('Cart'), findsNothing);
+
+      await project(tester, 'Show archived chats');
+      await menu(tester, tile('Cart'), 'Unarchive');
+      await tester.tapAt(const Offset(900, 400));
+      await settle(tester);
+      expect(tile('Cart'), findsOneWidget);
+      await disposeTestApp(tester, dependencies);
+    });
+
+    testWidgets('the menu of a project without archived chats does not offer them', (tester) async {
+      await pumpTwo(tester);
+      await tester.tap(find.byTooltip('Project actions'));
+      await settle(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('Project settings'), findsOneWidget);
+      expect(find.text('Show archived chats'), findsNothing);
+      await disposeTestApp(tester, dependencies);
+    });
+
+    testWidgets('an archived chat that is open is in the list', (tester) async {
+      final (cart, menuChat) = await pumpTwo(tester);
+      await menu(tester, tile('Cart'), 'Archive');
+      scopeOf(tester).openChat(1, cart);
+      await settle(tester);
+      expect(tile('Cart'), findsOneWidget);
+
+      scopeOf(tester).openChat(1, menuChat);
+      await settle(tester);
+      expect(tile('Cart'), findsNothing);
+      // ⌃Tab goes through what is listed.
+      scopeOf(tester).openNeighbourChat(1);
+      await settle(tester);
+      expect(scopeOf(tester).dataController.sessionId, menuChat);
+      await disposeTestApp(tester, dependencies);
+    });
+  });
 }
