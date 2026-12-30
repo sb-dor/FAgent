@@ -109,6 +109,17 @@ class ChatView {
     _ => false,
   };
 
+  /// The texts the user sent, the oldest first; one sent twice in a row is there once.
+  List<String> get sentTexts {
+    final texts = <String>[];
+    for (final item in items) {
+      if (item is! UserMessageItem) continue;
+      final text = item.text.trim();
+      if (text.isNotEmpty && text != texts.lastOrNull) texts.add(text);
+    }
+    return texts;
+  }
+
   /// The chat already has a message of the user, so its agent can no longer be changed.
   bool get agentLocked => items.any((item) => item is UserMessageItem);
 

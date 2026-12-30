@@ -234,6 +234,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                           suggestion: _settings?.settings.promptSuggestions ?? true
                                               ? view.suggestion
                                               : null,
+                                          history: () => view.sentTexts,
                                           onQueue: _scope.queue,
                                           onSend: _scope.send,
                                           onStop: _scope.stop,
@@ -265,6 +266,8 @@ class _ChatScreenState extends State<ChatScreen> {
                                             StateConsumer<AgentsController, AgentsState>(
                                               controller: _scope.agentsController,
                                               builder: (context, _, _) => ComposerToolbar(
+                                                modeChipKey: _scope.modeChip,
+                                                modelChipKey: _scope.modelChip,
                                                 agentName: agentDisplayName(
                                                   view.agentId,
                                                   _scope.agentsController.agents,

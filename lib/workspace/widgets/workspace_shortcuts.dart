@@ -7,7 +7,8 @@ import 'package:material_ui/material_ui.dart';
 /// {@template workspace_shortcuts}
 /// Window shortcuts: ⌘N starts a chat, ⌘K searches the chats, ⌃Tab and ⇧⌃Tab open the next and the
 /// previous one of the sidebar, ⌘1, ⌘2 and ⌘3 show the chat, both or the code, ⌘P opens a file by name while the code is shown, ⌘\ toggles the sidebar, ⌘J the right
-/// pane, ⌘, opens Settings, ⌘R hot reloads and ⇧⌘R hot restarts the running app (they do nothing
+/// pane, ⌘, opens Settings and ⌘/ its list of keys, ⇧⌘M and ⇧⌘I open the menus of the mode and the
+/// model of the chat, ⌘R hot reloads and ⇧⌘R hot restarts the running app (they do nothing
 /// while it is not running), and Esc leaves Skills or Settings for the chat.
 ///
 /// They are bound above the whole window, so they work while a text field has focus. Esc is bound
@@ -48,6 +49,12 @@ class WorkspaceShortcuts extends StatelessWidget {
               scope.runLink.restart,
           const SingleActivator(LogicalKeyboardKey.comma, meta: true): () =>
               scope.dataController.openView(WorkspaceView.settings),
+          const SingleActivator(LogicalKeyboardKey.slash, meta: true): () =>
+              scope.dataController.openView(WorkspaceView.settings, section: 'shortcuts'),
+          const SingleActivator(LogicalKeyboardKey.keyM, meta: true, shift: true): () =>
+              scope.dataController.chatHandle.value?.openModeMenu?.call(),
+          const SingleActivator(LogicalKeyboardKey.keyI, meta: true, shift: true): () =>
+              scope.dataController.chatHandle.value?.openModelMenu?.call(),
           if (scope.dataController.view != WorkspaceView.chat)
             const SingleActivator(LogicalKeyboardKey.escape): scope.dataController.backToChat,
         },

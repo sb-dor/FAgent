@@ -14,6 +14,8 @@ final class ChatHandle {
     required this.insertDraft,
     required this.focusComposer,
     this.hasDraft = _noDraft,
+    this.openModeMenu,
+    this.openModelMenu,
   });
 
   static bool _noDraft() => false;
@@ -33,4 +35,10 @@ final class ChatHandle {
 
   /// Whether the composer holds something that was not sent: it is lost when the chat closes.
   final ValueGetter<bool> hasDraft;
+
+  /// Opens the menu of the permission mode, if the chat has one.
+  final VoidCallback? openModeMenu;
+
+  /// Opens the menu of the model and its effort, if the chat has one.
+  final VoidCallback? openModelMenu;
 }

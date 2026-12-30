@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_code_agent/_core/localization/error_text.dart';
 import 'package:flutter_code_agent/_core/localization/generated/generated_localization.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
+import 'package:flutter_code_agent/_core/widget/selector_chip.dart';
 import 'package:flutter_code_agent/agents/controller/agents_controller.dart';
 import 'package:flutter_code_agent/agents/models/agent_info.dart';
 import 'package:flutter_code_agent/app_settings/data/app_settings_repository.dart';
@@ -189,6 +190,10 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
   late final ChatQueueRegistry _queues;
   final TextEditingController textController = TextEditingController();
   final FocusNode composerFocus = FocusNode();
+
+  /// The chips whose menus the window's shortcuts open.
+  final GlobalKey<SelectorChipState<String>> modeChip = GlobalKey<SelectorChipState<String>>();
+  final GlobalKey<SelectorChipState<String>> modelChip = GlobalKey<SelectorChipState<String>>();
 
   /// The answers being made to open questions, by request id; they outlive their cards, which the
   /// feed drops when they are scrolled away.
@@ -402,6 +407,8 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
               (textController.text.trim().isNotEmpty ||
                   images.value.isNotEmpty ||
                   files.value.isNotEmpty),
+          openModeMenu: () => modeChip.currentState?.open().ignore(),
+          openModelMenu: () => modelChip.currentState?.open().ignore(),
         ),
       );
     });

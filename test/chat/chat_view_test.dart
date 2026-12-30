@@ -19,6 +19,18 @@ void main() {
     );
   });
 
+  test('the sent texts have no empty ones and no repeats in a row', () {
+    final view = _view(SessionStatus.idle, const <ChatItem>[
+      UserMessageItem(1, text: 'one '),
+      AgentMessageItem(2, text: 'answer'),
+      UserMessageItem(3, text: 'one'),
+      UserMessageItem(4, text: ''),
+      UserMessageItem(5, text: 'two'),
+      UserMessageItem(6, text: 'one'),
+    ]);
+    expect(view.sentTexts, <String>['one', 'two', 'one']);
+  });
+
   test('settings change while the agent session is up', () {
     for (final status in SessionStatus.values) {
       final expected =
