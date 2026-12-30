@@ -36,11 +36,14 @@ class DiffView extends StatelessWidget {
     required this.path,
     required this.newText,
     this.oldText,
-    this.maxLines = 400,
+    this.maxLines = shownLines,
     this.lines,
     this.notes,
     super.key,
   });
+
+  /// How many lines are shown unless the caller says otherwise.
+  static const int shownLines = 400;
 
   /// File path (shown relative to its folder name).
   final String path;

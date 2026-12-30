@@ -103,4 +103,68 @@ void main() {
     expect(drafts.of(1), same(drafts.of(1)));
     expect(drafts.of(1), isNot(same(drafts.of(2))));
   });
+
+  group('a finding of the agent', () {
+    ChangeComment finding(int line, String text) => ChangeComment(
+      place: at(line),
+      excerpt: excerptOf(lines, line),
+      text: text,
+      isOfAgent: true,
+    );
+
+    test('is a comment with its mark, until the user changes it', () {
+      draft.addOfAgent(finding(1, 'Leaks'));
+      expect(draft.at(at(1))?.text, 'Leaks');
+      expect(draft.at(at(1))?.isOfAgent, isTrue);
+      expect(notified, 1);
+
+      draft
+        ..open(at(1), lines)
+        ..submit();
+      expect(draft.at(at(1))?.isOfAgent, isTrue);
+
+      draft.open(at(1), lines);
+      draft.field.text = 'Leaks the timer';
+      draft.submit();
+      expect(draft.at(at(1))?.isOfAgent, isFalse);
+    });
+
+    test('is added to what the user has said about the line', () {
+      draft.open(at(1), lines);
+      draft.field.text = 'Mine';
+      draft
+        ..submit()
+        ..addOfAgent(finding(1, 'Leaks'));
+      expect(draft.at(at(1))?.text, 'Mine\nLeaks');
+      expect(draft.at(at(1))?.isOfAgent, isFalse);
+    });
+
+    test('is there once when the agent says it again', () {
+      draft
+        ..addOfAgent(finding(1, 'Leaks'))
+        ..addOfAgent(finding(1, 'Leaks'))
+        ..addOfAgent(finding(1, 'And is slow'));
+      expect(draft.comments.single.text, 'Leaks\nAnd is slow');
+      expect(draft.comments.single.isOfAgent, isTrue);
+    });
+
+    test('does not get lost on the line that is being written', () {
+      draft.open(at(1), lines);
+      draft.field.text = 'Half a';
+      draft.addOfAgent(finding(1, 'Leaks'));
+      expect(draft.opened, at(1));
+      draft.submit();
+      expect(draft.at(at(1))?.text, 'Half a\nLeaks');
+      expect(draft.at(at(1))?.isOfAgent, isFalse);
+    });
+
+    test('stays when the user leaves the line without a comment', () {
+      draft
+        ..open(at(1), lines)
+        ..addOfAgent(finding(1, 'Leaks'))
+        ..close();
+      expect(draft.at(at(1))?.text, 'Leaks');
+      expect(draft.at(at(1))?.isOfAgent, isTrue);
+    });
+  });
 }

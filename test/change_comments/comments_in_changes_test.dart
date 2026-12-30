@@ -1,7 +1,10 @@
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_code_agent/_core/utils/line_diff.dart';
 import 'package:flutter_code_agent/_core/widget/diff_view.dart';
+import 'package:flutter_code_agent/change_comments/models/change_comment.dart';
+import 'package:flutter_code_agent/change_comments/models/find_line.dart';
 import 'package:flutter_code_agent/change_comments/widgets/controllers/change_comments_draft.dart';
 import 'package:flutter_code_agent/changes_pane/models/changed_file.dart';
 import 'package:flutter_code_agent/changes_pane/models/changes_entry.dart';
@@ -19,12 +22,14 @@ void main() {
   const other = '/p/lib/menu.dart';
   late ChangeCommentsDraft comments;
   late int sent;
+  late int reviews;
   TestGesture? mouse;
 
   setUp(() {
     mouse = null;
     comments = ChangeCommentsDraft();
     sent = 0;
+    reviews = 0;
   });
   tearDown(() => comments.dispose());
 
@@ -41,6 +46,7 @@ void main() {
     WidgetTester tester, {
     List<(String?, String)> diffs = const <(String?, String)>[('one\ntwo', 'one\nthree')],
     bool commentable = true,
+    VoidCallback? onReview,
   }) => tester.pumpWidget(
     testApp(
       ChangesView(
@@ -58,6 +64,7 @@ void main() {
         onOpenFile: (_) {},
         comments: commentable ? comments : null,
         onSendComments: () => sent++,
+        onReview: onReview,
       ),
     ),
   );
@@ -232,5 +239,51 @@ void main() {
     await tester.pump();
 
     expect(tester.takeException(), isNull);
+  });
+
+  Future<void> pumpFinding(WidgetTester tester, String before, String after, int line) async {
+    final changed = file(path, <(String?, String)>[(before, after)]);
+    comments.addOfAgent(
+      ChangeComment(
+        place: placeIn(changed, 0, line),
+        excerpt: excerptOf(LineDiff.compute(before, after), line),
+        text: 'Leaks',
+        isOfAgent: true,
+      ),
+    );
+    await pump(tester, diffs: <(String?, String)>[(before, after)]);
+  }
+
+  testWidgets('a finding of the agent has its mark', (tester) async {
+    useDesktopView(tester);
+    await pumpFinding(tester, 'one', 'two', 1);
+    expect(find.text('Leaks'), findsOneWidget);
+    expect(find.byTooltip('From the agent'), findsOneWidget);
+    expect(find.text('The line has changed since'), findsNothing);
+  });
+
+  testWidgets('a comment below the lines shown comes first', (tester) async {
+    useDesktopView(tester);
+    await pumpFinding(tester, '', List<String>.generate(450, (i) => 'line $i').join('\n'), 440);
+    expect(find.text('Leaks'), findsOneWidget);
+    expect(find.text('Further down than the lines shown here'), findsOneWidget);
+    expect(find.text('+line 440'), findsOneWidget);
+  });
+
+  testWidgets('a review can be asked for before there are comments', (tester) async {
+    useDesktopView(tester);
+    await pump(tester);
+    expect(find.text('Review'), findsNothing);
+
+    await pump(tester, onReview: () => reviews++);
+    await tester.tap(find.text('Review'));
+    expect(reviews, 1);
+    expect(find.text('To the message'), findsNothing);
+
+    await comment(tester, '+three', 'Rename');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(find.text('To the message'), findsOneWidget);
+    expect(find.text('Review'), findsOneWidget);
   });
 }

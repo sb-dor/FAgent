@@ -34,6 +34,7 @@ class ChangesView extends StatefulWidget {
     this.commit,
     this.comments,
     this.onSendComments,
+    this.onReview,
     this.onReveal,
     super.key,
   });
@@ -67,6 +68,9 @@ class ChangesView extends StatefulWidget {
 
   /// Puts the [comments] into the message; `null` while there is no message field.
   final VoidCallback? onSendComments;
+
+  /// Asks the agent to review the changes; `null` when there is nobody to ask, or nothing to review.
+  final VoidCallback? onReview;
 
   /// Shows the file with an absolute path in Finder.
   final ValueChanged<String>? onReveal;
@@ -174,9 +178,14 @@ class _ChangesViewState extends State<ChangesView> {
                   )
                 : ChangesDiffs(file: selected, lines: lines[selected.path]!, comments: comments),
           ),
-          if (comments != null && comments.comments.isNotEmpty) ...<Widget>[
+          if (comments != null &&
+              (comments.comments.isNotEmpty || widget.onReview != null)) ...<Widget>[
             Divider(height: 1, color: context.colors.border),
-            ChangeCommentsBar(count: comments.comments.length, onSend: widget.onSendComments),
+            ChangeCommentsBar(
+              count: comments.comments.length,
+              onSend: widget.onSendComments,
+              onReview: widget.onReview,
+            ),
           ],
         ],
       ),

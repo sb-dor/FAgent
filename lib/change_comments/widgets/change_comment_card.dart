@@ -13,12 +13,7 @@ import 'package:material_ui/material_ui.dart';
 /// {@endtemplate}
 class ChangeCommentCard extends StatelessWidget {
   /// {@macro change_comment_card}
-  const ChangeCommentCard({
-    required this.draft,
-    required this.place,
-    this.lineIsGone = false,
-    super.key,
-  });
+  const ChangeCommentCard({required this.draft, required this.place, this.aside, super.key});
 
   /// The comments of the chat.
   final ChangeCommentsDraft draft;
@@ -26,8 +21,8 @@ class ChangeCommentCard extends StatelessWidget {
   /// The line.
   final DiffPlace place;
 
-  /// The line is no longer in the diffs: the card shows the piece the comment was written on.
-  final bool lineIsGone;
+  /// Why the card does not stand below its line, which it then shows itself.
+  final String? aside;
 
   /// The card at [place], or `null` when nothing is said about that line.
   static ChangeCommentCard? maybe(ChangeCommentsDraft draft, DiffPlace place) =>
@@ -40,9 +35,9 @@ class ChangeCommentCard extends StatelessWidget {
     final colors = context.colors;
     final comment = draft.at(place);
     return Container(
-      margin: lineIsGone
-          ? const EdgeInsets.only(bottom: 8)
-          : const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      margin: aside == null
+          ? const EdgeInsets.symmetric(horizontal: 8, vertical: 4)
+          : const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
         color: colors.bg,
@@ -52,7 +47,7 @@ class ChangeCommentCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          if (lineIsGone) ..._goneLine(context, comment),
+          if (aside case final aside?) ..._line(context, aside, comment),
           if (draft.opened == place)
             _CommentField(draft: draft)
           else if (comment != null)
@@ -62,10 +57,10 @@ class ChangeCommentCard extends StatelessWidget {
     );
   }
 
-  List<Widget> _goneLine(BuildContext context, ChangeComment? comment) {
+  List<Widget> _line(BuildContext context, String aside, ChangeComment? comment) {
     final small = Theme.of(context).textTheme.bodySmall?.copyWith(color: context.colors.muted);
     return <Widget>[
-      Text(Localization.of(context).commentLineGone, style: small),
+      Text(aside, style: small),
       if (comment != null)
         Text(
           comment.excerpt.last.toString(),
@@ -99,6 +94,14 @@ class _Written extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
+        if (comment.isOfAgent)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, right: 6),
+            child: Tooltip(
+              message: localization.commentOfAgent,
+              child: Icon(Icons.smart_toy_outlined, size: 14, color: context.colors.muted),
+            ),
+          ),
         Expanded(
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 3),

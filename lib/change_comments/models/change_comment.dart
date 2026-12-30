@@ -31,6 +31,10 @@ final class DiffPlace {
   /// Index among the lines of the diff.
   final int line;
 
+  /// Another [line] of the same change.
+  DiffPlace at(int line) =>
+      DiffPlace(path: path, oldText: oldText, newText: newText, repeat: repeat, line: line);
+
   @override
   bool operator ==(Object other) =>
       other is DiffPlace &&
@@ -45,12 +49,17 @@ final class DiffPlace {
 }
 
 /// {@template change_comment}
-/// What the user says about a line of a change.
+/// What the user, or the agent that reviews, says about a line of a change.
 /// {@endtemplate}
 @immutable
 final class ChangeComment {
   /// {@macro change_comment}
-  const ChangeComment({required this.place, required this.excerpt, required this.text});
+  const ChangeComment({
+    required this.place,
+    required this.excerpt,
+    required this.text,
+    this.isOfAgent = false,
+  });
 
   /// The line.
   final DiffPlace place;
@@ -60,6 +69,9 @@ final class ChangeComment {
 
   /// The comment.
   final String text;
+
+  /// The agent wrote it, and the user has not changed it.
+  final bool isOfAgent;
 }
 
 /// How many lines of an excerpt come before its line.

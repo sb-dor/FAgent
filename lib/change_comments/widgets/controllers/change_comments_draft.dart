@@ -52,6 +52,23 @@ class ChangeCommentsDraft extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Adds what the agent has [found], below what the line has already.
+  void addOfAgent(ChangeComment found) {
+    final place = found.place;
+    String joined(String text) => text.trim().isEmpty ? found.text : '$text\n${found.text}';
+    final comment = _comments[place];
+    if (comment != null && comment.text.contains(found.text)) return;
+    _comments[place] = ChangeComment(
+      place: place,
+      excerpt: found.excerpt,
+      text: joined(comment?.text ?? ''),
+      isOfAgent: comment?.isOfAgent ?? true,
+    );
+    // What is being written replaces the comment once it is added; the caret stays where it is.
+    if (place == _opened) field.value = field.value.copyWith(text: joined(field.text));
+    notifyListeners();
+  }
+
   /// Adds the comment being written and closes the field. An empty one is not added, and deletes the
   /// comment there was.
   void submit() {
@@ -65,7 +82,15 @@ class ChangeCommentsDraft extends ChangeNotifier {
       final text = field.text.trim();
       text.isEmpty
           ? _comments.remove(place)
-          : _comments[place] = ChangeComment(place: place, excerpt: _excerpt, text: text);
+          : _comments[place] = ChangeComment(
+              place: place,
+              excerpt: _excerpt,
+              text: text,
+              isOfAgent: switch (_comments[place]) {
+                final comment? => comment.isOfAgent && comment.text == text,
+                null => false,
+              },
+            );
     }
     _close();
   }
