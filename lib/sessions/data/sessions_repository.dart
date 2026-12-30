@@ -91,10 +91,17 @@ final class SessionsRepositoryImpl implements ISessionsRepository {
   // The foreign keys cascade (`PRAGMA foreign_keys = ON`): the chat's events go with it.
   @override
   Future<void> delete(int sessionId) async {
-    if (_hub.opened(sessionId)?.status.value.isBusy ?? false) throw ChatBusyException(sessionId);
+    final beside = await (_database.select(
+      _database.sessionsTable,
+    )..where((s) => s.sideOf.equals(sessionId))).get();
+    // The side chats go with it, and their agents would write about chats that are gone.
+    final going = <int>[sessionId, for (final side in beside) side.id];
+    if (going.any((id) => _hub.opened(id)?.status.value.isBusy ?? false)) {
+      throw ChatBusyException(sessionId);
+    }
     await (_database.delete(_database.sessionsTable)..where((s) => s.id.equals(sessionId))).go();
     // A paused queue would otherwise stay forever and keep the quit question asking.
-    _queuedChats.discard(sessionId);
+    going.forEach(_queuedChats.discard);
   }
 
   @override

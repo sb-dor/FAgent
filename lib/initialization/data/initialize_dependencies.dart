@@ -66,6 +66,7 @@ import 'package:flutter_code_agent/prompt_sending/data/prompt_sending_repository
 import 'package:flutter_code_agent/pull_request/data/pull_request_repository.dart';
 import 'package:flutter_code_agent/pull_request_status/data/pull_request_status_repository.dart';
 import 'package:flutter_code_agent/session_context/data/session_context_repository.dart';
+import 'package:flutter_code_agent/side_chat/data/side_chat_repository.dart';
 import 'package:flutter_code_agent/skills/data/builtin_knowledge.dart';
 import 'package:flutter_code_agent/skills/data/chat_skills_repository.dart';
 import 'package:flutter_code_agent/skills/data/skills_repository.dart';
@@ -337,6 +338,15 @@ final Map<String, InitializationStep> _initializationSteps = <String, Initializa
   ),
   'Create chat fork repository': (dependencies) => dependencies.chatForkRepository =
       ChatForkRepositoryImpl(database: dependencies.database, hub: dependencies.agentHub),
+  'Create side chat repository': (dependencies) async {
+    final repository = dependencies.sideChatRepository = SideChatRepositoryImpl(
+      database: dependencies.database,
+      hub: dependencies.agentHub,
+      queuedChats: dependencies.chatQueues,
+      forks: dependencies.chatForkRepository,
+    );
+    await repository.deleteLeftovers();
+  },
   'Create agent sessions repository': (dependencies) => dependencies.agentSessionsRepository =
       AgentSessionsRepositoryImpl(database: dependencies.database, hub: dependencies.agentHub),
   // After the code views: a project with unsaved files is left alone.

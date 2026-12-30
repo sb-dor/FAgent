@@ -20,7 +20,7 @@ final class MemoryChatForkRepository implements IChatForkRepository {
   final List<(int, String)> forks = <(int, String)>[];
 
   @override
-  Future<int> fork(int sessionId, {required String title}) async {
+  Future<int> fork(int sessionId, {required String title, bool isAside = false}) async {
     forks.add((sessionId, title));
     await gate;
     if (error case final error?) throw error;
@@ -35,6 +35,7 @@ final class MemoryChatForkRepository implements IChatForkRepository {
             agentId: source.agentId,
             acpSessionId: const Value<String?>('fork'),
             title: Value<String>(title),
+            sideOf: Value<int?>(isAside ? sessionId : null),
           ),
         );
   }

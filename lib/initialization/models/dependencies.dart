@@ -43,6 +43,7 @@ import 'package:flutter_code_agent/project_trust/data/project_trust_repository.d
 import 'package:flutter_code_agent/pull_request/data/pull_request_repository.dart';
 import 'package:flutter_code_agent/pull_request_status/data/pull_request_status_repository.dart';
 import 'package:flutter_code_agent/session_context/data/session_context_repository.dart';
+import 'package:flutter_code_agent/side_chat/data/side_chat_repository.dart';
 import 'package:flutter_code_agent/skills/data/chat_skills_repository.dart';
 import 'package:flutter_code_agent/skills/data/skills_repository.dart';
 import 'package:flutter_code_agent/snippets/data/snippets_repository.dart';
@@ -119,6 +120,9 @@ class Dependencies {
 
   /// Copies chats.
   late final IChatForkRepository chatForkRepository;
+
+  /// Copies of chats for a side question.
+  late final ISideChatRepository sideChatRepository;
 
   /// What the agents say about the lines of the changes when they review them.
   late final IAgentCommentsRepository agentCommentsRepository;

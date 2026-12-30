@@ -50,6 +50,7 @@ import 'package:flutter_code_agent/project_trust/data/project_trust_repository.d
 import 'package:flutter_code_agent/prompt_sending/data/prompt_sending_repository.dart';
 import 'package:flutter_code_agent/pull_request/data/pull_request_repository.dart';
 import 'package:flutter_code_agent/pull_request_status/data/pull_request_status_repository.dart';
+import 'package:flutter_code_agent/side_chat/data/side_chat_repository.dart';
 import 'package:flutter_code_agent/skills/data/chat_skills_repository.dart';
 import 'package:flutter_code_agent/skills/data/skills_repository.dart';
 import 'package:flutter_code_agent/snippets/data/snippets_repository.dart';
@@ -251,6 +252,12 @@ Dependencies testDependencies({
             'rule:builtin:dart-style': '# dart-style\n',
           },
         );
+  dependencies.sideChatRepository = SideChatRepositoryImpl(
+    database: database,
+    hub: hub,
+    queuedChats: dependencies.chatQueues,
+    forks: dependencies.chatForkRepository,
+  );
   return dependencies
     // Every project has its rules: no test sees the offer unless it passes its own.
     ..projectRulesRepository = projectRulesRepository ?? FakeProjectRules(allHaveRules: true);
