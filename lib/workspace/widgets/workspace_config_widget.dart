@@ -352,7 +352,8 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
       ..addListener(_followSkills)
       ..addListener(_followRules)
       ..addListener(_draft.onSelectionChanged)
-      ..chatHandle.addListener(_draft.onHandleChanged);
+      ..chatHandle.addListener(_draft.onHandleChanged)
+      ..chatHandle.addListener(_giveWaitingRequest);
     _followCodeWorkspace();
     _followSelectedProject();
     _followSkills();
@@ -376,9 +377,17 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
   /// The log took a while: the request goes only into the chat it was made for.
   void _onCheckFix() {
     if (checkFixController.state case CheckFix$CompletedState(:final sessionId, :final request)) {
-      final chat = dataController.chatHandle.value;
-      if (chat?.sessionId == sessionId) chat!.insertDraft(request);
+      _waitingRequests[sessionId] = request;
+      _giveWaitingRequest();
     }
+  }
+
+  /// Requests that were written while another chat was open, by the chat they are for.
+  final Map<int, String> _waitingRequests = <int, String>{};
+
+  void _giveWaitingRequest() {
+    final chat = dataController.chatHandle.value;
+    if (_waitingRequests.remove(chat?.sessionId) case final request?) chat!.insertDraft(request);
   }
 
   @override
@@ -410,6 +419,7 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
       ..removeListener(_followRules)
       ..removeListener(_draft.onSelectionChanged)
       ..chatHandle.removeListener(_draft.onHandleChanged)
+      ..chatHandle.removeListener(_giveWaitingRequest)
       ..dispose();
     devicesController.removeListener(_chooseDefaultDevice);
     runController.removeListener(_chooseDefaultDevice);

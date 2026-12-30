@@ -52,6 +52,7 @@ void main() {
   late WorkspaceConfigWidgetState state;
   late List<Uri> opened;
   late List<String> drafts;
+  late int chatId;
 
   setUp(() {
     opened = <Uri>[];
@@ -73,6 +74,18 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
   }
+
+  ChatHandle handleOf(int chat, ValueChanged<String> insertDraft) => ChatHandle(
+    sessionId: chat,
+    view: ChatView(
+      sessionId: chat,
+      agentId: 'claude',
+      status: SessionStatus.idle,
+      items: const <ChatItem>[],
+    ),
+    insertDraft: insertDraft,
+    focusComposer: () {},
+  );
 
   Future<void> pump(WidgetTester tester) async {
     tester.view
@@ -101,20 +114,9 @@ void main() {
     state = WorkspaceConfigInhWidget.of(tester.element(find.byType(WorkspaceWidget)));
     await tester.tap(find.text('Chat').first);
     await settle(tester);
+    chatId = chat;
     state.dataController
-      ..publishChatHandle(
-        ChatHandle(
-          sessionId: chat,
-          view: ChatView(
-            sessionId: chat,
-            agentId: 'claude',
-            status: SessionStatus.idle,
-            items: const <ChatItem>[],
-          ),
-          insertDraft: drafts.add,
-          focusComposer: () {},
-        ),
-      )
+      ..publishChatHandle(handleOf(chat, drafts.add))
       ..selectPaneTab(RightPaneTab.changes);
     await settle(tester);
   }
@@ -152,6 +154,23 @@ void main() {
     await settle(tester);
     expect(drafts.single, contains('The check "test" of pull request #12 failed.'));
     expect(drafts.single, contains('Expected: 1'));
+    await disposeTestApp(tester, dependencies);
+  });
+
+  testWidgets('its request waits for the chat it was asked in', (tester) async {
+    await pump(tester);
+    final others = <String>[];
+    await tester.tap(find.text('Fix with the agent'));
+    state.dataController.publishChatHandle(handleOf(chatId + 1, others.add));
+    await settle(tester);
+    expect((drafts.length, others.length), (0, 0));
+
+    state.dataController.publishChatHandle(handleOf(chatId, drafts.add));
+    await settle(tester);
+    expect(drafts.single, contains('Expected: 1'));
+    state.dataController.publishChatHandle(handleOf(chatId, drafts.add));
+    await settle(tester);
+    expect((drafts.length, others.length), (1, 0));
     await disposeTestApp(tester, dependencies);
   });
 }
