@@ -25,6 +25,7 @@ import 'package:flutter_code_agent/app_run/widgets/run_arguments_dialog.dart';
 import 'package:flutter_code_agent/app_settings/controller/app_settings_controller.dart';
 import 'package:flutter_code_agent/app_settings/models/app_settings.dart';
 import 'package:flutter_code_agent/app_settings/widgets/app_settings_config_widget.dart';
+import 'package:flutter_code_agent/change_comments/controller/agent_comments_controller.dart';
 import 'package:flutter_code_agent/change_comments/widgets/controllers/change_comments_draft.dart';
 import 'package:flutter_code_agent/chat_fork/controller/chat_fork_controller.dart';
 import 'package:flutter_code_agent/chat_notifications/widgets/chat_notifications_listener.dart';
@@ -175,6 +176,9 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
   /// What the user said about the changes of every chat and did not send yet.
   final ChangeCommentsDrafts changeComments = ChangeCommentsDrafts();
 
+  /// Brings what the agents say when they review.
+  late final AgentCommentsController agentCommentsController;
+
   /// The run of the selected project and its ties to the selected chat.
   late final WorkspaceRunLink runLink;
 
@@ -247,6 +251,10 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
       repository: SessionCreationRepositoryImpl(database: dependencies.database),
     )..addListener(_onSessionCreated);
     sessionsController.watchAll();
+    agentCommentsController =
+        AgentCommentsController(repository: dependencies.agentCommentsRepository)
+          ..addListener(_onAgentComment)
+          ..watch();
     runIsPreview =
         dependencies.appRunRepository.isPreview || dependencies.devicesRepository.isPreview;
     devicesController = DevicesController(repository: dependencies.devicesRepository)..watch();
@@ -323,6 +331,12 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
   void _followClosingLabels() => Dependencies.of(context).codeViews.closingLabels.value =
       settingsController.settings.closingLabels;
 
+  void _onAgentComment() {
+    if (agentCommentsController.state case AgentComments$CompletedState(:final comment)) {
+      changeComments.of(comment.sessionId).addOfAgent(comment.comment);
+    }
+  }
+
   /// The log took a while: the request goes only into the chat it was made for.
   void _onCheckFix() {
     if (checkFixController.state case CheckFix$CompletedState(:final sessionId, :final request)) {
@@ -339,6 +353,7 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     pullRequestLink.dispose();
     pullRequestStatusController.dispose();
     checkFixController.dispose();
+    agentCommentsController.dispose();
     changeComments.dispose();
     gitChangesController.dispose();
     commitController.dispose();

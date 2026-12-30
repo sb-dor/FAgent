@@ -4,6 +4,7 @@ import 'package:flutter_code_agent/_core/widget/compact_button.dart';
 import 'package:flutter_code_agent/_core/widget/git_error.dart';
 import 'package:flutter_code_agent/branch_push/widgets/branch_push_dialog.dart';
 import 'package:flutter_code_agent/change_comments/models/change_comments_request.dart';
+import 'package:flutter_code_agent/change_comments/models/review_request.dart';
 import 'package:flutter_code_agent/changes_pane/models/changed_file.dart';
 import 'package:flutter_code_agent/changes_pane/models/changes_entry.dart';
 import 'package:flutter_code_agent/changes_pane/widgets/branch_bar.dart';
@@ -144,6 +145,9 @@ class _ChangesTabState extends State<ChangesTab> {
           : () => chat.insertDraft(
               changeCommentsRequest(comments.take(), projectRoot: project?.path ?? ''),
             ),
+      onReview: chat == null || !entries.any((entry) => entry.file.diffs.isNotEmpty)
+          ? null
+          : () => chat.insertDraft(reviewRequest),
     );
   }
 
