@@ -29,6 +29,9 @@ class ChangeCommentsDraft extends ChangeNotifier {
   /// How many comments the file [path] has.
   int countOf(String path) => _comments.keys.where((place) => place.path == path).length;
 
+  /// The files that have a comment, or get one now.
+  Set<String> get paths => <String>{for (final place in _comments.keys) place.path, ?_opened?.path};
+
   /// The lines of the file [path] that have a comment, or get one now.
   Set<DiffPlace> placesIn(String path) => <DiffPlace>{
     for (final place in _comments.keys)

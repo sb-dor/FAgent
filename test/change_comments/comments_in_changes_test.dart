@@ -47,14 +47,16 @@ void main() {
     List<(String?, String)> diffs = const <(String?, String)>[('one\ntwo', 'one\nthree')],
     bool commentable = true,
     VoidCallback? onReview,
+    List<ChangedFile>? files,
   }) => tester.pumpWidget(
     testApp(
       ChangesView(
         entries: mergeChanges(
-          <ChangedFile>[
-            file(path, diffs),
-            file(other, const <(String?, String)>[(null, 'new')]),
-          ],
+          files ??
+              <ChangedFile>[
+                file(path, diffs),
+                file(other, const <(String?, String)>[(null, 'new')]),
+              ],
           null,
           projectRoot: '/p',
         ),
@@ -171,6 +173,30 @@ void main() {
       tester.getTopLeft(find.text('Why?')).dy,
       lessThan(tester.getTopLeft(find.byType(DiffView)).dy),
     );
+  });
+
+  testWidgets('the comments of a file that is no longer changed stay in sight', (tester) async {
+    useDesktopView(tester);
+    await pump(tester);
+    await comment(tester, '-two', 'Keep it');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+
+    for (final files in <List<ChangedFile>>[
+      <ChangedFile>[
+        file(other, const <(String?, String)>[(null, 'new')]),
+      ],
+      const <ChangedFile>[],
+    ]) {
+      await pump(tester, files: files);
+      expect(find.textContaining('cart.dart'), findsOneWidget);
+      expect(find.text('Keep it'), findsOneWidget);
+      expect(find.text('The line has changed since'), findsOneWidget);
+      expect(find.text('1 comment'), findsOneWidget);
+    }
+
+    comments.clear();
+    await tester.pump();
+    expect(find.textContaining('cart.dart'), findsNothing);
   });
 
   testWidgets('the same change made twice has its own comments', (tester) async {

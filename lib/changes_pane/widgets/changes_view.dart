@@ -101,7 +101,7 @@ class _ChangesViewState extends State<ChangesView> {
   Widget _build(BuildContext context) {
     final localization = Localization.of(context);
     final comments = widget.comments;
-    final entries = widget.entries;
+    final entries = _withCommented(widget.entries, comments);
     final commit = widget.commit;
     if (entries.isEmpty) {
       final empty = EmptyState(
@@ -191,6 +191,21 @@ class _ChangesViewState extends State<ChangesView> {
       ),
     );
   }
+}
+
+/// [entries], and a row for every other file with [comments]: one that was committed or reverted since.
+List<ChangesEntry> _withCommented(List<ChangesEntry> entries, ChangeCommentsDraft? comments) {
+  final listed = <String>{for (final entry in entries) entry.file.path};
+  final gone = <String>{...?comments?.paths}.difference(listed);
+  if (gone.isEmpty) return entries;
+  return <ChangesEntry>[
+    ...entries,
+    for (final path in gone)
+      ChangesEntry(
+        file: ChangedFile(path: path, status: ChangedFile.edited, diffs: const []),
+        ofChat: true,
+      ),
+  ];
 }
 
 /// `+N −M` over [diffs]; `null` without any.
