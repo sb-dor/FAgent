@@ -112,6 +112,23 @@ Thanks
     expect(text, contains('See lib/a.dart, ., ~/shop2/b and ~/.zshrc; file://c. Not /Users/anna.'));
   });
 
+  test('nor does it in the name of a folder made of its path', () {
+    final text = markdown(<ChatItem>[
+      const AgentMessageItem(
+        1,
+        text: 'Read /Users/ann/.claude/projects/-Users-ann-shop/memory/MEMORY.md and -Users-anna.',
+      ),
+    ]);
+    expect(text, contains('Read ~/.claude/projects/~-shop/memory/MEMORY.md and -Users-anna.'));
+  });
+
+  test('a longer path that has a folder in it stays a path', () {
+    final text = markdown(<ChatItem>[
+      const AgentMessageItem(1, text: 'See /Users/ann/shop.bak/x and /backup/Users/ann/shop/y.'),
+    ]);
+    expect(text, contains('See ~/shop.bak/x and /backup/~/shop/y.'));
+  });
+
   test('images of a message are told of', () {
     expect(
       markdown(<ChatItem>[
@@ -170,6 +187,7 @@ Thanks
     expect(markdownFileName('Fix: cart/menu?'), 'Fix cart menu.md');
     expect(markdownFileName('  '), 'chat.md');
     expect(markdownFileName('.hidden'), 'hidden.md');
+    expect(markdownFileName('/Users/ann/x fix', home: '/Users/ann'), '~ x fix.md');
     expect(markdownFileName('я' * 200).length, lessThan(90));
   });
 }

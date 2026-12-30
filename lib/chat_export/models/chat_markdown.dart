@@ -32,9 +32,10 @@ String chatMarkdown(
   return _withoutFolders(page.toString(), projectRoot: projectRoot, home: home);
 }
 
-/// [title] as the name of a Markdown file.
-String markdownFileName(String title) {
-  final name = title
+/// [title] as the name of a Markdown file, without the name of the user when it names a folder in
+/// their [home].
+String markdownFileName(String title, {String? home}) {
+  final name = _withoutHome(title, home)
       .replaceAll(RegExp(r'[/\\:*?"<>|\x00-\x1f]'), ' ')
       .replaceAll(RegExp(r'\s+'), ' ')
       .replaceFirst(RegExp(r'^[\s.]+'), '')
@@ -43,12 +44,25 @@ String markdownFileName(String title) {
 }
 
 String _withoutFolders(String text, {required String projectRoot, String? home}) {
-  // What a folder ends with: not a letter of a longer name (`/work/shop` in `/work/shop2`).
-  String replace(String text, String folder, String itself, String inside) => text
-      .replaceAll('$folder/', inside)
-      .replaceAll(RegExp('${RegExp.escape(folder)}(?![\\w-])'), itself);
-  final relative = replace(text, projectRoot, '.', '');
-  return home == null || home.length < 2 ? relative : replace(relative, home, '~', '~/');
+  // Not a part of a longer path or name: `/work/shop` in `/old/work/shop`, `/work/shop2` and
+  // `/work/shop.bak`.
+  final root = '(?<![\\w.-])${RegExp.escape(projectRoot)}';
+  final relative = text
+      .replaceAll(RegExp('$root/'), '')
+      .replaceAll(RegExp('$root(?![\\w-]|\\.\\w)'), '.');
+  return _withoutHome(relative, home);
+}
+
+/// [text] with `~` for the [home] folder. Also where it is a part of a longer path, or of a name made
+/// of a path with dashes, as Claude Code names its folders: it has the name of the user.
+String _withoutHome(String text, String? home) {
+  if (home == null || home.length < 2) return text;
+  final folder = RegExp.escape(home);
+  final dashed = RegExp.escape(home.replaceAll(RegExp('[^A-Za-z0-9]'), '-'));
+  return text
+      .replaceAll(RegExp('(?<![\\w.-])$folder(?![\\w-])'), '~')
+      .replaceAll(RegExp('$folder(?![\\w-])'), '/~')
+      .replaceAll(RegExp('$dashed(?![A-Za-z0-9])'), '~');
 }
 
 /// Puts the parts of the page together, with a blank line between them.

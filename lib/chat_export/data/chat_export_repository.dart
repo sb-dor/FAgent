@@ -30,6 +30,9 @@ abstract interface class IChatExportRepository {
   /// Chat [sessionId] as a page of Markdown.
   Future<String> markdown(int sessionId, ExportNames names);
 
+  /// The name of a file for the chat named [title].
+  String fileName(String title);
+
   /// Writes [text] to the file at [path], in place of what is there.
   Future<void> save(String path, String text);
 }
@@ -63,6 +66,9 @@ final class ChatExportRepositoryImpl implements IChatExportRepository {
       home: _home,
     );
   }
+
+  @override
+  String fileName(String title) => markdownFileName(title, home: _home);
 
   @override
   Future<void> save(String path, String text) => File(path).writeAsString(text);

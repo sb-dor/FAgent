@@ -30,7 +30,6 @@ import 'package:flutter_code_agent/change_comments/controller/agent_comments_con
 import 'package:flutter_code_agent/change_comments/widgets/controllers/change_comments_draft.dart';
 import 'package:flutter_code_agent/chat_export/controller/chat_export_controller.dart';
 import 'package:flutter_code_agent/chat_export/data/chat_export_repository.dart';
-import 'package:flutter_code_agent/chat_export/models/chat_markdown.dart';
 import 'package:flutter_code_agent/chat_fork/controller/chat_fork_controller.dart';
 import 'package:flutter_code_agent/chat_notifications/widgets/chat_notifications_listener.dart';
 import 'package:flutter_code_agent/chat_search/widgets/chat_search_dialog.dart';
@@ -1294,7 +1293,7 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
   Future<void> saveChat(ChatSession chat) async {
     final names = _exportNames(chat);
     final path = await pickSavePath(
-      markdownFileName(chat.title.isEmpty ? names.untitled : chat.title),
+      chatExportController.fileName(chat.title.isEmpty ? names.untitled : chat.title),
     );
     if (path != null && mounted) chatExportController.save(chat.id, names, path);
   }

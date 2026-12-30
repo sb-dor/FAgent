@@ -34,6 +34,9 @@ final class ChatExportController extends StateController<ChatExportState>
 
   final IChatExportRepository _repository;
 
+  /// The name of a file for the chat named [title].
+  String fileName(String title) => _repository.fileName(title);
+
   /// Makes the page of chat [sessionId] to copy.
   void copy(int sessionId, ExportNames names) =>
       _make(() async => ChatExportState.ready(await _repository.markdown(sessionId, names)));
