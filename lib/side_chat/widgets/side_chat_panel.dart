@@ -20,7 +20,7 @@ class SideChatPanel extends StatelessWidget {
   /// Closes and deletes it.
   final VoidCallback onClose;
 
-  static const double _maxWidth = 560;
+  static const double _maxWidth = 480;
 
   @override
   Widget build(BuildContext context) {
@@ -31,7 +31,7 @@ class SideChatPanel extends StatelessWidget {
     return Align(
       alignment: Alignment.centerRight,
       child: Padding(
-        padding: const EdgeInsets.all(8),
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 16),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: _maxWidth),
           child: DecoratedBox(
