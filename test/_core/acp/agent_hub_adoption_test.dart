@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:dart_acp_sdk/dart_acp_sdk.dart' show JsonRpcRequestException, McpServer;
 import 'package:drift/drift.dart' show Value;
@@ -7,6 +8,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_code_agent/_core/acp/agent_connection.dart';
 import 'package:flutter_code_agent/_core/acp/agent_definition.dart';
 import 'package:flutter_code_agent/_core/acp/agent_hub.dart';
+import 'package:flutter_code_agent/_core/acp/prompt_images.dart';
 import 'package:flutter_code_agent/_core/acp/session_context.dart';
 import 'package:flutter_code_agent/_core/acp/session_event.dart';
 import 'package:flutter_code_agent/_core/acp/session_status.dart';
@@ -168,6 +170,46 @@ void main() {
     expect(rows.map((row) => row.seq), live.store.events.map((event) => event.seq));
     expect(rows.length, greaterThan(2));
     expect(live.store.events.map((event) => event.seq).toSet(), hasLength(rows.length));
+  });
+
+  test('the images of an adopted session are kept as thumbnails', () async {
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder).drawRect(
+      const ui.Rect.fromLTWH(0, 0, 1000, 500),
+      ui.Paint()..color = const ui.Color(0xFF336699),
+    );
+    final picture = await recorder.endRecording().toImage(1000, 500);
+    final bytes = (await picture.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
+    final hub = newHub(
+      agentEnvironment: <String, String>{'FAKE_AGENT_REPLAYED_IMAGE': base64Encode(bytes)},
+    );
+    final chat = await newChat();
+    await hub.adopt('old', into: chat);
+
+    final live = await hub.session(chat);
+    await live.store.flush();
+    expect(live.store.events.map((event) => event.kind), <String>[
+      SessionEventKind.prompt,
+      'agent_message_chunk',
+    ]);
+    final blocks = live.store.events.first.payload['prompt']! as List<Object?>;
+    final image = (blocks.last! as Map<Object?, Object?>).cast<String, Object?>();
+    expect(isJournaledThumbnail(image), isTrue);
+    final codec = await ui.instantiateImageCodec(base64Decode(image['data']! as String));
+    expect((await codec.getNextFrame()).image.width, 256);
+  });
+
+  test('an image that cannot be read is kept as the agent sent it', () async {
+    final hub = newHub(
+      agentEnvironment: <String, String>{
+        'FAKE_AGENT_REPLAYED_IMAGE': base64Encode(<int>[1, 2]),
+      },
+    );
+    final chat = await newChat();
+    await hub.adopt('old', into: chat);
+    final events = (await hub.session(chat)).store.events;
+    expect(events, hasLength(2));
+    expect('${events.first.payload}', contains(base64Encode(<int>[1, 2])));
   });
 
   test('its first message brings the rules it has not seen', () async {

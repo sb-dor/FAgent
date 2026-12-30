@@ -1258,6 +1258,8 @@ final class AgentHub {
         ),
         systemPrompt: context.systemPrompt,
       ).timeout(setupTimeout);
+      // While it still counts as loading: what the agent says now belongs to the history too.
+      if (live.replayed case final replayed?) await shrinkReplayedImages(replayed);
       live.configOptions.value = _objects(_plain(response.toJson())['configOptions']);
       if (live.status.value == SessionStatus.loading) _move(live, SessionStatus.idle);
       return context;

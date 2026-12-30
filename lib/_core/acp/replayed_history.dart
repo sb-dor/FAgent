@@ -1,4 +1,8 @@
+import 'dart:convert';
+
+import 'package:flutter_code_agent/_core/acp/prompt_images.dart';
 import 'package:flutter_code_agent/_core/acp/session_event.dart';
+import 'package:flutter_code_agent/_core/utils/image_thumbnail.dart';
 
 /// A `session/update` the agent sent while it loaded a session: its kind and the whole message.
 typedef ReplayedFrame = ({String kind, Map<String, Object?> message});
@@ -51,6 +55,58 @@ List<SessionEvent> replayedHistory(Iterable<ReplayedFrame> frames, {required Dat
     }
   }
   return events;
+}
+
+/// Puts thumbnails in place of the images of the user's messages in [frames], as the journal keeps
+/// the images of the app's own prompts. An image that cannot be read stays as it is.
+///
+/// [frames] may get more frames meanwhile; those are looked at too.
+Future<void> shrinkReplayedImages(List<ReplayedFrame> frames) async {
+  for (var i = 0; i < frames.length; i++) {
+    final (:kind, :message) = frames[i];
+    if (kind != 'user_message_chunk') continue;
+    if (message case {
+      'params':
+          {
+            'update':
+                {
+                  'content':
+                      {'type': 'image', 'data': final String data} &&
+                      final Map<Object?, Object?> block,
+                } &&
+                final Map<Object?, Object?> update,
+          } &&
+          final Map<Object?, Object?> params,
+    }) {
+      final String thumbnail;
+      try {
+        thumbnail = base64Encode(await imageThumbnail(base64Decode(data)));
+      } on Object {
+        continue;
+      }
+      frames[i] = (
+        kind: kind,
+        message: <String, Object?>{
+          ...message,
+          'params': <String, Object?>{
+            ...params.cast<String, Object?>(),
+            'update': <String, Object?>{
+              ...update.cast<String, Object?>(),
+              'content': promptBlockForJournal(<String, Object?>{
+                ...block.cast<String, Object?>(),
+                '_meta': <String, Object?>{
+                  kAppMetaKey: <String, Object?>{
+                    'thumbnail': thumbnail,
+                    'thumbnailMimeType': 'image/png',
+                  },
+                },
+              }),
+            },
+          },
+        },
+      );
+    }
+  }
 }
 
 /// The Claude adapter also echoes what the agent told a subagent.

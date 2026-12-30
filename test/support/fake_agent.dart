@@ -48,7 +48,8 @@
 //                 <out> output tokens, as the Claude, Codex and Gemini adapters send it (an
 //                 unstable ACP field the SDK's PromptResponse drops)
 // Run with `--cli auth login <method>` it prints a line and exits 0 (login).
-// session/load replays one user and one agent message for the loaded session;
+// session/load replays one user and one agent message for the loaded session, with
+// FAKE_AGENT_REPLAYED_IMAGE (base64 of a PNG) the image is part of the user's message;
 // loading the id `missing` fails with -32002 like the real adapter.
 // Sessions have a `mode` select option (default, acceptEdits, bypassPermissions)
 // that session/set_config_option changes, plus a `model` select (m1, m2, bad, slow,
@@ -357,6 +358,18 @@ Future<void> main(List<String> arguments) async {
                 ),
               ),
             );
+            if (Platform.environment['FAKE_AGENT_REPLAYED_IMAGE'] case final image?) {
+              await context.client.updateSession(
+                SessionNotification(
+                  sessionId: session,
+                  update: SessionUpdateUserMessageChunk(
+                    ContentChunk(
+                      content: ContentBlockImage(ImageContent(data: image, mimeType: 'image/png')),
+                    ),
+                  ),
+                ),
+              );
+            }
             await say(context.client, session, 'earlier answer');
             if (session.value.startsWith('bypass')) modes[session.value] = 'bypassPermissions';
             return LoadSessionResponse.fromJson(<String, Object?>{
