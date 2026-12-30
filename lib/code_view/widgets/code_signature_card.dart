@@ -4,10 +4,10 @@ import 'package:flutter_code_agent/_core/dart_analysis/models/dart_signature.dar
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_text.dart';
 import 'package:flutter_code_agent/_core/design/markdown_style.dart';
+import 'package:flutter_code_agent/_core/widget/app_markdown.dart';
 import 'package:flutter_code_agent/code_view/controller/code_signature_controller.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_caret_place.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_hover_card.dart';
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:re_editor/re_editor.dart';
 
@@ -57,7 +57,7 @@ class CodeSignatureCard extends StatelessWidget {
             if (signature.documentation case final documentation?)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
-                child: MarkdownBody(
+                child: AppMarkdown(
                   data: documentation,
                   styleSheet: appMarkdownStyle(context).copyWith(
                     p: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.text),

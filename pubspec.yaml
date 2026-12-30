@@ -51,6 +51,8 @@ dependencies:
   freezed_annotation: ^3.1.0
   intl: any
   l: ^5.0.1
+  # The elements flutter_markdown_plus gives to its builders.
+  markdown: ^7.3.1
   material_ui: ^1.11.1
   mcp_dart: ^2.4.3
   meta: ^1.19.0

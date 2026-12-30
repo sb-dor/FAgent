@@ -1,8 +1,8 @@
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_text.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
-import 'package:flutter_code_agent/_core/design/markdown_style.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
+import 'package:flutter_code_agent/_core/widget/app_markdown.dart';
 import 'package:flutter_code_agent/chat/models/chat_item.dart';
 import 'package:flutter_code_agent/chat/models/mention_spans.dart';
 import 'package:flutter_code_agent/chat/widgets/expandable_row.dart';
@@ -17,7 +17,6 @@ import 'package:flutter_code_agent/question_request/widgets/question_card.dart';
 import 'package:flutter_code_agent/skills/models/chat_skills.dart';
 import 'package:flutter_code_agent/turn_files/widgets/turn_files_card.dart';
 import 'package:flutter_code_agent/turn_restore/widgets/restored_files_card.dart';
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// {@template chat_item_view}
@@ -128,11 +127,7 @@ class ChatItemView extends StatelessWidget {
           ),
         ),
       ),
-      AgentMessageItem(:final text) => MarkdownBody(
-        data: text,
-        selectable: true,
-        styleSheet: appMarkdownStyle(context),
-      ),
+      AgentMessageItem(:final text) => AppMarkdown(data: text, selectable: true),
       AgentThoughtItem(:final text, :final duration) => ExpandableRow(
         bordered: false,
         header: Row(

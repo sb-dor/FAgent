@@ -2,9 +2,10 @@ import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_text.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
 import 'package:flutter_code_agent/_core/design/markdown_style.dart';
+import 'package:flutter_code_agent/_core/widget/app_markdown.dart';
+import 'package:flutter_code_agent/_core/widget/highlighted_code.dart';
 import 'package:flutter_code_agent/code_view/controller/code_navigation_controller.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_diagnostic_spans.dart';
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Splits hover [markdown] into its first fenced `dart` block (the declaration) and the rest (the
@@ -77,13 +78,14 @@ class CodeHoverCard extends StatelessWidget {
                 if (doc?.declaration case final declaration?)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 6),
-                    child: Text(
-                      declaration,
-                      style: AppText.mono(context, size: 12).copyWith(color: colors.text),
+                    child: HighlightedCode(
+                      code: declaration,
+                      language: 'dart',
+                      style: AppText.mono(context),
                     ),
                   ),
                 if (doc != null && doc.docs.isNotEmpty)
-                  MarkdownBody(
+                  AppMarkdown(
                     data: doc.docs,
                     styleSheet: appMarkdownStyle(context).copyWith(
                       p: small,
