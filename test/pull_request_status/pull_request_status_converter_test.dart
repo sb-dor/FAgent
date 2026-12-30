@@ -114,6 +114,21 @@ void main() {
     expect(status.count(CheckState.passed), 2);
   });
 
+  test('a check that waits to run again is not the old result', () {
+    final status = converter.convert(
+      request(<Object?>[
+        run('test', status: 'QUEUED', conclusion: '', started: '0001-01-01T00:00:00Z'),
+        run('test', conclusion: 'FAILURE'),
+        run('lint', conclusion: 'FAILURE'),
+        run('lint', status: 'QUEUED', conclusion: '', started: ''),
+      ]),
+    );
+    expect(status.checks.map((check) => (check.name, check.state)), <(String, CheckState)>[
+      ('test', CheckState.running),
+      ('lint', CheckState.running),
+    ]);
+  });
+
   test('what is missing or odd does not throw', () {
     final status = converter.convert(<String, Object?>{
       'number': 1,

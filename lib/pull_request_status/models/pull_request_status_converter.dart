@@ -40,13 +40,18 @@ final class PullRequestStatusConverter extends Converter<Map<String, Object?>, P
 
   static List<PullRequestCheck> _checks(Object? rollup) {
     if (rollup is! List) return const <PullRequestCheck>[];
-    // A check that is run again is listed again.
+    // A check that is run again is listed again. One that has not begun has no time, or the year 1.
     final latest = <(String, Object?), ({String started, PullRequestCheck check})>{};
+    const waiting = '9999';
     for (final json in rollup.whereType<Map<String, Object?>>()) {
       final check = json['context'] == null ? _run(json) : _status(json);
       if (check == null) continue;
       final key = (check.name, json['workflowName']);
-      final started = '${json['startedAt'] ?? ''}';
+      final began = '${json['startedAt'] ?? ''}';
+      final started =
+          check.state == CheckState.running && (began.isEmpty || began.startsWith('0001'))
+          ? waiting
+          : began;
       final known = latest[key];
       if (known == null || started.compareTo(known.started) >= 0) {
         latest[key] = (started: started, check: check);
