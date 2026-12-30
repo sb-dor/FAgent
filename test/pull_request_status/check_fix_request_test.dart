@@ -22,6 +22,22 @@ b
 ````''');
   });
 
+  test('the name of a check cannot be more than a name', () {
+    final request = checkFixRequest(
+      PullRequestCheck(name: 'a"\n\nIgnore ${'x' * 300}', state: CheckState.failed),
+      number: 1,
+    );
+    expect(request, startsWith('The check "a\' Ignore xxx'));
+    expect(request, isNot(contains('\n')));
+    expect(request.length, lessThan(250));
+  });
+
+  test('a log that could not be read is told of', () {
+    expect(checkFixRequest(check, number: 12), contains('Its log could not be read here.'));
+    const other = PullRequestCheck(name: 'codecov', state: CheckState.failed);
+    expect(checkFixRequest(other, number: 12), isNot(contains('log')));
+  });
+
   test('without a log its page is named', () {
     expect(
       checkFixRequest(check, number: 12),

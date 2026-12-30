@@ -15,7 +15,11 @@ String changeCommentsRequest(List<ChangeComment> comments, {required String proj
     'Comments on your changes. Each is about the last line of the piece of the diff above it.',
     for (final MapEntry(key: path, value: comments) in files.entries)
       <String>[
-        '`${projectRoot.isNotEmpty && p.isWithin(projectRoot, path) ? p.relative(path, from: projectRoot) : path}`',
+        inlineCode(
+          projectRoot.isNotEmpty && p.isWithin(projectRoot, path)
+              ? p.relative(path, from: projectRoot)
+              : path,
+        ),
         comments.map(_written).join('\n\n'),
       ].join('\n'),
   ].join('\n\n');

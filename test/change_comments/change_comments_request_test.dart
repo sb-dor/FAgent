@@ -41,6 +41,13 @@ Why x?''');
     expect(request.indexOf('Second'), lessThan(request.indexOf('Other')));
   });
 
+  test('a path of any letters is one piece of code', () {
+    final request = changeCommentsRequest(<ChangeComment>[
+      comment('/p/a`b\nc.dart', '', 'one', 0, 'First'),
+    ], projectRoot: '/p');
+    expect(request, contains('\n\n``a`b c.dart``\n'));
+  });
+
   test('code with fences of its own does not end the block', () {
     final request = changeCommentsRequest(<ChangeComment>[
       comment('/p/README.md', '', '````dart\nmain();', 1, 'Shorter'),
