@@ -25,6 +25,13 @@ class SessionsTable extends Table {
   /// then (a chat in that mode does not accept prompts).
   DateTimeColumn get bypassAllowedAt => dateTime().nullable()();
 
+  /// When the user put the chat away; `null` for one in the sidebar.
+  DateTimeColumn get archivedAt => dateTime().nullable()();
+
+  /// The chat a side question is asked beside: this one is a fork of it that no list shows.
+  IntColumn get sideOf =>
+      integer().nullable().references(SessionsTable, #id, onDelete: KeyAction.cascade)();
+
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
