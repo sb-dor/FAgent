@@ -62,6 +62,9 @@ final class FileTreeController extends StateController<FileTreeState>
   });
 
   final ICodeFilesRepository _files;
+
+  /// Absolute path of the folder.
+  String get root => _root;
   final String _root;
   final Stream<FileChange> _changes;
   StreamSubscription<FileChange>? _subscription;

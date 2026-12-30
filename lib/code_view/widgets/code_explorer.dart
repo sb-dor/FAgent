@@ -3,14 +3,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
-import 'package:flutter_code_agent/_core/widget/app_menu.dart';
+import 'package:flutter_code_agent/_core/widget/path_menu.dart';
 import 'package:flutter_code_agent/code_view/controller/file_tree_controller.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// {@template code_explorer}
 /// The project's folders and files: one flat list of the visible rows, so a folder with thousands
 /// of entries scrolls smoothly. A click opens a file or opens and closes a folder; the context menu
-/// opens the entry in the system's default app.
+/// opens the entry in the system's default app, shows it in Finder and copies its path.
 /// {@endtemplate}
 class CodeExplorer extends StatelessWidget {
   /// {@macro code_explorer}
@@ -18,6 +18,7 @@ class CodeExplorer extends StatelessWidget {
     required this.tree,
     required this.onOpenFile,
     required this.onOpenExternally,
+    this.onReveal,
     this.filesWithErrors,
     super.key,
   });
@@ -33,6 +34,9 @@ class CodeExplorer extends StatelessWidget {
 
   /// Called with the absolute path chosen in the context menu.
   final ValueChanged<String> onOpenExternally;
+
+  /// Shows the absolute path chosen in the context menu in Finder.
+  final ValueChanged<String>? onReveal;
 
   /// Indent per folder level.
   static const double indent = 12;
@@ -70,7 +74,17 @@ class CodeExplorer extends StatelessWidget {
                 final node = rows[index].node;
                 node.isDirectory ? tree.toggle(node.path) : onOpenFile(node.path);
               },
-              onOpenExternally: () => onOpenExternally(rows[index].node.path),
+              onMenu: (position) {
+                final path = rows[index].node.path;
+                showPathMenu(
+                  context: context,
+                  position: position,
+                  path: path,
+                  root: tree.root,
+                  onOpenExternally: () => onOpenExternally(path),
+                  onReveal: onReveal == null ? null : () => onReveal!(path),
+                ).ignore();
+              },
             ),
           ),
         ),
@@ -86,34 +100,16 @@ class _Row extends StatelessWidget {
   const _Row({
     required this.row,
     required this.onTap,
-    required this.onOpenExternally,
+    required this.onMenu,
     this.hasErrors = false,
   });
 
   final FileTreeRow row;
   final bool hasErrors;
   final VoidCallback onTap;
-  final VoidCallback onOpenExternally;
 
-  Future<void> _menu(BuildContext context, Offset position) async {
-    final choice = await showAppMenu<bool>(
-      context: context,
-      anchor: Rect.fromLTWH(position.dx, position.dy, 0, 0),
-      width: 260,
-      sections: <AppMenuSection<bool>>[
-        AppMenuSection<bool>(
-          items: <AppMenuItem<bool>>[
-            AppMenuItem<bool>(
-              value: true,
-              title: Localization.of(context).codeOpenExternally,
-              icon: Icons.open_in_new,
-            ),
-          ],
-        ),
-      ],
-    );
-    if (choice ?? false) onOpenExternally();
-  }
+  /// Called with the global position of a right click.
+  final ValueChanged<Offset> onMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -128,7 +124,7 @@ class _Row extends StatelessWidget {
     );
     return InkWell(
       onTap: onTap,
-      onSecondaryTapUp: (details) => _menu(context, details.globalPosition),
+      onSecondaryTapUp: (details) => onMenu(details.globalPosition),
       borderRadius: BorderRadius.circular(AppRadius.small),
       child: Padding(
         padding: EdgeInsets.only(left: 6 + row.depth * CodeExplorer.indent, right: 6),

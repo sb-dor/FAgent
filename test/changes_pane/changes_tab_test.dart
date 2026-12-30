@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
+import 'package:flutter/gestures.dart';
 import 'package:flutter_code_agent/_core/acp/session_status.dart';
 import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/_core/utils/line_diff.dart';
@@ -6,6 +7,7 @@ import 'package:flutter_code_agent/_core/widget/diff_view.dart';
 import 'package:flutter_code_agent/change_comments/models/change_comment.dart';
 import 'package:flutter_code_agent/changes_pane/models/changed_file.dart';
 import 'package:flutter_code_agent/changes_pane/models/changes_entry.dart';
+import 'package:flutter_code_agent/changes_pane/widgets/changes_file_list.dart';
 import 'package:flutter_code_agent/changes_pane/widgets/changes_view.dart';
 import 'package:flutter_code_agent/chat/models/chat_handle.dart';
 import 'package:flutter_code_agent/chat/models/chat_item.dart';
@@ -43,6 +45,7 @@ void main() {
     String? selected,
     ValueChanged<String?>? onSelect,
     ValueChanged<String>? onOpenFile,
+    ValueChanged<String>? onReveal,
   }) => testApp(
     ChangesView(
       entries: mergeChanges(changes ?? files, null, projectRoot: '/p'),
@@ -50,6 +53,7 @@ void main() {
       selectedPath: selected,
       onSelect: onSelect ?? (_) {},
       onOpenFile: onOpenFile ?? (_) {},
+      onReveal: onReveal,
     ),
   );
 
@@ -91,6 +95,33 @@ void main() {
     expect(find.text('Changed by a command, there is no diff to show.'), findsOneWidget);
     await tester.tap(find.text('Open file'));
     expect(opened, '/p/pubspec.lock');
+  });
+
+  testWidgets('a right click on a file shows it in Finder, not a deleted one', (tester) async {
+    useDesktopView(tester);
+    final revealed = <String>[];
+    await tester.pumpWidget(
+      view(
+        changes: const <ChangedFile>[
+          ChangedFile(path: '/p/kept.dart', status: 'modified', diffs: <ToolDiffContent>[]),
+          ChangedFile(path: '/p/gone.dart', status: 'deleted', diffs: <ToolDiffContent>[]),
+        ],
+        onReveal: revealed.add,
+      ),
+    );
+    final list = find.byType(ChangesFileList);
+    Finder row(String name) => find.descendant(of: list, matching: find.textContaining(name));
+
+    await tester.tap(row('kept.dart'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Show in Finder'));
+    await tester.pumpAndSettle();
+    expect(revealed, <String>['/p/kept.dart']);
+
+    await tester.tap(row('gone.dart'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Copy path'), findsOneWidget);
+    expect(find.text('Show in Finder'), findsNothing);
   });
 
   testWidgets('a deleted file has no Open file button', (tester) async {

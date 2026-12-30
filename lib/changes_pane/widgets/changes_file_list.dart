@@ -2,6 +2,7 @@ import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_text.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
+import 'package:flutter_code_agent/_core/widget/path_menu.dart';
 import 'package:flutter_code_agent/changes_pane/models/changed_file.dart';
 import 'package:flutter_code_agent/changes_pane/models/changes_entry.dart';
 import 'package:flutter_code_agent/chat/models/tool_row_label.dart';
@@ -28,6 +29,7 @@ class ChangesFileList extends StatelessWidget {
     this.isChecked,
     this.onToggle,
     this.commentsOf,
+    this.onReveal,
     super.key,
   });
 
@@ -55,6 +57,9 @@ class ChangesFileList extends StatelessWidget {
   /// How many comments wait on the lines of the file with a path.
   final int Function(String path)? commentsOf;
 
+  /// Shows the file with a path in Finder.
+  final ValueChanged<String>? onReveal;
+
   @override
   Widget build(BuildContext context) {
     final others = entries.indexWhere((entry) => !entry.ofChat);
@@ -81,6 +86,15 @@ class ChangesFileList extends StatelessWidget {
           selected: entry.file.path == selected,
           projectRoot: projectRoot,
           onTap: () => onSelect(entry.file.path),
+          onMenu: (position) => showPathMenu(
+            context: context,
+            position: position,
+            path: entry.file.path,
+            root: projectRoot,
+            onReveal: onReveal == null || entry.file.status == FileChangeKind.deleted.name
+                ? null
+                : () => onReveal!(entry.file.path),
+          ).ignore(),
           leading: isChecked == null
               ? null
               : _CommitCheckbox(
@@ -141,6 +155,7 @@ class _FileRow extends StatelessWidget {
     required this.selected,
     required this.projectRoot,
     required this.onTap,
+    required this.onMenu,
     required this.leading,
   });
 
@@ -150,6 +165,9 @@ class _FileRow extends StatelessWidget {
   final bool selected;
   final String projectRoot;
   final VoidCallback onTap;
+
+  /// Called with the global position of a right click.
+  final ValueChanged<Offset> onMenu;
   final Widget? leading;
 
   @override
@@ -172,6 +190,7 @@ class _FileRow extends StatelessWidget {
         child: InkWell(
           borderRadius: radius,
           onTap: onTap,
+          onSecondaryTapUp: (details) => onMenu(details.globalPosition),
           child: Padding(
             padding: leading == null
                 ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)

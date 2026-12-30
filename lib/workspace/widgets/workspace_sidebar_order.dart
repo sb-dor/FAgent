@@ -22,3 +22,28 @@ List<Project> orderProjectsForSidebar(
     });
   return <Project>[...withChats, ...projects.where((p) => !latest.containsKey(p.id))];
 }
+
+/// The chats of [sessions] as the sidebar shows them, without those of the [collapsed] projects.
+/// The arguments are those of [orderProjectsForSidebar].
+List<ChatSession> sidebarChats(
+  List<Project> projects,
+  List<ChatSession> sessions, {
+  required Set<int> collapsed,
+  int Function(int id)? projectOf,
+}) => <ChatSession>[
+  for (final project in orderProjectsForSidebar(projects, sessions, projectOf: projectOf))
+    if (!collapsed.contains(project.id))
+      for (final session in sessions)
+        if ((projectOf?.call(session.projectId) ?? session.projectId) == project.id) session,
+];
+
+/// The chat [step] places after the one with the id [current] in [chats], around the ends. From a
+/// chat that is not in [chats] it is the first one, or the last one going back; `null` when there
+/// is no other chat.
+ChatSession? neighbourOf(List<ChatSession> chats, int? current, {required int step}) {
+  if (chats.isEmpty) return null;
+  final index = chats.indexWhere((chat) => chat.id == current);
+  if (index < 0) return step > 0 ? chats.first : chats.last;
+  final next = chats[(index + step) % chats.length];
+  return next.id == current ? null : next;
+}

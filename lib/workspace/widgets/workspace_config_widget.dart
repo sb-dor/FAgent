@@ -871,10 +871,34 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     if (codeWorkspace?.tabs.mode == CodeViewMode.code) setCodeMode(CodeViewMode.both);
   });
 
+  /// Opens the chat [step] places further in the sidebar (`-1` for the one before).
+  void openNeighbourChat(int step) {
+    final projects = switch (projectsController.state) {
+      Projects$CompletedState(:final projects) => projects,
+      _ => const <Project>[],
+    };
+    final sessions = switch (sessionsController.state) {
+      Sessions$CompletedState(:final sessions) => sessions,
+      _ => const <ChatSession>[],
+    };
+    final chats = sidebarChats(
+      projects,
+      sessions,
+      collapsed: dataController.collapsedProjects,
+      projectOf: projectsController.projectOf,
+    );
+    if (neighbourOf(chats, dataController.sessionId, step: step) case final chat?) {
+      openChat(chat.projectId, chat.id);
+    }
+  }
+
   /// Shows [project]'s folder in Finder.
-  Future<void> revealProject(Project project) async {
+  Future<void> revealProject(Project project) => revealPath(project.path);
+
+  /// Shows the file or folder at [path] in Finder.
+  Future<void> revealPath(String path) async {
     try {
-      await projectsController.reveal(project.path);
+      await projectsController.reveal(path);
     } on Object {
       _showError();
     }

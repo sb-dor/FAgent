@@ -18,6 +18,7 @@ void main() {
   late FileTreeController tree;
   late List<String> opened;
   late List<String> external;
+  late List<String> revealed;
 
   setUp(() {
     files = MemoryCodeFilesRepository(
@@ -28,6 +29,7 @@ void main() {
     changes = StreamController<FileChange>.broadcast();
     opened = <String>[];
     external = <String>[];
+    revealed = <String>[];
   });
 
   tearDown(() => changes.close());
@@ -36,7 +38,14 @@ void main() {
     tree = FileTreeController(files: files, root: path, changes: changes.stream)..load();
     addTearDown(tree.dispose);
     await tester.pumpWidget(
-      testApp(CodeExplorer(tree: tree, onOpenFile: opened.add, onOpenExternally: external.add)),
+      testApp(
+        CodeExplorer(
+          tree: tree,
+          onOpenFile: opened.add,
+          onOpenExternally: external.add,
+          onReveal: revealed.add,
+        ),
+      ),
     );
     await tester.pumpAndSettle();
   }
@@ -91,5 +100,17 @@ void main() {
 
     expect(external, <String>['$root/pubspec.yaml']);
     expect(opened, isEmpty);
+  });
+
+  testWidgets('the context menu of a folder shows it in Finder', (tester) async {
+    await pump(tester);
+
+    await tester.tap(find.text('lib'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Copy relative path'), findsOneWidget);
+    await tester.tap(find.text('Show in Finder'));
+    await tester.pumpAndSettle();
+
+    expect(revealed, <String>['$root/lib']);
   });
 }

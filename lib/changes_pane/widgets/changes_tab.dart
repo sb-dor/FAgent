@@ -124,6 +124,7 @@ class _ChangesTabState extends State<ChangesTab> {
       selectedPath: _scope.dataController.selectedChangePath,
       onSelect: _scope.dataController.selectChange,
       onOpenFile: (path) => _scope.openInCode(path).ignore(),
+      onReveal: (path) => _scope.revealPath(path).ignore(),
       isChecked: canCommit ? isChecked : null,
       onToggle: canCommit && !isCommitting
           ? (entry) => draft.toggle(entry.git!, ofChat: entry.ofChat)

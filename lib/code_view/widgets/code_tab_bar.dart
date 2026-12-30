@@ -2,7 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
-import 'package:flutter_code_agent/_core/widget/app_menu.dart';
+import 'package:flutter_code_agent/_core/widget/path_menu.dart';
 import 'package:flutter_code_agent/code_view/controller/code_document.dart';
 import 'package:flutter_code_agent/code_view/controller/code_navigation_history.dart';
 import 'package:material_ui/material_ui.dart';
@@ -25,6 +25,8 @@ class CodeTabBar extends StatelessWidget {
     required this.onActivate,
     required this.onClose,
     required this.onOpenExternally,
+    this.root,
+    this.onReveal,
     super.key,
   });
 
@@ -55,6 +57,12 @@ class CodeTabBar extends StatelessWidget {
   /// Opens a file in the system's default app.
   final ValueChanged<String> onOpenExternally;
 
+  /// The project folder.
+  final String? root;
+
+  /// Shows a file in Finder.
+  final ValueChanged<String>? onReveal;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -78,7 +86,15 @@ class CodeTabBar extends StatelessWidget {
                       tooltip: labelFor(tab),
                       onActivate: () => onActivate(tab),
                       onClose: () => onClose(tab),
-                      onOpenExternally: () => onOpenExternally(tab.path),
+                      onMenu: (position) => showPathMenu(
+                        context: context,
+                        position: position,
+                        path: tab.path,
+                        root: root,
+                        onClose: () => onClose(tab),
+                        onOpenExternally: () => onOpenExternally(tab.path),
+                        onReveal: onReveal == null ? null : () => onReveal!(tab.path),
+                      ).ignore(),
                     ),
                 ],
               ),
@@ -133,8 +149,6 @@ class _HistoryButton extends StatelessWidget {
   );
 }
 
-enum _TabAction { close, openExternally }
-
 class _Tab extends StatefulWidget {
   const _Tab({
     required this.document,
@@ -142,7 +156,7 @@ class _Tab extends StatefulWidget {
     required this.tooltip,
     required this.onActivate,
     required this.onClose,
-    required this.onOpenExternally,
+    required this.onMenu,
   });
 
   final CodeDocument document;
@@ -150,7 +164,9 @@ class _Tab extends StatefulWidget {
   final String tooltip;
   final VoidCallback onActivate;
   final VoidCallback onClose;
-  final VoidCallback onOpenExternally;
+
+  /// Called with the global position of a right click.
+  final ValueChanged<Offset> onMenu;
 
   @override
   State<_Tab> createState() => _TabState();
@@ -158,35 +174,6 @@ class _Tab extends StatefulWidget {
 
 class _TabState extends State<_Tab> {
   bool _hovered = false;
-
-  Future<void> _menu(Offset position) async {
-    final localization = Localization.of(context);
-    final action = await showAppMenu<_TabAction>(
-      context: context,
-      anchor: Rect.fromLTWH(position.dx, position.dy, 0, 0),
-      width: 260,
-      sections: <AppMenuSection<_TabAction>>[
-        AppMenuSection<_TabAction>(
-          items: <AppMenuItem<_TabAction>>[
-            AppMenuItem<_TabAction>(value: _TabAction.close, title: localization.close),
-            AppMenuItem<_TabAction>(
-              value: _TabAction.openExternally,
-              title: localization.codeOpenExternally,
-              icon: Icons.open_in_new,
-            ),
-          ],
-        ),
-      ],
-    );
-    switch (action) {
-      case _TabAction.close:
-        widget.onClose();
-      case _TabAction.openExternally:
-        widget.onOpenExternally();
-      case null:
-        break;
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -222,7 +209,7 @@ class _TabState extends State<_Tab> {
           waitDuration: const Duration(milliseconds: 600),
           child: InkWell(
             onTap: widget.onActivate,
-            onSecondaryTapUp: (details) => _menu(details.globalPosition),
+            onSecondaryTapUp: (details) => widget.onMenu(details.globalPosition),
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: widget.active ? colors.bg : colors.surface,

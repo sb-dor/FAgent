@@ -34,6 +34,7 @@ class ChangesView extends StatefulWidget {
     this.commit,
     this.comments,
     this.onSendComments,
+    this.onReveal,
     super.key,
   });
 
@@ -66,6 +67,9 @@ class ChangesView extends StatefulWidget {
 
   /// Puts the [comments] into the message; `null` while there is no message field.
   final VoidCallback? onSendComments;
+
+  /// Shows the file with an absolute path in Finder.
+  final ValueChanged<String>? onReveal;
 
   @override
   State<ChangesView> createState() => _ChangesViewState();
@@ -147,6 +151,7 @@ class _ChangesViewState extends State<ChangesView> {
               isChecked: widget.isChecked,
               onToggle: widget.onToggle,
               commentsOf: comments?.countOf,
+              onReveal: widget.onReveal,
             ),
           ),
           if (commit != null) ...<Widget>[

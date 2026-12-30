@@ -245,6 +245,7 @@ class _WorkspaceChatAreaState extends State<WorkspaceChatArea> {
     autofocus: !widget.layout.chatVisible,
     focusNode: _codeFocus,
     onOpenExternally: (path) => _scope.openPath(path).ignore(),
+    onReveal: (path) => _scope.revealPath(path).ignore(),
   );
 
   Widget _buildChat(BuildContext context) {

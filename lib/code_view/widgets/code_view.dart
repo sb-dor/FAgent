@@ -33,6 +33,7 @@ class CodeView extends StatefulWidget {
   const CodeView({
     required this.workspace,
     required this.onOpenExternally,
+    this.onReveal,
     this.showExplorer = true,
     this.explorerMaxWidth,
     this.autofocus = true,
@@ -45,6 +46,9 @@ class CodeView extends StatefulWidget {
 
   /// Opens a path in the system's default app.
   final ValueChanged<String> onOpenExternally;
+
+  /// Shows a path in Finder; without it the menus do not offer that.
+  final ValueChanged<String>? onReveal;
 
   /// Whether the explorer is shown; without room for it the editor has the whole width.
   final bool showExplorer;
@@ -273,6 +277,7 @@ class _CodeViewState extends State<CodeView> {
                   tree: _workspace.tree,
                   onOpenFile: (path) => _open(path).ignore(),
                   onOpenExternally: widget.onOpenExternally,
+                  onReveal: widget.onReveal,
                   filesWithErrors: _workspace.analysis == null ? null : _workspace.filesWithErrors,
                 ),
               ),
@@ -338,6 +343,8 @@ class _CodeViewState extends State<CodeView> {
           onActivate: (document) => tabs.activate(document.path),
           onClose: (document) => _close(document).ignore(),
           onOpenExternally: widget.onOpenExternally,
+          root: _workspace.root,
+          onReveal: widget.onReveal,
         ),
         if (active.changedOnDisk) CodeConflictBar(document: active),
         if (active.kind == CodeDocumentKind.text && active.error != null)
