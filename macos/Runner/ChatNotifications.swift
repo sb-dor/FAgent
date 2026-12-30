@@ -6,7 +6,8 @@ import UserNotifications
 ///
 /// `show {id, title, body, sound}` on the `flutter_code_agent/notifications` method channel shows
 /// one for the chat `id`, in the place of the chat's previous one. macOS asks the user for
-/// permission at the first; when it refuses, the Dock icon bounces instead. A click brings the
+/// permission at the first; when it refuses, the Dock icon bounces instead. `badge count` shows a
+/// number on the Dock icon, nothing for 0. A click brings the
 /// window to the front and sends the chat's id over `flutter_code_agent/notification_clicks`;
 /// clicks from before Dart listens (the click started the app) wait for it.
 final class ChatNotifications: NSObject, FlutterStreamHandler, UNUserNotificationCenterDelegate {
@@ -24,6 +25,12 @@ final class ChatNotifications: NSObject, FlutterStreamHandler, UNUserNotificatio
     let messenger = controller.engine.binaryMessenger
     FlutterMethodChannel(name: "flutter_code_agent/notifications", binaryMessenger: messenger)
       .setMethodCallHandler { [weak notifications] call, result in
+        if call.method == "badge" {
+          let count = call.arguments as? Int ?? 0
+          NSApp.dockTile.badgeLabel = count > 0 ? String(count) : nil
+          result(nil)
+          return
+        }
         guard call.method == "show" else {
           result(FlutterMethodNotImplemented)
           return

@@ -11,6 +11,9 @@ abstract interface class ISystemNotifications {
     required bool sound,
   });
 
+  /// Shows [count] on the icon of the app in the Dock; nothing for 0.
+  Future<void> setBadge(int count);
+
   /// Ids of the chats whose notifications were clicked (broadcast). The app is in front by then.
   Stream<int> get clicks;
 }
@@ -40,6 +43,9 @@ final class SystemNotifications implements ISystemNotifications {
     'body': body,
     'sound': sound,
   });
+
+  @override
+  Future<void> setBadge(int count) => _methods.invokeMethod<void>('badge', count);
 
   @override
   late final Stream<int> clicks = _events

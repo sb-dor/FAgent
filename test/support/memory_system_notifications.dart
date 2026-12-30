@@ -10,11 +10,17 @@ final class MemorySystemNotifications implements ISystemNotifications {
   final List<({int chatId, String title, String body, bool sound})> shown =
       <({int chatId, String title, String body, bool sound})>[];
 
+  /// The numbers shown on the Dock icon, in order; 0 for none.
+  final List<int> badges = <int>[];
+
   /// Clicks the notification of chat [chatId].
   void click(int chatId) => _clicks.add(chatId);
 
   @override
   Stream<int> get clicks => _clicks.stream;
+
+  @override
+  Future<void> setBadge(int count) async => badges.add(count);
 
   @override
   Future<void> show({

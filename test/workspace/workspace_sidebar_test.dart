@@ -22,6 +22,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../support/memory_agents_repository.dart';
 import '../support/memory_chat_fork_repository.dart';
+import '../support/memory_system_notifications.dart';
 import '../support/test_app.dart';
 
 /// Lets drift's real-async work finish, then rebuilds.
@@ -1061,6 +1062,30 @@ void main() {
       await settle(tester);
       await settle(tester);
       expect(dot(tester, tile('Cart')), AppStatusTone.none);
+      await disposeTestApp(tester, dependencies);
+    });
+
+    testWidgets('are counted on the icon in the Dock while another app is in front', (
+      tester,
+    ) async {
+      useWindow(tester, 1280, 800);
+      await tester.runAsync(() async {
+        final cart = await addChat(await addProject('shop'), 'Cart');
+        await (database.update(database.sessionsTable)..where((s) => s.id.equals(cart))).write(
+          SessionsTableCompanion(unreadAt: Value<DateTime?>(DateTime(2026))),
+        );
+      });
+      await pumpSidebar(tester);
+      final badges = (dependencies.systemNotifications as MemorySystemNotifications).badges;
+      expect(badges, isEmpty);
+
+      addTearDown(() => tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await settle(tester);
+      expect(badges, <int>[1]);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await settle(tester);
+      expect(badges, <int>[1, 0]);
       await disposeTestApp(tester, dependencies);
     });
 

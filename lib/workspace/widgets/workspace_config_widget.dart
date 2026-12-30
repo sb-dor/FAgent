@@ -126,6 +126,8 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
   /// Renames and deletes chats from the sidebar.
   late final ChatActionsController chatActionsController;
 
+  late final AppLifecycleListener _lifecycle;
+
   /// Takes a chat out of the app as Markdown.
   late final ChatExportController chatExportController;
 
@@ -266,10 +268,12 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     )..addListener(_onChatAction);
     chatExportController = ChatExportController(repository: dependencies.chatExportRepository)
       ..addListener(_onChatExport);
+    _lifecycle = AppLifecycleListener(onStateChange: _followAppState);
     chatUnreadController = ChatUnreadController(
       repository: ChatUnreadRepositoryImpl(
         database: dependencies.database,
         statusChanges: dependencies.agentHub.statusChanges,
+        notifications: dependencies.systemNotifications,
       ),
     )..watch();
     chatForkController = ChatForkController(repository: dependencies.chatForkRepository)
@@ -432,6 +436,7 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     chatActionsController
       ..removeListener(_onChatAction)
       ..dispose();
+    _lifecycle.dispose();
     chatUnreadController.dispose();
     chatExportController
       ..removeListener(_onChatExport)
@@ -477,6 +482,11 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
   };
 
   /// A chat behind the Skills or Settings screen is not looked at.
+  void _followAppState(AppLifecycleState state) => chatUnreadController.setInFront(
+    isInFront: state == AppLifecycleState.resumed,
+    showBadge: settingsController.settings.notifications,
+  );
+
   void _followOpenChat() => chatUnreadController.look(
     dataController.view == WorkspaceView.chat ? dataController.sessionId : null,
   );
