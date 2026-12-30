@@ -87,7 +87,7 @@ final class CommitRepositoryImpl implements ICommitRepository {
       'rev-parse',
       '--absolute-git-dir',
     ])).trim();
-    final index = p.join(folder, 'fagent-index-${io.pid}');
+    final index = p.join(folder, 'flarness-index-${io.pid}');
     final variables = <String, String>{'GIT_INDEX_FILE': index};
     try {
       // Starting from the index of the user, git does not have to read every file again.

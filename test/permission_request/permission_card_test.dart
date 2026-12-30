@@ -378,7 +378,7 @@ void main() {
       expect(find.text('“Pay” was there when the agent last looked.'), findsOneWidget);
 
       await show(tester, const AppAction(tool: 'tap', point: '10,20'));
-      expect(find.text('FAgent does not know what is there.'), findsOneWidget);
+      expect(find.text('Flarness does not know what is there.'), findsOneWidget);
     });
 
     testWidgets('clearing a field says so', (tester) async {

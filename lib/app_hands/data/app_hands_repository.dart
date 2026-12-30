@@ -208,7 +208,7 @@ final class AppHandsRepositoryImpl implements IAppHandsRepository {
   Future<Uri> _address(int projectId) async {
     final time = Stopwatch()..start();
     for (;;) {
-      if (_disposed) throw const HandsFailure('FAgent is closing.');
+      if (_disposed) throw const HandsFailure('Flarness is closing.');
       final run = _currentRun(projectId);
       if (run is! RunRunning) throw const HandsFailure('App is not running');
       if (run.mode != BuildMode.debug) {
@@ -240,7 +240,7 @@ final class AppHandsRepositoryImpl implements IAppHandsRepository {
     }
     if (_disposed) {
       await client.close();
-      throw const HandsFailure('FAgent is closing.');
+      throw const HandsFailure('Flarness is closing.');
     }
     project
       ..client = client

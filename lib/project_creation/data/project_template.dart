@@ -11,7 +11,7 @@ const String projectTemplateRoot = 'assets/project_template/architecture/';
 /// telemetry module are not among them: every project gets them as packages ([sharedPackages]).
 const List<String> projectTemplateFiles = <String>[
   'lib/main.dart',
-  // The glue of the error pipeline; the module it imports is FAgent's own, in packages/telemetry
+  // The glue of the error pipeline; the module it imports is Flarness's own, in packages/telemetry
   // (telemetryModuleFiles), the crash reporter is the one chosen (crashReporterTemplateFiles).
   'lib/_core/telemetry/app_zone.dart',
   'lib/_core/telemetry/error_util.dart',
@@ -132,7 +132,7 @@ const List<String> projectTemplateRepoFiles = <String>[
 /// a monorepo they go to `apps/<folder>`.
 const List<String> projectTemplateAppFiles = <String>[
   'lib/main.dart',
-  // The glue of the error pipeline; the module it imports is FAgent's own, in packages/telemetry
+  // The glue of the error pipeline; the module it imports is Flarness's own, in packages/telemetry
   // (telemetryModuleFiles), the crash reporter is the one chosen (crashReporterTemplateFiles).
   'lib/_core/telemetry/app_zone.dart',
   'lib/_core/telemetry/error_util.dart',
@@ -224,8 +224,8 @@ const List<String> projectTemplateUiFiles = <String>[
   'packages/ui/.gitignore',
 ];
 
-/// Where the telemetry module lives in FAgent: its own folder, declared as assets. A new project
-/// gets it in [sharedTelemetryModuleTarget], so FAgent's tests test what the project gets.
+/// Where the telemetry module lives in Flarness: its own folder, declared as assets. A new project
+/// gets it in [sharedTelemetryModuleTarget], so Flarness's tests test what the project gets.
 const String telemetryModuleRoot = 'lib/_core/telemetry/';
 
 /// The files of the module, relative to [telemetryModuleRoot]: every Dart file but the generated
@@ -253,11 +253,11 @@ const List<String> telemetryModuleFiles = <String>[
   'telemetry_status.dart',
 ];
 
-/// Where the tests of the module live in FAgent.
+/// Where the tests of the module live in Flarness.
 const String telemetryModuleTestRoot = 'test/_core/telemetry/';
 
 /// The tests of the module, relative to [telemetryModuleTestRoot]. `portability_test.dart` stays:
-/// it checks FAgent's own folder layout.
+/// it checks Flarness's own folder layout.
 const List<String> telemetryModuleTestFiles = <String>[
   'consent_test.dart',
   'error_hub_test.dart',
@@ -306,12 +306,12 @@ const String telemetryModuleTarget = 'lib/_core/telemetry/';
 /// Where the tests of the module would sit next to [telemetryModuleTarget]: relative to the app.
 const String telemetryModuleTestTarget = 'test/_core/telemetry/';
 
-/// The prefix of every import between the files of the module in FAgent.
+/// The prefix of every import between the files of the module in Flarness.
 const String _telemetryImportPrefix = 'package:flutter_code_agent/_core/telemetry/';
 
 /// A file of the telemetry module (or of its tests) as a new project with [crashReporter] gets it:
 /// the module's imports of itself point at [importPrefix] ([sharedTelemetryImportPrefix] in a
-/// project). The module imports nothing else of FAgent, so nothing else changes, except that a
+/// project). The module imports nothing else of Flarness, so nothing else changes, except that a
 /// log-only project, which gets no `sentry_gateway.dart`, loses the lines that import or export it.
 String copyTelemetryModule(
   String text, {
@@ -487,7 +487,7 @@ const List<String> sharedPackages = <String>['telemetry', 'database', 'api_clien
 
 /// The files of the shared packages, relative to [projectTemplateRoot] and to the project: their
 /// pubspecs, public libraries and, in `database` and `api_client`, the code behind them in
-/// `lib/src/` (and the tests of `api_client`). The telemetry package's `lib/src/` is FAgent's own
+/// `lib/src/` (and the tests of `api_client`). The telemetry package's `lib/src/` is Flarness's own
 /// module.
 const List<String> sharedPackageTemplateFiles = <String>[
   'packages/telemetry/pubspec.yaml',
@@ -615,7 +615,7 @@ const String crashReporterConfigPath = 'packages/telemetry/crash_reporter.yaml';
 String crashReporterConfig(CrashReporter reporter) =>
     '''
 # The crash reporter of this monorepo's apps (their lib/_core/telemetry/crash_reporter.dart).
-# FAgent's "Add to project" gives a new app the same one. One of: ${CrashReporter.values.map((value) => value.name).join(', ')}.
+# Flarness's "Add to project" gives a new app the same one. One of: ${CrashReporter.values.map((value) => value.name).join(', ')}.
 reporter: ${reporter.name}
 ''';
 
@@ -678,7 +678,7 @@ const String analyticsConfigPath = '${analyticsPackageRoot}analytics.yaml';
 String analyticsConfig(AnalyticsService service) =>
     '''
 # The analytics of this monorepo's apps (packages/analytics).
-# FAgent's "Add to project" reads it. One of: ${AnalyticsService.values.map((value) => value.name).join(', ')}.
+# Flarness's "Add to project" reads it. One of: ${AnalyticsService.values.map((value) => value.name).join(', ')}.
 service: ${service.name}
 ''';
 

@@ -32,7 +32,7 @@ void main() {
   late List<(String, Future<void> Function())> steps;
 
   setUp(() {
-    dir = Directory.systemTemp.createTempSync('fagent_start_');
+    dir = Directory.systemTemp.createTempSync('flarness_start_');
     console = [];
     hub = ErrorHub(console: console.add);
     steps = [];

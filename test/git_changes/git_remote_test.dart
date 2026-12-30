@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   for (final (url, address, forge) in <(String, String, GitForge?)>[
-    ('https://github.com/sb-dor/FAgent.git', 'github.com/sb-dor/FAgent', GitForge.gitHub),
+    ('https://github.com/sb-dor/Flarness.git', 'github.com/sb-dor/Flarness', GitForge.gitHub),
     ('https://me:s3cret@github.com/a/b', 'github.com/a/b', GitForge.gitHub),
     ('git@github.com:a/b.git', 'github.com/a/b', GitForge.gitHub),
     ('github.com:a/b.git', 'github.com/a/b', GitForge.gitHub),

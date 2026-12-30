@@ -106,7 +106,7 @@ void main() {
           final dialog = find.byType(LicensesDialog);
           final colors = tester.element(dialog).colors;
           expect(find.text(locale.languageCode == 'ru' ? 'Лицензии' : 'Licenses'), findsOneWidget);
-          expect(find.descendant(of: dialog, matching: find.text('FAgent')), findsOneWidget);
+          expect(find.descendant(of: dialog, matching: find.text('Flarness')), findsOneWidget);
           expect(find.text('Flutter Snippets'), findsOneWidget);
           expect(find.text('Flutter Plus'), findsOneWidget);
           // Below the window buttons, whatever the height of the window.

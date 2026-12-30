@@ -526,7 +526,7 @@ final class GitSnapshots {
       _setMode(source, isProgram ? readable | (readable >> 2) & _executableBits : readable);
     }
     // Next to the file first: the project may be on another disk, and a rename is all or nothing.
-    final copy = '$file.fagent-restore';
+    final copy = '$file.flarness-restore';
     try {
       io.File(source).copySync(copy);
       io.File(copy).renameSync(file);

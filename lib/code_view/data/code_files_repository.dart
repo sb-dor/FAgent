@@ -326,7 +326,9 @@ final class CodeFilesRepositoryImpl implements ICodeFilesRepository {
 
     final stat = checked();
     final exists = stat.type != io.FileSystemEntityType.notFound;
-    final temp = io.File(p.join(p.dirname(target), '.${p.basename(target)}.${io.pid}.fagent-tmp'));
+    final temp = io.File(
+      p.join(p.dirname(target), '.${p.basename(target)}.${io.pid}.flarness-tmp'),
+    );
     try {
       await temp.writeAsString(text, flush: true);
       final mode = stat.mode & 0x1FF;

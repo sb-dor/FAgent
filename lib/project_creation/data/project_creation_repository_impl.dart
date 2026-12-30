@@ -1313,7 +1313,7 @@ $_privateGitignore''';
 /// The `.worktreeinclude` next to them: which of these files a copy of the project gets.
 const String _worktreeInclude = '''
 # Local files a git worktree of this project gets too, in the syntax of .gitignore: only files git
-# ignores are copied. FAgent and Claude Code read this file.
+# ignores are copied. Flarness and Claude Code read this file.
 .env
 config/*.local.json
 key.properties

@@ -139,7 +139,7 @@ void main() {
     testWidgets('the title bar names the chat and its project', (tester) async {
       useWindow(tester, 1280, 800);
       await pumpShell(tester, withChat: true);
-      expect(find.text('FAgent'), findsOneWidget);
+      expect(find.text('Flarness'), findsOneWidget);
 
       await openChat(tester);
       expect(find.text('Add a booking screen · avera-hotel'), findsOneWidget);

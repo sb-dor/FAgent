@@ -129,7 +129,7 @@ List<CreationStepKind> memberStepsFor(NewMemberRequest request) => <CreationStep
   CreationStepKind.analyze,
 ];
 
-/// The oldest Dart that has pub workspaces the way FAgent builds them.
+/// The oldest Dart that has pub workspaces the way Flarness builds them.
 const String kMonorepoMinDart = '3.14';
 
 /// Whether a Flutter SDK with [dartVersion] (for example `3.14.0`) can make a monorepo.

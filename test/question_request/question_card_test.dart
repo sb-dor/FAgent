@@ -100,7 +100,7 @@ void main() {
   testWidgets('a question that ended without an answer says how', (tester) async {
     for (final (state, text) in <(QuestionState, String)>[
       (QuestionState.skipped, 'Skipped: the agent went on without an answer'),
-      (QuestionState.unsupported, 'FAgent cannot show this form, so it was declined'),
+      (QuestionState.unsupported, 'Flarness cannot show this form, so it was declined'),
     ]) {
       await tester.pumpWidget(testApp(QuestionCard(item: _item(_mcpForm, state: state))));
       await tester.pump();

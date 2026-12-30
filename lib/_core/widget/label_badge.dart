@@ -37,7 +37,7 @@ class LabelBadge extends StatelessWidget {
 }
 
 /// {@template recommended_badge}
-/// A small "Recommended" pill that marks the option FAgent suggests.
+/// A small "Recommended" pill that marks the option Flarness suggests.
 /// {@endtemplate}
 class RecommendedBadge extends StatelessWidget {
   /// {@macro recommended_badge}

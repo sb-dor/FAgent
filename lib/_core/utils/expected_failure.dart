@@ -10,7 +10,7 @@ import 'package:flutter_code_agent/_core/utils/expected_exception.dart';
 
 /// The packages of this app: their stack frames count as the app's own in the fingerprint and in
 /// Sentry.
-const Set<String> fagentPackages = <String>{'flutter_code_agent'};
+const Set<String> appPackages = <String>{'flutter_code_agent'};
 
 /// Whether [error] is expected: the user or the outside world caused it and the UI shows it. It is
 /// written to the log, but not queued for crash reports. The one place that decides.

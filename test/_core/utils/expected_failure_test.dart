@@ -41,7 +41,7 @@ void main() {
     }
   });
 
-  test('the project packages are FAgent itself', () {
-    expect(fagentPackages, {'flutter_code_agent'});
+  test('the project packages are Flarness itself', () {
+    expect(appPackages, {'flutter_code_agent'});
   });
 }

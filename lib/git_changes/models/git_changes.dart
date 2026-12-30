@@ -72,7 +72,7 @@ final class GitChanges {
       head != null &&
       (unpushedCount > 0 || (!isPublished && proposedCount > 0));
 
-  /// There is something to propose, on a site whose pages FAgent knows.
+  /// There is something to propose, on a site whose pages Flarness knows.
   bool get canPropose =>
       remote != null && head != null && target?.forge != null && proposedCount > 0;
 }

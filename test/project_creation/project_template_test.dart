@@ -511,7 +511,7 @@ void main() {
           ]),
         );
       }
-      // The module comes from FAgent's own folder, not from a copy in the template.
+      // The module comes from Flarness's own folder, not from a copy in the template.
       for (final file in telemetryModuleFiles) {
         expect(projectTemplateFiles, isNot(contains('lib/_core/telemetry/$file')), reason: file);
       }
@@ -957,7 +957,7 @@ void main() {
 
     test('the template imports only packages its pub add installs', () async {
       final packageImport = RegExp("(?:import|export) 'package:([a-z_0-9]+)/");
-      // packages/ui: its template pubspec, then what FAgent adds to it.
+      // packages/ui: its template pubspec, then what Flarness adds to it.
       final ui = <String>['ui', 'flutter', 'intl', 'collection', ...uiPubAddArguments];
       final usedByUi = <String>{};
       for (final reporter in CrashReporter.values) {

@@ -118,8 +118,8 @@ docs/rules/               # one set for the whole repository
   `lib/src/` a package with features lays them out as an app does (`lib/src/_core/`,
   `lib/src/<feature>/`).
 - In a monorepo the root has only the workspace's `pubspec.yaml` (no `lib/`), the scripts and the
-  rules; the code is in the members. Add a new app or package through FAgent's "Add to project",
-  or, outside FAgent, by the same layout: a folder in `apps/` or `packages/` whose `pubspec.yaml`
+  rules; the code is in the members. Add a new app or package through Flarness's "Add to project",
+  or, outside Flarness, by the same layout: a folder in `apps/` or `packages/` whose `pubspec.yaml`
   has `resolution: workspace` and the root's SDK constraint. The scripts and the `Makefile` walk
   `apps/*` and `packages/*`, so a new member needs no change to them.
 - `_core` holds only what belongs to no single feature. The underscore sorts it before the

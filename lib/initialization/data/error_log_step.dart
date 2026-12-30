@@ -21,7 +21,7 @@ Future<void> startErrorLog(
 }) async {
   final gateway = SentryGateway(
     dsn: Config.sentryDsn,
-    projectPackages: fagentPackages,
+    projectPackages: appPackages,
     release: Config.appVersion,
   );
   dependencies
@@ -33,7 +33,7 @@ Future<void> startErrorLog(
       reporterConfigured: gateway.enabled,
       appVersion: Config.appVersion,
       isExpected: isExpectedFailure,
-      projectPackages: fagentPackages,
+      projectPackages: appPackages,
       releaseGateway: gateway.close,
       defer: (name, step) => dependencies.errorLogClosers.add(step),
     );

@@ -1,6 +1,6 @@
 import 'package:meta/meta.dart';
 
-/// The site a remote is on, as far as FAgent can open its pages.
+/// The site a remote is on, as far as Flarness can open its pages.
 enum GitForge {
   /// GitHub, also the one of a company.
   gitHub,
@@ -121,7 +121,7 @@ final class GitRemote {
   /// The account or group the repository belongs to.
   String get owner => path.contains('/') ? path.substring(0, path.lastIndexOf('/')) : path;
 
-  /// The site, or `null` when FAgent does not know its pages.
+  /// The site, or `null` when Flarness does not know its pages.
   GitForge? get forge => switch (host) {
     _ when isAlias || host.isEmpty => null,
     'bitbucket.org' => GitForge.bitbucket,

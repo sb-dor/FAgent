@@ -24,7 +24,7 @@ final class PullRequestDraft {
   /// The first lines of its commits, the newest first; at most [GitChanges.maxSubjects].
   final List<String> subjects;
 
-  /// `gh` is installed and signed in, so FAgent can create the pull request. Otherwise the page of
+  /// `gh` is installed and signed in, so Flarness can create the pull request. Otherwise the page of
   /// the site opens.
   final bool hasCli;
 }

@@ -317,8 +317,8 @@ void main() {
       }
     });
 
-    test('names the app FAgent, not its old name', () {
-      expect(appMcpInstructions, contains('FAgent'));
+    test('names the app Flarness, not its old name', () {
+      expect(appMcpInstructions, contains('Flarness'));
       expect(appMcpInstructions, isNot(contains('Flutter Code Agent')));
     });
   });

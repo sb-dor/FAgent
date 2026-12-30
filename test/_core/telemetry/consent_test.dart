@@ -196,7 +196,7 @@ void main() {
     runtime,
     gateway,
   ) async {
-    // The runtime started without a consent time (FAgent reads it later): the error is recorded
+    // The runtime started without a consent time (Flarness reads it later): the error is recorded
     // with every log line, the previous session's included.
     await _add(
       runtime,

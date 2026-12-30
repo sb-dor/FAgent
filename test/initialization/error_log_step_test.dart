@@ -17,7 +17,7 @@ void main() {
   late List<String> console;
 
   setUp(() {
-    dir = Directory.systemTemp.createTempSync('fagent_error_log_');
+    dir = Directory.systemTemp.createTempSync('flarness_error_log_');
     console = <String>[];
     ErrorUtil.reset();
     ErrorUtil.console = console.add;
@@ -84,7 +84,7 @@ void main() {
         db,
         appVersion: '1.0.0',
         platform: 'test',
-        projectPackages: fagentPackages,
+        projectPackages: appPackages,
       );
       final entries = await outbox.oldest(10);
       expect(entries, hasLength(1));

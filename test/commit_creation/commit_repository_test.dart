@@ -302,7 +302,7 @@ void main() {
     repo.write('dirty.txt', 'v3\n');
     await expectLater(commit(<String>{'dirty.txt'}), throwsA(isA<GitFailedException>()));
     expect(
-      Directory(repo.path('.git')).listSync().where((file) => file.path.contains('fagent')),
+      Directory(repo.path('.git')).listSync().where((file) => file.path.contains('flarness')),
       isEmpty,
     );
   });
