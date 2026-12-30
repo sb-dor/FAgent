@@ -14,6 +14,7 @@ import 'package:flutter_code_agent/projects/models/project.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/memory_project_creation_repository.dart';
+import '../support/until.dart';
 
 const _request = NewProjectRequest(
   name: 'avera_booking',
@@ -226,10 +227,12 @@ void main() {
   test('a cancelled creation opens nothing', () async {
     final slow = MemoryProjectCreationRepository(step: const Duration(milliseconds: 5));
     final cancelled = build(slow)..start(_request);
-    await Future<void>.delayed(const Duration(milliseconds: 40));
-    expect(
-      (cancelled.state as ProjectCreation$RunningState).steps.first.status,
-      CreationStepStatus.done,
+    await until(
+      () => switch (cancelled.state) {
+        ProjectCreation$RunningState(:final steps) =>
+          steps.isNotEmpty && steps.first.status == CreationStepStatus.done,
+        _ => false,
+      },
     );
 
     cancelled.dispose();
@@ -269,10 +272,20 @@ void main() {
     addTearDown(stopping.dispose);
 
     stopping.start(_request);
-    await Future<void>.delayed(const Duration(milliseconds: 12));
+    await until(
+      () => switch (stopping.state) {
+        ProjectCreation$RunningState(:final steps) => steps.isNotEmpty,
+        _ => false,
+      },
+    );
     final before = (stopping.state as ProjectCreation$RunningState).steps;
     stopping.stop();
-    await Future<void>.delayed(const Duration(milliseconds: 25));
+    await until(
+      () => switch (stopping.state) {
+        ProjectCreation$RunningState(:final steps) => steps != before,
+        _ => true,
+      },
+    );
 
     final state = stopping.state as ProjectCreation$RunningState;
     expect(state.stopping, isTrue);
