@@ -10,6 +10,7 @@ import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
 import 'package:flutter_code_agent/_core/telemetry/telemetry.dart';
 import 'package:flutter_code_agent/_core/utils/error_util.dart';
 import 'package:flutter_code_agent/_core/utils/url_opener.dart';
+import 'package:flutter_code_agent/agent_sessions/data/agent_sessions_repository.dart';
 import 'package:flutter_code_agent/agents/data/agent_options_catalog.dart';
 import 'package:flutter_code_agent/agents/data/agent_probe.dart';
 import 'package:flutter_code_agent/agents/data/agents_repository.dart';
@@ -117,6 +118,9 @@ class Dependencies {
 
   /// Copies chats.
   late final IChatForkRepository chatForkRepository;
+
+  /// Finds the sessions agents keep, and makes chats of them.
+  late final IAgentSessionsRepository agentSessionsRepository;
 
   /// Takes back what a chat did to the files of its project.
   late final ITurnRestoreRepository turnRestoreRepository;

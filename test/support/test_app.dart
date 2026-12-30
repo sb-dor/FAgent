@@ -13,6 +13,7 @@ import 'package:flutter_code_agent/_core/notifications/system_notifications.dart
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
 import 'package:flutter_code_agent/_core/telemetry/sentry_gateway.dart';
 import 'package:flutter_code_agent/_core/utils/url_opener.dart';
+import 'package:flutter_code_agent/agent_sessions/models/agent_session_list.dart';
 import 'package:flutter_code_agent/agents/data/agent_options_catalog.dart';
 import 'package:flutter_code_agent/agents/data/agent_probe.dart';
 import 'package:flutter_code_agent/agents/data/agents_repository.dart';
@@ -58,6 +59,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'fake_project_rules.dart';
 import 'flutter_version_runner.dart';
+import 'memory_agent_sessions_repository.dart';
 import 'memory_agents_repository.dart';
 import 'memory_branch_push_repository.dart';
 import 'memory_chat_fork_repository.dart';
@@ -140,6 +142,7 @@ Dependencies testDependencies({
   IProjectRulesRepository? projectRulesRepository,
   UrlOpener? openUrl,
   IChatForkRepository? chatForkRepository,
+  AgentSessionList agentSessions = const AgentSessionList(),
   ITurnRestoreRepository? turnRestoreRepository,
   IGitChangesRepository? gitChangesRepository,
   ICommitRepository? commitRepository,
@@ -184,6 +187,7 @@ Dependencies testDependencies({
     ..agentOptionsCatalog = AgentOptionsCatalogImpl(database: database)
     ..agentHub = hub
     ..chatForkRepository = chatForkRepository ?? MemoryChatForkRepository(database)
+    ..agentSessionsRepository = MemoryAgentSessionsRepository(database, list: agentSessions)
     ..turnRestoreRepository = turnRestoreRepository ?? MemoryTurnRestoreRepository()
     ..gitChangesRepository = gitChangesRepository ?? MemoryGitChangesRepository()
     ..commitRepository = commitRepository ?? MemoryCommitRepository()
