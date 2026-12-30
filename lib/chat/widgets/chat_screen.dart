@@ -1,4 +1,5 @@
 import 'package:control/control.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_code_agent/_core/acp/session_problem.dart';
 import 'package:flutter_code_agent/_core/acp/session_status.dart';
 import 'package:flutter_code_agent/_core/localization/error_text.dart';
@@ -15,6 +16,7 @@ import 'package:flutter_code_agent/chat/models/chat_item.dart';
 import 'package:flutter_code_agent/chat/models/chat_view.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_config_widget.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_feed.dart';
+import 'package:flutter_code_agent/chat/widgets/chat_find_bar.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_problem_banner.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_queue_view.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_status_line.dart';
@@ -91,11 +93,17 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   Widget build(BuildContext context) {
     final shown = TickerMode.valuesOf(context).enabled;
-    return StateConsumer<ChatController, ChatState>(
-      controller: _scope.chatController,
-      // The same instance again: its subtree is neither built nor laid out.
-      builder: (context, state, _) =>
-          shown ? _built = _buildChat(context, state) : _built ??= _buildChat(context, state),
+    // Here too, not only in the window: a side chat finds in itself.
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.keyF, meta: true): _scope.openFind,
+      },
+      child: StateConsumer<ChatController, ChatState>(
+        controller: _scope.chatController,
+        // The same instance again: its subtree is neither built nor laid out.
+        builder: (context, state, _) =>
+            shown ? _built = _buildChat(context, state) : _built ??= _buildChat(context, state),
+      ),
     );
   }
 
@@ -103,16 +111,28 @@ class _ChatScreenState extends State<ChatScreen> {
     Chat$CompletedState(:final view) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
+        ListenableBuilder(
+          listenable: _scope.findController,
+          builder: (context, _) => _scope.findController.isOpen
+              ? ChatFindBar(
+                  controller: _scope.findController,
+                  focusNode: _scope.findFocus,
+                  onClose: _scope.closeFind,
+                )
+              : const SizedBox.shrink(),
+        ),
         Expanded(
-          child: ValueListenableBuilder<ChatSkills>(
-            valueListenable: _scope.chatSkills,
-            builder: (context, chatSkills, _) => ChatFeed(
+          child: ListenableBuilder(
+            listenable: Listenable.merge(<Listenable>[_scope.chatSkills, _scope.findController]),
+            builder: (context, _) => ChatFeed(
               items: view.items,
               onAnswerPermission: _scope.answerPermission,
               onRejectAndSay: _scope.rejectAndSay,
               projectRoot: _scope.projectRoot,
               onOpenChange: _scope.onOpenChange,
-              skills: chatSkills,
+              skills: _scope.chatSkills.value,
+              marked: _scope.findController.current,
+              jump: _scope.findController.jumps,
               onOpenSkill: _scope.canOpenSkills ? (id) => _scope.openSkills(itemId: id) : null,
               keyboardRequestId: switch (view.pendingRequest) {
                 PermissionItem(:final requestId) || QuestionItem(:final requestId) => requestId,

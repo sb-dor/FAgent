@@ -5,7 +5,7 @@ import 'package:flutter_code_agent/workspace/widgets/workspace_config_widget.dar
 import 'package:material_ui/material_ui.dart';
 
 /// {@template workspace_shortcuts}
-/// Window shortcuts: ⌘N starts a chat, ⌘K searches the chats, ⌃Tab and ⇧⌃Tab open the next and the
+/// Window shortcuts: ⌘N starts a chat, ⌘K searches the chats, ⌘F finds in the open one, ⌃Tab and ⇧⌃Tab open the next and the
 /// previous one of the sidebar, ⌘1, ⌘2 and ⌘3 show the chat, both or the code, ⌘P opens a file by name while the code is shown, ⌘\ toggles the sidebar, ⌘J the right
 /// pane, ⌘; opens or closes a side question over the chat, ⌘, opens Settings and ⌘/ its list of keys, ⇧⌘M and ⇧⌘I open the menus of the mode and the
 /// model of the chat, ⌘R hot reloads and ⇧⌘R hot restarts the running app (they do nothing
@@ -30,6 +30,7 @@ class WorkspaceShortcuts extends StatelessWidget {
         bindings: <ShortcutActivator, VoidCallback>{
           const SingleActivator(LogicalKeyboardKey.keyN, meta: true): scope.createChat,
           const SingleActivator(LogicalKeyboardKey.keyK, meta: true): scope.openChatSearch,
+          const SingleActivator(LogicalKeyboardKey.keyF, meta: true): scope.findInChat,
           const SingleActivator(LogicalKeyboardKey.tab, control: true): () =>
               scope.openNeighbourChat(1),
           const SingleActivator(LogicalKeyboardKey.tab, control: true, shift: true): () =>

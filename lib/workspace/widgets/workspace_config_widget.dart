@@ -928,6 +928,13 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     (chat) => chat.isArchived && projectsController.projectOf(chat.projectId) == projectId,
   );
 
+  /// Opens the search in the open chat; the editor has its own while it has the focus.
+  void findInChat() {
+    if (dataController.view != WorkspaceView.chat) return;
+    if (codeWorkspace?.tabs.mode == CodeViewMode.code) return;
+    dataController.chatHandle.value?.openFind?.call();
+  }
+
   /// Opens the chat [step] places further in the sidebar (`-1` for the one before).
   void openNeighbourChat(int step) {
     final projects = switch (projectsController.state) {

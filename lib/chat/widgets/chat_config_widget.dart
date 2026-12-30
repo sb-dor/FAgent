@@ -19,9 +19,11 @@ import 'package:flutter_code_agent/chat/models/chat_handle.dart';
 import 'package:flutter_code_agent/chat/models/chat_item.dart';
 import 'package:flutter_code_agent/chat/models/chat_view.dart';
 import 'package:flutter_code_agent/chat/models/drop_classification.dart';
+import 'package:flutter_code_agent/chat/models/feed_grouping.dart';
 import 'package:flutter_code_agent/chat/models/queued_prompt.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_drop_target.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_screen.dart';
+import 'package:flutter_code_agent/chat/widgets/controllers/chat_find_data_controller.dart';
 import 'package:flutter_code_agent/chat_draft/controller/chat_draft_controller.dart';
 import 'package:flutter_code_agent/chat_draft/models/chat_draft.dart';
 import 'package:flutter_code_agent/file_mention/controller/file_mention_controller.dart';
@@ -196,6 +198,13 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
   final TextEditingController textController = TextEditingController();
   final FocusNode composerFocus = FocusNode();
 
+  /// The search in the feed (⌘F).
+  late final ChatFindDataController findController = ChatFindDataController(
+    entries: () => groupFeed(_view?.items ?? const <ChatItem>[]),
+    projectRoot: () => projectRoot,
+  );
+  final FocusNode findFocus = FocusNode();
+
   /// The chips whose menus the window's shortcuts open.
   final GlobalKey<SelectorChipState<String>> modeChip = GlobalKey<SelectorChipState<String>>();
   final GlobalKey<SelectorChipState<String>> modelChip = GlobalKey<SelectorChipState<String>>();
@@ -258,6 +267,7 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
     chatController
       ..addListener(_schedulePublish)
       ..addListener(_forgetClosedQuestions)
+      ..addListener(findController.refresh)
       ..open(sessionId);
     queueController.follow();
     agentsController = AgentsController(repository: dependencies.agentsRepository)..watch();
@@ -309,6 +319,7 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
     chatController
       ..removeListener(_schedulePublish)
       ..removeListener(_forgetClosedQuestions)
+      ..removeListener(findController.refresh)
       ..dispose();
     // The queue keeps sending into this chat while it holds messages.
     _queues.release(sessionId);
@@ -332,6 +343,8 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
     unsavedGate.dispose();
     textController.dispose();
     composerFocus.dispose();
+    findController.dispose();
+    findFocus.dispose();
     images.dispose();
     files.dispose();
     runContext.dispose();
@@ -441,10 +454,23 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
                   images.value.isNotEmpty ||
                   files.value.isNotEmpty),
           openModeMenu: () => modeChip.currentState?.open().ignore(),
+          openFind: openFind,
           openModelMenu: () => modelChip.currentState?.open().ignore(),
         ),
       );
     });
+  }
+
+  /// Opens the search in the feed; an open one gets the caret back.
+  void openFind() {
+    findController.open();
+    findFocus.requestFocus();
+  }
+
+  /// Closes the search; the caret goes to the composer.
+  void closeFind() {
+    findController.close();
+    composerFocus.requestFocus();
   }
 
   /// Appends [text] to the composer, after a blank line when it already holds something, puts

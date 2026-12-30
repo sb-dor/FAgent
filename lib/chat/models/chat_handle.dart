@@ -16,6 +16,7 @@ final class ChatHandle {
     this.hasDraft = _noDraft,
     this.openModeMenu,
     this.openModelMenu,
+    this.openFind,
   });
 
   static bool _noDraft() => false;
@@ -33,7 +34,7 @@ final class ChatHandle {
   /// Puts the caret into the composer.
   final VoidCallback focusComposer;
 
-  /// Whether the composer holds something that was not sent: it is lost when the chat closes.
+  /// Whether the composer holds something that was not sent.
   final ValueGetter<bool> hasDraft;
 
   /// Opens the menu of the permission mode, if the chat has one.
@@ -41,4 +42,7 @@ final class ChatHandle {
 
   /// Opens the menu of the model and its effort, if the chat has one.
   final VoidCallback? openModelMenu;
+
+  /// Opens the search in the feed.
+  final VoidCallback? openFind;
 }

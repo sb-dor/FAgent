@@ -18,6 +18,7 @@ class ShortcutsSettingsSection extends StatelessWidget {
     final shortcuts = <(String label, String keys)>[
       (localization.shortcutNewChat, '⌘N'),
       (localization.shortcutSearchChats, '⌘K'),
+      (localization.chatFind, '⌘F'),
       (localization.shortcutNextChat, '⌃Tab / ⇧⌃Tab'),
       (localization.sideChat, '⌘;'),
       (localization.codeViewChat, '⌘1'),
