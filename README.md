@@ -127,7 +127,9 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
 - **As much of the work as you want to see** (⌃O, or Settings): the feed as usual; everything, with each
   output and thought open; or only the answers, with the steps between them in one row.
 - **What is new.** A green dot marks a chat whose agent has finished, waits for you or stopped while you were
-  in another one. "Mark as unread" puts the dot back.
+  in another one. "Mark as unread" puts the dot back. While another app is in front, the icon in the Dock
+  shows how many chats have news.
+- **Pinned chats** stand above the others of their project.
 - **A chat as Markdown**, copied or saved from its menu: the messages, one line for each tool call, the plan
   and the questions. Without thoughts, outputs and diffs; paths are relative to the project, and the home
   folder is `~`.
