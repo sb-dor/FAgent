@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter_code_agent/_core/database/database.steps.dart';
 import 'package:flutter_code_agent/_core/database/tables/app_settings_table.dart';
+import 'package:flutter_code_agent/_core/database/tables/chat_drafts_table.dart';
 import 'package:flutter_code_agent/_core/database/tables/chat_skill_states_table.dart';
 import 'package:flutter_code_agent/_core/database/tables/code_view_state_table.dart';
 import 'package:flutter_code_agent/_core/database/tables/custom_agents_table.dart';
@@ -31,6 +32,7 @@ part 'database.g.dart';
     ChatSkillStatesTable,
     CustomAgentsTable,
     CodeViewStateTable,
+    ChatDraftsTable,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -52,7 +54,7 @@ class AppDatabase extends _$AppDatabase {
       );
 
   @override
-  int get schemaVersion => 15;
+  int get schemaVersion => 16;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -116,6 +118,10 @@ class AppDatabase extends _$AppDatabase {
       from14To15: (m, schema) async {
         await m.addColumn(schema.sessions, schema.sessions.archivedAt);
         await m.addColumn(schema.sessions, schema.sessions.sideOf);
+      },
+      from15To16: (m, schema) async {
+        await m.addColumn(schema.sessions, schema.sessions.unreadAt);
+        await m.createTable(schema.chatDrafts);
       },
     ),
     // SQLite ignores foreign keys (and ON DELETE CASCADE) unless enabled per connection.

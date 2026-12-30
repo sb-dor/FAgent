@@ -28,6 +28,9 @@ class SessionsTable extends Table {
   /// When the user put the chat away; `null` for one in the sidebar.
   DateTimeColumn get archivedAt => dateTime().nullable()();
 
+  /// Since when the chat has news the user has not seen; `null` for one without.
+  DateTimeColumn get unreadAt => dateTime().nullable()();
+
   /// The chat a side question is asked beside: this one is a fork of it that no list shows.
   IntColumn get sideOf =>
       integer().nullable().references(SessionsTable, #id, onDelete: KeyAction.cascade)();
