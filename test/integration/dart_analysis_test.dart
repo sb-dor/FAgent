@@ -669,13 +669,31 @@ void main() {
       expect(document.editing.text, text);
     });
 
+    menuTest('the light bulb is gray on the name of a widget, and gone before it', () async {
+      const text =
+          "import 'package:flutter/widgets.dart';\n"
+          "final a = Center(child: Text('b'));\n";
+      final (document, actions) = await openAt(text, 'Center');
+      expect(await eventually(() async => actions.bulb.value, (bulb) => bulb != null), (
+        line: 1,
+        isFix: false,
+      ));
+      await actions.show();
+      expect(<String>[for (final row in actions.rows) row.title], contains('Wrap with Padding'));
+      actions.dismiss();
+
+      document.editing.selection = const CodeLineSelection.collapsed(index: 1, offset: 2);
+      expect(await eventually(() async => actions.bulb.value, (bulb) => bulb == null), isNull);
+    });
+
     menuTest('the light bulb comes after a sleep, with the caret where it was', () async {
       const text = 'void main() {\n  missing();\n}\n';
       final (document, actions) = await openAt(text, 'missing');
       analysis.diagnostics.listen((published) {
         if (published.path == page) document.setDiagnostics(published.diagnostics);
       });
-      Future<int?> bulb() => eventually(() async => actions.bulb.value, (line) => line != null);
+      Future<int?> bulb() =>
+          eventually(() async => actions.bulb.value?.line, (line) => line != null);
       expect(await bulb(), 1);
 
       final caret = document.editing.selection;
