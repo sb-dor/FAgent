@@ -1,13 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter_code_agent/_core/acp/agent_hub.dart';
+import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/change_comments/models/change_comment.dart';
 import 'package:flutter_code_agent/change_comments/models/find_line.dart';
 import 'package:flutter_code_agent/changes_pane/models/changed_file.dart';
 import 'package:flutter_code_agent/chat/models/chat_transcript.dart';
 import 'package:path/path.dart' as p;
 
-/// A comment the agent of chat [sessionId] left on a change of that chat.
+/// A comment the agent left on a change of chat [sessionId], in that chat or beside it.
 typedef AgentComment = ({int sessionId, ChangeComment comment});
 
 /// Why a comment of the agent has no line to stand at. [message] is for the agent.
@@ -30,6 +31,8 @@ abstract interface class IAgentCommentsRepository {
   /// Leaves [text] at the last line of [code] in the changes chat [sessionId] made to the file
   /// [path], absolute or in the folder of the chat.
   ///
+  /// What is found in a side question belongs to the chat it is beside, whose changes the user sees.
+  ///
   /// Throws [NoLineException] when there is no such line, or when it cannot tell which one is meant.
   Future<void> add(
     int sessionId, {
@@ -42,9 +45,10 @@ abstract interface class IAgentCommentsRepository {
 /// Finds the lines in the journals of the chats.
 final class AgentCommentsRepositoryImpl implements IAgentCommentsRepository {
   /// Creates the repository.
-  AgentCommentsRepositoryImpl({required this._hub});
+  AgentCommentsRepositoryImpl({required this._hub, required this._database});
 
   final AgentHub _hub;
+  final AppDatabase _database;
   final Set<StreamController<AgentComment>> _listeners = <StreamController<AgentComment>>{};
 
   @override
@@ -86,9 +90,12 @@ final class AgentCommentsRepositoryImpl implements IAgentCommentsRepository {
     }
     switch (await findLine(file, code)) {
       case LineFound(:final place, :final excerpt):
+        final chat = await (_database.select(
+          _database.sessionsTable,
+        )..where((s) => s.id.equals(sessionId))).getSingleOrNull();
         final comment = ChangeComment(place: place, excerpt: excerpt, text: text, isOfAgent: true);
         for (final listener in _listeners.toList()) {
-          listener.add((sessionId: sessionId, comment: comment));
+          listener.add((sessionId: chat?.sideOf ?? sessionId, comment: comment));
         }
       case LineAmbiguous(:final count):
         throw NoLineException(

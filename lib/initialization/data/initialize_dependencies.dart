@@ -427,7 +427,7 @@ final Map<String, InitializationStep> _initializationSteps = <String, Initializa
         environment: dependencies.shellEnvironment.variables,
       ),
   'Create agent comments repository': (dependencies) => dependencies.agentCommentsRepository =
-      AgentCommentsRepositoryImpl(hub: dependencies.agentHub),
+      AgentCommentsRepositoryImpl(hub: dependencies.agentHub, database: dependencies.database),
   // A server that cannot start leaves the app working without its tools (a hub notice says so).
   'App MCP server': (dependencies) async {
     final database = dependencies.database;

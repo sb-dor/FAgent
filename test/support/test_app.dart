@@ -191,7 +191,7 @@ Dependencies testDependencies({
     ..agentOptionsCatalog = AgentOptionsCatalogImpl(database: database)
     ..agentHub = hub
     ..chatForkRepository = chatForkRepository ?? MemoryChatForkRepository(database)
-    ..agentCommentsRepository = AgentCommentsRepositoryImpl(hub: hub)
+    ..agentCommentsRepository = AgentCommentsRepositoryImpl(hub: hub, database: database)
     ..agentSessionsRepository = MemoryAgentSessionsRepository(database, list: agentSessions)
     ..turnRestoreRepository = turnRestoreRepository ?? MemoryTurnRestoreRepository()
     ..gitChangesRepository = gitChangesRepository ?? MemoryGitChangesRepository()

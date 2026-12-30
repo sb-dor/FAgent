@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_code_agent/_core/acp/agent_hub.dart';
 import 'package:flutter_code_agent/_core/acp/session_event.dart';
@@ -60,7 +61,7 @@ void main() {
       database: database,
       environment: const ShellEnvironment(<String, String>{'PATH': '/usr/bin:/bin'}),
     );
-    comments = AgentCommentsRepositoryImpl(hub: hub);
+    comments = AgentCommentsRepositoryImpl(hub: hub, database: database);
     tool = CommentOnChangeTool(comments: comments);
     heard = <AgentComment>[];
     final subscription = comments.comments().listen(heard.add);
@@ -90,6 +91,24 @@ void main() {
     expect(comment.place.line, 2);
     expect(comment.text, 'Leaks');
     expect(comment.isOfAgent, isTrue);
+  });
+
+  test('a finding of a side question goes to the chat it is beside', () async {
+    final main = chat;
+    final project = await database.select(database.projectsTable).getSingle();
+    chat = await database
+        .into(database.sessionsTable)
+        .insert(
+          SessionsTableCompanion.insert(
+            projectId: project.id,
+            agentId: 'claude',
+            sideOf: Value<int?>(main),
+          ),
+        );
+    await edit(p.join(folder.path, 'a.dart'), before: '', after: 'x');
+    expect(await say('a.dart', 'x'), 'ok');
+    await pumpEventQueue();
+    expect(heard.single.sessionId, main);
   });
 
   test('the agent hears why a finding has no line', () async {
