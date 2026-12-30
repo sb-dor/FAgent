@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:control/control.dart';
 import 'package:flutter_code_agent/_core/acp/agent_hub.dart';
+import 'package:flutter_code_agent/_core/acp/chat_news.dart';
 import 'package:flutter_code_agent/_core/acp/session_status.dart';
 import 'package:flutter_code_agent/chat_notifications/data/chat_notifications_repository.dart';
 import 'package:flutter_code_agent/chat_notifications/models/chat_alert.dart';
@@ -28,38 +29,34 @@ sealed class ChatNotificationsState with _$ChatNotificationsState {
 
 /// Turns the chats' status changes into alerts, and clicks on notifications into chats to open.
 ///
-/// A chat tells the user that its agent finished, waits, or stopped with a problem; not what the
-/// user did themselves (Stop), and not a turn that a queued message follows at once.
+/// What a chat tells is up to [ChatNews].
 final class ChatNotificationsController extends StateController<ChatNotificationsState>
     with SequentialControllerHandler {
   ChatNotificationsController({
     required this._repository,
     required this._isWanted,
-    this._finishDelay = const Duration(milliseconds: 500),
+    Duration finishDelay = const Duration(milliseconds: 500),
     super.initialState = const ChatNotificationsState.initial(),
-  });
+  }) {
+    _news = ChatNews(onNews: _alert, finishDelay: finishDelay);
+  }
 
   final IChatNotificationsRepository _repository;
 
   /// Whether the user is to be told right now: the app is in the background and the setting is on.
   final bool Function() _isWanted;
 
-  /// How long a chat must stay idle to count as finished: a queued message starts the next turn
-  /// right after the last one.
-  final Duration _finishDelay;
-
+  late final ChatNews _news;
   StreamSubscription<SessionStatusChange>? _changes;
   StreamSubscription<int>? _clicks;
 
-  /// Chats that just became idle.
-  final Map<int, Timer> _finishing = <int, Timer>{};
   var _count = 0;
 
   /// Starts listening.
   void watch() => handle(() async {
     await _changes?.cancel();
     await _clicks?.cancel();
-    _changes = _repository.statusChanges().listen(_onChange);
+    _changes = _repository.statusChanges().listen(_news.add);
     _clicks = _repository.clicks().listen(_onClick, onError: _log);
   });
 
@@ -73,29 +70,6 @@ final class ChatNotificationsController extends StateController<ChatNotification
     () => _repository.show(sessionId: sessionId, title: title, body: body, sound: sound),
     error: (error, stackTrace) async => _log(error, stackTrace),
   );
-
-  void _onChange(SessionStatusChange change) {
-    final (:sessionId, :from, :to) = change;
-    // The agent is restarted (its settings changed); the turn is finished all the same.
-    if (to == SessionStatus.cold && _finishing.containsKey(sessionId)) return;
-    _finishing.remove(sessionId)?.cancel();
-    if (from == SessionStatus.cancelling) return;
-    switch (to) {
-      case SessionStatus.idle
-          when from == SessionStatus.running || from == SessionStatus.awaitingPermission:
-        _finishing[sessionId] = Timer(_finishDelay, () {
-          _finishing.remove(sessionId);
-          _alert(sessionId, to);
-        });
-      case SessionStatus.awaitingPermission:
-        _alert(sessionId, to);
-      case SessionStatus.error || SessionStatus.setupFailed || SessionStatus.needsAuth
-          when from.isBusy && from != SessionStatus.forking:
-        _alert(sessionId, to);
-      case _:
-        break;
-    }
-  }
 
   void _alert(int sessionId, SessionStatus status) {
     if (!_isWanted()) return;
@@ -127,10 +101,7 @@ final class ChatNotificationsController extends StateController<ChatNotification
   void dispose() {
     _changes?.cancel().ignore();
     _clicks?.cancel().ignore();
-    for (final timer in _finishing.values) {
-      timer.cancel();
-    }
-    _finishing.clear();
+    _news.dispose();
     super.dispose();
   }
 }

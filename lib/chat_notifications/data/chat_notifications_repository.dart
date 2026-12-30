@@ -1,11 +1,10 @@
-import 'dart:async';
-
 import 'package:flutter_code_agent/_core/acp/agent_hub.dart';
 import 'package:flutter_code_agent/_core/acp/live_session.dart';
 import 'package:flutter_code_agent/_core/acp/question_form.dart';
 import 'package:flutter_code_agent/_core/acp/session_status.dart';
 import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/_core/notifications/system_notifications.dart';
+import 'package:flutter_code_agent/_core/utils/follow_stream.dart';
 import 'package:flutter_code_agent/chat/models/chat_item.dart';
 import 'package:flutter_code_agent/chat/models/chat_transcript.dart';
 import 'package:flutter_code_agent/chat_notifications/models/chat_alert.dart';
@@ -53,10 +52,10 @@ final class ChatNotificationsRepositoryImpl implements IChatNotificationsReposit
   static const int _maxText = 200;
 
   @override
-  Stream<SessionStatusChange> statusChanges() => _follow(_hub.statusChanges);
+  Stream<SessionStatusChange> statusChanges() => followStream(_hub.statusChanges);
 
   @override
-  Stream<int> clicks() => _follow(_notifications.clicks);
+  Stream<int> clicks() => followStream(_notifications.clicks);
 
   @override
   Future<ChatAlert?> describe(int sessionId, SessionStatus status) async {
@@ -130,26 +129,5 @@ final class ChatNotificationsRepositoryImpl implements IChatNotificationsReposit
         .firstOrNull;
     if (line == null || line.runes.length <= _maxText) return line;
     return '${String.fromCharCodes(line.runes.take(_maxText))}…';
-  }
-
-  /// [source] as a stream of its own that closes with it or with its listener.
-  static Stream<T> _follow<T>(Stream<T> source) {
-    final controller = StreamController<T>();
-    StreamSubscription<T>? subscription;
-    controller
-      ..onListen = () {
-        subscription = source.listen(
-          controller.add,
-          onError: controller.addError,
-          onDone: () {
-            if (!controller.isClosed) controller.close();
-          },
-        );
-      }
-      ..onCancel = () async {
-        await subscription?.cancel();
-        if (!controller.isClosed) await controller.close();
-      };
-    return controller.stream;
   }
 }
