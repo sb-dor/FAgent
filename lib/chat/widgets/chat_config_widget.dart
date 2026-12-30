@@ -22,6 +22,8 @@ import 'package:flutter_code_agent/chat/models/drop_classification.dart';
 import 'package:flutter_code_agent/chat/models/queued_prompt.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_drop_target.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_screen.dart';
+import 'package:flutter_code_agent/chat_draft/controller/chat_draft_controller.dart';
+import 'package:flutter_code_agent/chat_draft/models/chat_draft.dart';
 import 'package:flutter_code_agent/file_mention/controller/file_mention_controller.dart';
 import 'package:flutter_code_agent/file_mention/data/project_files_repository.dart';
 import 'package:flutter_code_agent/file_mention/models/file_mention.dart';
@@ -185,6 +187,9 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
   late final ChatSkillActionsController chatSkillActionsController;
   late final SkillTextController skillTextController;
 
+  /// Keeps what stands in the composer for the next time the chat is open.
+  late final ChatDraftController _draftController;
+
   /// The chat's message queue; it outlives this widget while it holds messages.
   late final ChatQueueController queueController;
   late final ChatQueueRegistry _queues;
@@ -290,10 +295,17 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
       repository: dependencies.chatSkillsRepository,
     );
     skillTextController = SkillTextController(repository: dependencies.skillsRepository);
+    _draftController =
+        ChatDraftController(repository: dependencies.chatDraftsRepository, sessionId: sessionId)
+          ..addListener(_onDraftLoaded)
+          ..load();
   }
 
   @override
   void dispose() {
+    _draftController
+      ..removeListener(_onDraftLoaded)
+      ..dispose();
     chatController
       ..removeListener(_schedulePublish)
       ..removeListener(_forgetClosedQuestions)
@@ -337,6 +349,27 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
     if (oldWidget.project.path != widget.project.path) refreshFiles();
     if (canOpenSkills) chatSkillsController.watch(sessionId);
   }
+
+  /// The draft of the last time goes into the composer, unless the user was faster; from now on its
+  /// changes are kept.
+  void _onDraftLoaded() {
+    if (_draftController.state case ChatDraft$LoadedState(:final draft)) {
+      if (textController.text.isEmpty) {
+        textController.value = TextEditingValue(
+          text: draft.text,
+          selection: TextSelection.collapsed(offset: draft.text.length),
+        );
+      }
+      if (images.value.isEmpty) images.value = draft.images;
+      if (files.value.isEmpty) files.value = draft.files;
+      Listenable.merge(<Listenable>[textController, images, files]).addListener(_keepDraft);
+      _keepDraft();
+    }
+  }
+
+  void _keepDraft() => _draftController.save(
+    ChatDraft(text: textController.text, images: images.value, files: files.value),
+  );
 
   /// The chat's agent was changed: the hub forgot the chat's runtime state, so it is loaded again;
   /// a refused change is told to the user.

@@ -22,6 +22,7 @@ import 'package:flutter_code_agent/app_run/data/widget_picker_repository.dart';
 import 'package:flutter_code_agent/branch_push/data/branch_push_repository.dart';
 import 'package:flutter_code_agent/change_comments/data/agent_comments_repository.dart';
 import 'package:flutter_code_agent/chat/controller/chat_queue_controller.dart';
+import 'package:flutter_code_agent/chat_draft/data/chat_drafts_repository.dart';
 import 'package:flutter_code_agent/chat_fork/data/chat_fork_repository.dart';
 import 'package:flutter_code_agent/code_view/controller/code_workspace.dart';
 import 'package:flutter_code_agent/code_view/data/code_files_repository.dart';
@@ -120,6 +121,9 @@ class Dependencies {
 
   /// Copies chats.
   late final IChatForkRepository chatForkRepository;
+
+  /// The unsent messages of the chats.
+  late final IChatDraftsRepository chatDraftsRepository;
 
   /// Copies of chats for a side question.
   late final ISideChatRepository sideChatRepository;

@@ -39,6 +39,7 @@ import 'package:flutter_code_agent/branch_push/data/branch_push_repository.dart'
 import 'package:flutter_code_agent/change_comments/data/agent_comments_repository.dart';
 import 'package:flutter_code_agent/chat/controller/chat_queue_controller.dart';
 import 'package:flutter_code_agent/chat/data/chat_repository.dart';
+import 'package:flutter_code_agent/chat_draft/data/chat_drafts_repository.dart';
 import 'package:flutter_code_agent/chat_fork/data/chat_fork_repository.dart';
 import 'package:flutter_code_agent/code_view/controller/code_workspace.dart';
 import 'package:flutter_code_agent/code_view/data/code_files_repository.dart';
@@ -338,6 +339,8 @@ final Map<String, InitializationStep> _initializationSteps = <String, Initializa
   ),
   'Create chat fork repository': (dependencies) => dependencies.chatForkRepository =
       ChatForkRepositoryImpl(database: dependencies.database, hub: dependencies.agentHub),
+  'Create chat drafts repository': (dependencies) =>
+      dependencies.chatDraftsRepository = ChatDraftsRepositoryImpl(database: dependencies.database),
   'Create side chat repository': (dependencies) async {
     final repository = dependencies.sideChatRepository = SideChatRepositoryImpl(
       database: dependencies.database,
