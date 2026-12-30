@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_code_agent/_core/constant/chat_constants.dart';
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
+import 'package:flutter_code_agent/_core/widget/app_markdown.dart';
 import 'package:flutter_code_agent/_core/widget/diff_view.dart';
 import 'package:flutter_code_agent/app_settings/models/app_settings.dart';
 import 'package:flutter_code_agent/app_settings/widgets/app_settings_config_widget.dart';
@@ -9,6 +10,7 @@ import 'package:flutter_code_agent/chat/models/chat_item.dart';
 import 'package:flutter_code_agent/chat/models/turn_usage.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_feed.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_item_view.dart';
+import 'package:flutter_code_agent/chat/widgets/tool_call_card.dart';
 import 'package:flutter_code_agent/initialization/models/dependencies.dart';
 import 'package:flutter_code_agent/permission_request/widgets/permission_card.dart';
 import 'package:flutter_code_agent/prompt_sending/widgets/file_chips.dart';
@@ -337,6 +339,23 @@ void main() {
 
       expect(_richText(tester, 'hello.txt'), 'hello.txt lib/src/feature/booking/widgets/screens/');
     });
+  });
+
+  testWidgets('a short answer starts where the rows above it do', (tester) async {
+    useDesktopView(tester);
+    await tester.pumpWidget(
+      testApp(
+        ChatFeed(
+          items: const <ChatItem>[
+            ToolCallItem(0, toolCallId: 't', title: 'Edit a.dart', kind: 'edit'),
+            AgentMessageItem(1, text: 'Done'),
+          ],
+          onAnswerPermission: (_, _) {},
+        ),
+      ),
+    );
+    double leftOf(Type type) => tester.getTopLeft(find.byType(type)).dx;
+    expect(leftOf(AppMarkdown), leftOf(ToolCallCard));
   });
 
   testWidgets('compact density tightens the feed', (tester) async {

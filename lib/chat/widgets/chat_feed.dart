@@ -274,12 +274,28 @@ class _FeedRowState extends State<_FeedRow> {
   }
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    position: DecorationPosition.foreground,
-    decoration: BoxDecoration(
-      border: widget.marked ? Border.all(color: context.colors.accent) : null,
-      borderRadius: BorderRadius.circular(AppRadius.medium),
-    ),
-    child: widget.child,
+  Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
+    // As wide as the column: a short answer must not stand in its middle.
+    fit: StackFit.passthrough,
+    children: <Widget>[
+      SizedBox(width: double.infinity, child: widget.child),
+      if (widget.marked)
+        // Around the row, not on its text.
+        Positioned(
+          left: -8,
+          top: -4,
+          right: -8,
+          bottom: -4,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border.all(color: context.colors.accent),
+                borderRadius: BorderRadius.circular(AppRadius.medium),
+              ),
+            ),
+          ),
+        ),
+    ],
   );
 }
