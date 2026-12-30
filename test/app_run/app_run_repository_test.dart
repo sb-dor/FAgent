@@ -18,6 +18,7 @@ import 'package:path/path.dart' as p;
 
 import '../support/scripted_daemon_process.dart';
 import '../support/scripted_vm_service.dart';
+import '../support/until.dart';
 
 const Device _macos = Device(
   id: 'macos',
@@ -858,7 +859,7 @@ void main() {
 
       await emit(process, 'app.stop', <String, Object?>{'appId': 'app-1'});
       process.exit(0);
-      await pumpEventQueue();
+      await until(() => process.stopped && seen.last is RunStopped);
 
       expect(process.stopped, isTrue);
       expect(seen.last, const RunStopped());

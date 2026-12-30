@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 import '../../support/test_repository.dart';
+import '../../support/until.dart';
 
 void main() {
   late TestRepository repo;
@@ -39,12 +40,6 @@ void main() {
   Future<bool> alive(String pidFile) async {
     final pid = File(repo.path(pidFile)).readAsStringSync().trim();
     return (await Process.run('ps', <String>['-p', pid])).exitCode == 0;
-  }
-
-  Future<void> until(bool Function() done) async {
-    while (!done()) {
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-    }
   }
 
   test('returns the output and passes the input', () async {

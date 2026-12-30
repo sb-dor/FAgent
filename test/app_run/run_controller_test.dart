@@ -26,6 +26,7 @@ import '../support/memory_devices_repository.dart';
 import '../support/memory_run_config_repository.dart';
 import '../support/scripted_app_run_repository.dart';
 import '../support/scripted_widget_picker_repository.dart';
+import '../support/until.dart';
 
 const Device _macos = Device(
   id: 'macos',
@@ -216,7 +217,9 @@ void main() {
       addTearDown(fakeController.dispose);
       await pumpEventQueue();
       await fake.start(1, device: _macos, mode: BuildMode.debug, target: 'lib/main.dart');
-      await Future<void>.delayed(_step * 50);
+      await until(
+        () => fakeController.state.run is RunRunning && fakeController.state.logs.isNotEmpty,
+      );
       expect(fakeController.state.run, isA<RunRunning>());
       expect(fakeController.state.logs, isNotEmpty);
 
@@ -449,7 +452,7 @@ void main() {
         mode: run.state.mode,
         arguments: () => run.startArgumentsFor(1),
       );
-      await Future<void>.delayed(_step * 50);
+      await until(() => repository.starts.isNotEmpty);
 
       expect(repository.starts.single.arguments.toFlutterArgs(), <String>['--flavor', 'dev']);
     });
@@ -922,7 +925,7 @@ void main() {
           mode: run.state.mode,
           arguments: () => run.startArgumentsFor(1),
         );
-        await Future<void>.delayed(_step * 50);
+        await until(() => repository.starts.isNotEmpty);
 
         final start = repository.starts.single;
         expect(start.target, 'lib/main_prod.dart');
@@ -1146,7 +1149,7 @@ void main() {
         mode: run.state.mode,
         arguments: () => run.startArgumentsFor(1),
       );
-      await Future<void>.delayed(_step * 50);
+      await until(() => repository.starts.isNotEmpty);
 
       expect(repository.starts.single.appFolder, 'apps/mobile');
       expect(repository.starts.single.target, 'lib/main.dart');
@@ -1335,16 +1338,23 @@ void main() {
         mode: BuildMode.debug,
         arguments: () async => const RunStartArguments(),
       );
-      await Future<void>.delayed(_step * 50);
+      await until(
+        () => states.lastOrNull is RunRunning && actions.state is RunActions$CompletedState,
+      );
       expect(states.last, isA<RunRunning>());
       expect(actions.state, isA<RunActions$CompletedState>());
 
       actions.hotReload(1);
-      await Future<void>.delayed(_step * 50);
+      await until(
+        () => switch (states.last) {
+          RunRunning(:final lastReload) => lastReload != null,
+          _ => false,
+        },
+      );
       expect((states.last as RunRunning).lastReload, isNotNull);
 
       actions.stop(1);
-      await Future<void>.delayed(_step * 50);
+      await until(() => states.last is RunStopped);
       expect(states.last, isA<RunStopped>());
     });
 

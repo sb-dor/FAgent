@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/test_app.dart';
+import '../support/until.dart';
 
 /// A repository whose write echoes arrive late and out of order, like a slow database stream.
 final class _SlowEchoRepository implements IAppSettingsRepository {
@@ -36,13 +37,6 @@ final class _SlowEchoRepository implements IAppSettingsRepository {
     if (written.length > 1) _controller.add(written[written.length - 2]);
     _controller.add(settings);
   }
-}
-
-Future<void> until(bool Function() condition) async {
-  for (var i = 0; i < 200 && !condition(); i++) {
-    await Future<void>.delayed(const Duration(milliseconds: 10));
-  }
-  expect(condition(), isTrue, reason: 'condition was not met in time');
 }
 
 void main() {

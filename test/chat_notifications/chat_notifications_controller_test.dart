@@ -7,6 +7,8 @@ import 'package:flutter_code_agent/chat_notifications/data/chat_notifications_re
 import 'package:flutter_code_agent/chat_notifications/models/chat_alert.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/until.dart';
+
 final class _Repository implements IChatNotificationsRepository {
   final StreamController<SessionStatusChange> changes = StreamController<SessionStatusChange>();
   final StreamController<int> clicked = StreamController<int>();
@@ -94,7 +96,7 @@ void main() {
     repository.move(SessionStatus.running, SessionStatus.idle);
     await settle();
     expect(seen, isEmpty);
-    await settle(100);
+    await until(() => seen.isNotEmpty);
     expect(seen, <Object>['idle']);
   });
 
@@ -110,7 +112,7 @@ void main() {
     repository
       ..move(SessionStatus.running, SessionStatus.idle)
       ..move(SessionStatus.idle, SessionStatus.cold);
-    await settle(100);
+    await until(() => seen.isNotEmpty);
     expect(seen, <Object>['idle']);
   });
 
