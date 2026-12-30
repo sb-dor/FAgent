@@ -30,7 +30,10 @@ abstract interface class ISessionsRepository {
   /// fills only a chat without one, so the name stays.
   Future<void> rename(int sessionId, String title);
 
-  /// Puts chat [sessionId] away: nothing is deleted, and a message sent in it brings it back.
+  /// Puts chat [sessionId] above the others of its project, or back among them.
+  Future<void> pin(int sessionId, {required bool isPinned});
+
+  /// Puts chat [sessionId] away, without its pin: nothing is deleted, and a message sent in it brings it back.
   ///
   /// Throws [ChatBusyException], and changes nothing, while its agent works.
   Future<void> archive(int sessionId);
@@ -75,6 +78,12 @@ final class SessionsRepositoryImpl implements ISessionsRepository {
   }
 
   @override
+  Future<void> pin(int sessionId, {required bool isPinned}) =>
+      (_database.update(_database.sessionsTable)..where((s) => s.id.equals(sessionId))).write(
+        SessionsTableCompanion(pinnedAt: Value<DateTime?>(isPinned ? DateTime.now() : null)),
+      );
+
+  @override
   Future<void> archive(int sessionId) async {
     if (_hub.opened(sessionId)?.status.value.isBusy ?? false) throw ChatBusyException(sessionId);
     await _setArchived(sessionId, DateTime.now());
@@ -85,7 +94,10 @@ final class SessionsRepositoryImpl implements ISessionsRepository {
 
   Future<void> _setArchived(int sessionId, DateTime? at) =>
       (_database.update(_database.sessionsTable)..where((s) => s.id.equals(sessionId))).write(
-        SessionsTableCompanion(archivedAt: Value<DateTime?>(at)),
+        SessionsTableCompanion(
+          archivedAt: Value<DateTime?>(at),
+          pinnedAt: const Value<DateTime?>(null),
+        ),
       );
 
   // The foreign keys cascade (`PRAGMA foreign_keys = ON`): the chat's events go with it.

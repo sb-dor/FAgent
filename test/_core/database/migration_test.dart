@@ -1,4 +1,4 @@
-import 'package:drift/drift.dart' hide isNull;
+import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift_dev/api/migrations_native.dart';
 import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +11,7 @@ import '../../generated_migrations/schema_v12.dart' as v12;
 import '../../generated_migrations/schema_v13.dart' as v13;
 import '../../generated_migrations/schema_v14.dart' as v14;
 import '../../generated_migrations/schema_v15.dart' as v15;
+import '../../generated_migrations/schema_v16.dart' as v16;
 import '../../generated_migrations/schema_v2.dart' as v2;
 import '../../generated_migrations/schema_v3.dart' as v3;
 import '../../generated_migrations/schema_v4.dart' as v4;
@@ -380,5 +381,26 @@ void main() {
         .insert(ChatDraftsTableCompanion.insert(sessionId: Value(chat.id), content: 'half a'));
     await database.delete(database.sessionsTable).go();
     expect(await database.select(database.chatDraftsTable).get(), isEmpty);
+  });
+
+  test('v16 → v17 keeps chats, none of them pinned', () async {
+    final schema = await verifier.schemaAt(16);
+    final old = v16.DatabaseAtV16(schema.newConnection());
+    await old.customStatement(
+      "INSERT INTO projects (path, name, created_at) VALUES ('/work/app', 'app', 0)",
+    );
+    await old.customStatement(
+      'INSERT INTO sessions (project_id, agent_id, title, created_at, updated_at, unread_at) '
+      "VALUES (1, 'claude', 'Cart', 0, 0, 5)",
+    );
+    await old.close();
+
+    final database = AppDatabase(schema.newConnection());
+    addTearDown(database.close);
+    await verifier.migrateAndValidate(database, 17);
+
+    final chat = await database.select(database.sessionsTable).getSingle();
+    expect((chat.title, chat.pinnedAt), ('Cart', null));
+    expect(chat.unreadAt, isNotNull);
   });
 }

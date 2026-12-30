@@ -103,6 +103,29 @@ void main() {
     database.sessionsTable,
   )..where((s) => s.id.equals(id))).getSingleOrNull())?.title;
 
+  group('pin', () {
+    Future<List<(int, bool)>> listed() async => <(int, bool)>[
+      for (final chat in await repository.watchAllSessions().first)
+        (chat.id, chat.pinnedAt != null),
+    ];
+
+    test('pins the chat and lets it go', () async {
+      final chat = await newChat();
+      await repository.pin(chat, isPinned: true);
+      expect(await listed(), <(int, bool)>[(chat, true)]);
+      await repository.pin(chat, isPinned: false);
+      expect(await listed(), <(int, bool)>[(chat, false)]);
+    });
+
+    test('a chat put away loses its pin', () async {
+      final chat = await newChat();
+      await repository.pin(chat, isPinned: true);
+      await repository.archive(chat);
+      await repository.unarchive(chat);
+      expect(await listed(), <(int, bool)>[(chat, false)]);
+    });
+  });
+
   group('archive', () {
     Future<List<(int, bool)>> listed() async => <(int, bool)>[
       for (final chat in await repository.watchAllSessions().first) (chat.id, chat.isArchived),

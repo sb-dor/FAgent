@@ -32,7 +32,7 @@ sealed class ChatActionsState with _$ChatActionsState {
   const factory ChatActionsState.failed({required Object error}) = ChatActions$FailedState;
 }
 
-/// Renames, puts away and deletes chats, one at a time.
+/// Renames, pins, puts away and deletes chats, one at a time.
 final class ChatActionsController extends StateController<ChatActionsState>
     with SequentialControllerHandler {
   ChatActionsController({
@@ -47,6 +47,13 @@ final class ChatActionsController extends StateController<ChatActionsState>
     setState(const ChatActionsState.inProgress());
     await _repository.rename(sessionId, title);
     setState(ChatActionsState.renamed(sessionId: sessionId));
+  }, error: (error, _) async => setState(ChatActionsState.failed(error: error)));
+
+  /// Puts chat [sessionId] above the others of its project, or back among them.
+  void pin(int sessionId, {required bool isPinned}) => handle(() async {
+    setState(const ChatActionsState.inProgress());
+    await _repository.pin(sessionId, isPinned: isPinned);
+    setState(const ChatActionsState.idle());
   }, error: (error, _) async => setState(ChatActionsState.failed(error: error)));
 
   /// Puts chat [sessionId] away; one whose agent works stays.

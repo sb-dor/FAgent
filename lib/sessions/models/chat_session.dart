@@ -16,6 +16,7 @@ class ChatSession {
     this.hasAgentSession = false,
     this.isArchived = false,
     this.isUnread = false,
+    this.pinnedAt,
   });
 
   /// Maps a database row.
@@ -28,6 +29,7 @@ class ChatSession {
     hasAgentSession: row.acpSessionId != null,
     isArchived: row.archivedAt != null,
     isUnread: row.unreadAt != null,
+    pinnedAt: row.pinnedAt,
   );
 
   /// `sessions.id`.
@@ -54,6 +56,9 @@ class ChatSession {
   /// The chat has news the user has not seen, or the user marked it to come back to.
   final bool isUnread;
 
+  /// When the user pinned the chat above the others of its project; `null` for one that is not.
+  final DateTime? pinnedAt;
+
   @override
   bool operator ==(Object other) =>
       other is ChatSession &&
@@ -64,9 +69,19 @@ class ChatSession {
       other.updatedAt == updatedAt &&
       other.hasAgentSession == hasAgentSession &&
       other.isArchived == isArchived &&
-      other.isUnread == isUnread;
+      other.isUnread == isUnread &&
+      other.pinnedAt == pinnedAt;
 
   @override
-  int get hashCode =>
-      Object.hash(id, projectId, agentId, title, updatedAt, hasAgentSession, isArchived, isUnread);
+  int get hashCode => Object.hash(
+    id,
+    projectId,
+    agentId,
+    title,
+    updatedAt,
+    hasAgentSession,
+    isArchived,
+    isUnread,
+    pinnedAt,
+  );
 }

@@ -31,6 +31,9 @@ class SessionsTable extends Table {
   /// Since when the chat has news the user has not seen; `null` for one without.
   DateTimeColumn get unreadAt => dateTime().nullable()();
 
+  /// When the user pinned the chat above the others of its project; `null` for one that is not.
+  DateTimeColumn get pinnedAt => dateTime().nullable()();
+
   /// The chat a side question is asked beside: this one is a fork of it that no list shows.
   IntColumn get sideOf =>
       integer().nullable().references(SessionsTable, #id, onDelete: KeyAction.cascade)();
