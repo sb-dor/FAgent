@@ -86,6 +86,10 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
   the remote and the commits first; a pull request is created with `gh`, or on the page of GitHub, GitLab
   or Bitbucket when `gh` is not signed in, and work on the main branch gets a branch of its own. What git
   or a hook says is shown as it is. Flarness never forces a push or amends.
+- **The pull request of the branch** under it in Changes, with its checks (GitHub, with `gh` signed in).
+  "Fix with the agent" beside a failed check puts its name and the end of its log into the message field.
+  While checks run they are asked about every half minute, only with Flarness in front. Nothing is merged,
+  re-run or commented.
 - **A chat in its own copy of the project.** A chip in a new chat gives it a branch in a folder of its own
   (`git worktree`, in `~/.flarness/copies`), so several agents work on one project at once, and none of them
   touches your files. Changes, Code and Run follow the open chat. "Merge into main" brings the commits back
@@ -109,6 +113,9 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
 - **Fork a chat** from its menu: a new chat goes on from the end of this one with the same context, and
   this one stays as it is. The agent has to support it, as Claude Code and Codex do. Files changed in the
   copied part are restored from the first chat.
+- **Continue a session of the terminal.** "Continue a session…" in the menu of a project lists what Claude
+  Code and Codex keep for its folder and makes a chat of the one you pick, with its history. Close the
+  session in the terminal first.
 - Projects, chats and messages are kept locally (drift); a chat continues where it stopped with ACP
   `session/load` when the agent supports it. Search your chats.
 
