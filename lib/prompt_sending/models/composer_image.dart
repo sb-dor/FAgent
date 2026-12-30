@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
+import 'package:flutter_code_agent/_core/utils/image_thumbnail.dart';
 import 'package:flutter_code_agent/prompt_sending/models/prompt_attachment.dart';
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
@@ -28,9 +28,6 @@ String? composerImageType(String path) {
   return extension.isEmpty ? null : kComposerImageTypes[extension.substring(1)];
 }
 
-/// Longest side of an image's thumbnail, in pixels.
-const int kComposerThumbnailSize = 256;
-
 /// {@template composer_image}
 /// An image waiting in the composer (dropped or pasted) to go with the next message.
 /// {@endtemplate}
@@ -54,7 +51,7 @@ final class ComposerImage {
     name: name,
     mimeType: mimeType,
     bytes: bytes,
-    thumbnail: await _thumbnail(bytes),
+    thumbnail: await imageThumbnail(bytes),
   );
 
   /// File name, shown in the chip's tooltip.
@@ -66,42 +63,11 @@ final class ComposerImage {
   /// The image file as it is.
   final Uint8List bytes;
 
-  /// A PNG of the image, its longest side at most [kComposerThumbnailSize]: shown in the chip and
+  /// A PNG of the image, its longest side at most [kImageThumbnailSize]: shown in the chip and
   /// kept in the chat's journal instead of the image.
   final Uint8List thumbnail;
 
   /// What goes to the agent: the image, with the thumbnail the journal keeps instead of it.
   PromptAttachment toAttachment() =>
       PromptImage(mimeType, base64Encode(bytes), thumbnailBase64: base64Encode(thumbnail));
-
-  static Future<Uint8List> _thumbnail(Uint8List bytes) async {
-    final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
-    // Takes the buffer over and disposes it.
-    final codec = await ui.instantiateImageCodecWithSize(
-      buffer,
-      getTargetSize: (width, height) {
-        final longest = width > height ? width : height;
-        if (longest <= kComposerThumbnailSize) {
-          return ui.TargetImageSize(width: width, height: height);
-        }
-        final scale = kComposerThumbnailSize / longest;
-        return ui.TargetImageSize(
-          width: (width * scale).round().clamp(1, kComposerThumbnailSize),
-          height: (height * scale).round().clamp(1, kComposerThumbnailSize),
-        );
-      },
-    );
-    try {
-      final frame = await codec.getNextFrame();
-      try {
-        final png = await frame.image.toByteData(format: ui.ImageByteFormat.png);
-        if (png == null) throw const FormatException('The image could not be encoded');
-        return png.buffer.asUint8List();
-      } finally {
-        frame.image.dispose();
-      }
-    } finally {
-      codec.dispose();
-    }
-  }
 }
