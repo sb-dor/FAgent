@@ -31,7 +31,8 @@ import 'package:material_ui/material_ui.dart';
 /// the agent is [busy] (plain Enter does nothing then) and [onSend] otherwise; it never answers a
 /// permission request. [images] show as
 /// chips above the text; ⌘V calls [onPasteImage] and still pastes text as usual. A [suggestion]
-/// shows gray in the empty field while the agent does not work, and Tab puts it there.
+/// shows gray in the empty field while the agent does not work, and Tab puts it there. ↑ and ↓ go
+/// through the [history] while the field is empty or holds one of its messages unchanged.
 /// {@endtemplate}
 class PromptComposer extends StatefulWidget {
   /// {@macro prompt_composer}
@@ -63,6 +64,7 @@ class PromptComposer extends StatefulWidget {
     this.onRemoveFile,
     this.onPasteImage,
     this.suggestion,
+    this.history,
     super.key,
   });
 
@@ -153,6 +155,9 @@ class PromptComposer extends StatefulWidget {
   /// The next message as the agent suggests it; `null` without one.
   final String? suggestion;
 
+  /// The messages sent in the chat, the oldest first; `null` when there is no way back to them.
+  final ValueGetter<List<String>>? history;
+
   @override
   State<PromptComposer> createState() => _PromptComposerState();
 }
@@ -172,6 +177,10 @@ class _PromptComposerState extends State<PromptComposer> {
 
   /// Start of a list closed with Escape: it stays closed while typed on.
   int? _dismissedAt;
+
+  /// Which message of the history the field was given.
+  int? _recalled;
+  bool _isRecalling = false;
 
   @override
   void initState() {
@@ -251,7 +260,39 @@ class _PromptComposerState extends State<PromptComposer> {
         : List<int>.generate(_count, (i) => i).firstWhere(_selectable, orElse: () => -1);
   }
 
+  /// Puts the message [step] places further in the history into the field; whether the key is used up.
+  bool _recall(int step) {
+    final history = widget.history?.call() ?? const <String>[];
+    final text = widget.controller.text;
+    final int current;
+    if (text.isEmpty) {
+      current = history.length;
+    } else if (_recalled case final index? when index < history.length && history[index] == text) {
+      current = index;
+    } else {
+      return false;
+    }
+    final next = current + step;
+    if (next > history.length) return false;
+    if (next >= 0) {
+      _recalled = next;
+      final message = next == history.length ? '' : history[next];
+      _isRecalling = true;
+      widget.controller.value = TextEditingValue(
+        text: message,
+        selection: TextSelection.collapsed(offset: message.length),
+      );
+      _isRecalling = false;
+    }
+    return true;
+  }
+
   void _onText() {
+    // A message brought back is whole: nothing in it is to be completed.
+    if (_isRecalling) {
+      if (_trigger != null) setState(_close);
+      return;
+    }
     final value = widget.controller.value;
     final caret = value.selection.baseOffset;
     final collapsed = value.selection.isCollapsed;
@@ -405,6 +446,12 @@ class _PromptComposerState extends State<PromptComposer> {
         !_hasModifier &&
         (widget.onPendingKey?.call(event) ?? false)) {
       return KeyEventResult.handled;
+    }
+    if (!_hasModifier &&
+        (key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.arrowDown)) {
+      return _recall(key == LogicalKeyboardKey.arrowUp ? -1 : 1)
+          ? KeyEventResult.handled
+          : KeyEventResult.ignored;
     }
     if (event is! KeyDownEvent || key != LogicalKeyboardKey.enter) return KeyEventResult.ignored;
     final keyboard = HardwareKeyboard.instance;

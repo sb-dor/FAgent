@@ -44,6 +44,8 @@ void main() {
     RunMentions? runContext,
     ValueChanged<String>? onAppCommand,
     String? suggestion,
+    List<String> history = const <String>[],
+    bool Function(KeyEvent event)? onPendingKey,
   }) => testApp(
     PromptComposer(
       controller: text,
@@ -65,6 +67,8 @@ void main() {
       runContext: runContext,
       onAppCommand: onAppCommand,
       suggestion: suggestion,
+      history: () => history,
+      onPendingKey: onPendingKey,
     ),
   );
 
@@ -1111,6 +1115,109 @@ void main() {
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       expect(text.text, '/compact @pubspec.yaml ');
+    });
+  });
+
+  group('the messages sent before', () {
+    const history = <String>['first', 'second\nline', 'third'];
+
+    Future<void> pump(
+      WidgetTester tester, {
+      List<SlashCommand> commands = const <SlashCommand>[],
+      bool Function(KeyEvent event)? onPendingKey,
+    }) async {
+      await tester.pumpWidget(
+        composer(
+          canSend: true,
+          canStop: false,
+          history: history,
+          commands: commands,
+          onPendingKey: onPendingKey,
+        ),
+      );
+      focus.requestFocus();
+      await tester.pump();
+    }
+
+    Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
+      await tester.sendKeyEvent(key);
+      await tester.pump();
+    }
+
+    testWidgets('come back with ↑ and go with ↓', (tester) async {
+      await pump(tester);
+      final seen = <String>[];
+      for (final key in <LogicalKeyboardKey>[
+        LogicalKeyboardKey.arrowUp,
+        LogicalKeyboardKey.arrowUp,
+        LogicalKeyboardKey.arrowUp,
+        LogicalKeyboardKey.arrowUp,
+        LogicalKeyboardKey.arrowDown,
+        LogicalKeyboardKey.arrowDown,
+        LogicalKeyboardKey.arrowDown,
+        LogicalKeyboardKey.arrowDown,
+      ]) {
+        await press(tester, key);
+        seen.add(text.text);
+      }
+      expect(seen, <String>[
+        'third',
+        'second\nline',
+        'first',
+        'first',
+        'second\nline',
+        'third',
+        '',
+        '',
+      ]);
+    });
+
+    testWidgets('stay away from a text of the user', (tester) async {
+      await pump(tester);
+      await tester.enterText(find.byType(TextField), 'mine');
+      await tester.pump();
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      expect(text.text, 'mine');
+
+      await tester.enterText(find.byType(TextField), '');
+      await tester.pump();
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      await tester.enterText(find.byType(TextField), 'third, edited');
+      await tester.pump();
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      expect(text.text, 'third, edited');
+    });
+
+    testWidgets('leave the arrows to a waiting question', (tester) async {
+      final keys = <LogicalKeyboardKey>[];
+      await pump(
+        tester,
+        onPendingKey: (event) {
+          keys.add(event.logicalKey);
+          return true;
+        },
+      );
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      expect(keys, <LogicalKeyboardKey>[LogicalKeyboardKey.arrowUp]);
+      expect(text.text, isEmpty);
+    });
+
+    testWidgets('a command brought back opens no list', (tester) async {
+      await tester.pumpWidget(
+        composer(
+          canSend: true,
+          canStop: false,
+          history: const <String>['before', '/compact'],
+          commands: const <SlashCommand>[SlashCommand(name: 'compact', source: SlashSource.agent)],
+        ),
+      );
+      focus.requestFocus();
+      await tester.pump();
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      expect(text.text, '/compact');
+      expect(find.byType(CommandSuggestions), findsNothing);
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      expect(text.text, 'before');
     });
   });
 }
