@@ -17,8 +17,19 @@ void main() {
   late PullRequestStatusController status;
   late WorkspacePullRequestLink link;
 
-  GitChanges on(String branch, {String head = 'a', List<GitFile> files = const <GitFile>[]}) =>
-      GitChanges(root: '/p', branch: branch, head: head, files: files, isPublished: true);
+  GitChanges on(
+    String branch, {
+    String head = 'a',
+    List<GitFile> files = const <GitFile>[],
+    int unpushed = 0,
+  }) => GitChanges(
+    root: '/p',
+    branch: branch,
+    head: head,
+    files: files,
+    isPublished: true,
+    unpushedCount: unpushed,
+  );
 
   PullRequestStatus request({CheckState? check, PullRequestState state = PullRequestState.open}) =>
       PullRequestStatus(
@@ -71,6 +82,16 @@ void main() {
     changes.clear();
     await tester.pump();
     expect(status.status, isNull);
+  });
+
+  linkTest('asks when the commits are pushed, and looks for their checks', (tester) async {
+    await read(tester, on('feature', head: 'b', unpushed: 1));
+    await tester.pump(const Duration(minutes: 5));
+    final before = requests.asked.length;
+    await read(tester, on('feature', head: 'b'));
+    expect(requests.asked, hasLength(before + 1));
+    await tester.pump(const Duration(seconds: 30));
+    expect(requests.asked, hasLength(before + 2));
   });
 
   linkTest('asks every half minute while checks run', (tester) async {

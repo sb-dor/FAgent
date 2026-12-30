@@ -7,10 +7,13 @@ import 'package:flutter_code_agent/git_changes/models/git_remote.dart';
 import 'package:flutter_code_agent/pull_request_status/controller/pull_request_status_controller.dart';
 import 'package:flutter_code_agent/pull_request_status/models/pull_request_status.dart';
 
+/// What GitHub is asked about: the branch, its commits, and how many of them it does not have.
+typedef _Commits = (String, String?, String?, bool, int, GitRemote?);
+
 /// {@template workspace_pull_request_link}
 /// Keeps the pull request of the selected project's branch fresh, as long as the window lives.
 ///
-/// GitHub is asked when the branch or its commits are others, when the window comes back to the
+/// GitHub is asked when the branch or its commits are others or were pushed, when the window comes back to the
 /// front, and every [_interval] while checks run and the window is in front.
 /// {@endtemplate}
 class WorkspacePullRequestLink {
@@ -36,7 +39,7 @@ class WorkspacePullRequestLink {
   @visibleForTesting
   static const int firstLooks = 3;
 
-  (String, String?, String?, bool, GitRemote?)? _branch;
+  _Commits? _branch;
   bool _isInFront = true;
   int _looks = 0;
   Timer? _timer;
@@ -56,10 +59,16 @@ class WorkspacePullRequestLink {
     _watch();
   }
 
-  static (String, String?, String?, bool, GitRemote?)? _keyOf(GitChanges? changes) =>
-      changes == null
+  static _Commits? _keyOf(GitChanges? changes) => changes == null
       ? null
-      : (changes.root, changes.branch, changes.head, changes.isPublished, changes.target);
+      : (
+          changes.root,
+          changes.branch,
+          changes.head,
+          changes.isPublished,
+          changes.unpushedCount,
+          changes.target,
+        );
 
   bool get _isWorthAsking => switch (_status.status) {
     final status? => status.isRunning || (status.state == PullRequestState.open && _looks > 0),
