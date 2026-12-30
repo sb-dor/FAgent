@@ -350,7 +350,7 @@ final Map<String, InitializationStep> _initializationSteps = <String, Initializa
     final home = dependencies.shellEnvironment.variables['HOME'] ?? io.Platform.environment['HOME'];
     final worktrees = GitWorktrees(
       operations: operations,
-      folder: p.join(home ?? io.Directory.systemTemp.path, '.fagent', 'copies'),
+      folder: p.join(home ?? io.Directory.systemTemp.path, '.flarness', 'copies'),
     );
     dependencies
       ..gitOperations = operations

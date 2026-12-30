@@ -15,7 +15,7 @@ import '../support/test_app.dart';
 
 void main() {
   const two = CopyMerge(
-    branch: 'fagent/cart',
+    branch: 'flarness/cart',
     into: 'main',
     head: 'b',
     intoHead: 'a',
@@ -30,7 +30,7 @@ void main() {
 
   // Another object each time, as git gives them.
   GitChanges read() =>
-      GitChanges(root: '/c', files: List<GitFile>.empty(), branch: 'fagent/cart', head: 'b');
+      GitChanges(root: '/c', files: List<GitFile>.empty(), branch: 'flarness/cart', head: 'b');
 
   setUp(() {
     repository = MemoryProjectCopyMergeRepository(next: two);
@@ -65,7 +65,7 @@ void main() {
 
   testWidgets('names both branches and the commits, asks, then merges', (tester) async {
     await pump(tester);
-    expect(find.text('fagent/cart  →  main  ·  2 commits', findRichText: true), findsOneWidget);
+    expect(find.text('flarness/cart  →  main  ·  2 commits', findRichText: true), findsOneWidget);
 
     await tester.tap(bar);
     await tester.pumpAndSettle();
@@ -83,7 +83,7 @@ void main() {
   testWidgets('looks again each time the repository was read', (tester) async {
     await pump(tester);
     repository.next = const CopyMerge(
-      branch: 'fagent/cart',
+      branch: 'flarness/cart',
       into: 'main',
       head: 'b',
       intoHead: 'b',
@@ -97,7 +97,7 @@ void main() {
 
   testWidgets('uncommitted files of the copy come first', (tester) async {
     repository.next = const CopyMerge(
-      branch: 'fagent/cart',
+      branch: 'flarness/cart',
       into: 'main',
       head: 'b',
       intoHead: 'a',
@@ -114,7 +114,7 @@ void main() {
 
   testWidgets('a conflict names the files and goes to the agent as a draft', (tester) async {
     repository.next = const CopyMerge(
-      branch: 'fagent/cart',
+      branch: 'flarness/cart',
       into: 'main',
       head: 'b',
       intoHead: 'a',
@@ -135,7 +135,7 @@ void main() {
 
   testWidgets('files of the project in the way are named', (tester) async {
     repository.next = const CopyMerge(
-      branch: 'fagent/cart',
+      branch: 'flarness/cart',
       into: 'main',
       head: 'b',
       intoHead: 'a',
@@ -152,7 +152,7 @@ void main() {
     repository
       ..error = const BranchMovedException()
       ..next = const CopyMerge(
-        branch: 'fagent/cart',
+        branch: 'flarness/cart',
         into: 'main',
         head: 'c',
         intoHead: 'a',

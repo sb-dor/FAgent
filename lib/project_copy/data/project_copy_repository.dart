@@ -70,8 +70,8 @@ final class ProjectCopyRepositoryImpl implements IProjectCopyRepository {
   /// How many files of a project are edited and not saved.
   final int Function(int projectId) _unsavedFiles;
 
-  static const String _prefix = 'fagent/';
-  static final RegExp _unnamed = RegExp(r'^fagent/chat-\d+$');
+  static const String _prefix = 'flarness/';
+  static final RegExp _unnamed = RegExp(r'^flarness/chat-\d+$');
 
   /// Two copies must not take the same number.
   Future<void> _adding = Future<void>.value();

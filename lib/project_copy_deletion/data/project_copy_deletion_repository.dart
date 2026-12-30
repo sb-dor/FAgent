@@ -135,7 +135,7 @@ final class ProjectCopyDeletionRepositoryImpl implements IProjectCopyDeletionRep
       await _operations.run(project.path, <String>[
         'branch',
         '--no-track',
-        await _freeName(project.path, copy.branch ?? 'fagent/chat'),
+        await _freeName(project.path, copy.branch ?? 'flarness/chat'),
         head,
       ], isShort: true);
     }

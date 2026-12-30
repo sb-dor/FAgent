@@ -64,7 +64,7 @@ void main() {
           path: '/copies/alpha-1/1',
           name: 'alpha',
           parentId: Value<int?>(project),
-          branch: const Value<String?>('fagent/chat-1'),
+          branch: const Value<String?>('flarness/chat-1'),
           baseCommit: const Value<String?>('abc'),
         ),
       );
@@ -302,7 +302,7 @@ void main() {
     await pump(tester);
     expect(find.byType(CopyMergeBar), findsNothing);
     merges.next = const CopyMerge(
-      branch: 'fagent/chat-1',
+      branch: 'flarness/chat-1',
       into: 'main',
       head: 'b',
       intoHead: 'a',
@@ -340,7 +340,7 @@ void main() {
     await settle(tester);
     final deletion =
         dependencies.projectCopyDeletionRepository as MemoryProjectCopyDeletionRepository;
-    deletion.contents[copy] = const CopyContents(branch: 'fagent/cart', uncommitted: 2, chats: 1);
+    deletion.contents[copy] = const CopyContents(branch: 'flarness/cart', uncommitted: 2, chats: 1);
 
     workspace.openChat(copy, second);
     await settle(tester);
@@ -356,7 +356,7 @@ void main() {
     workspace.deleteOpenChat().ignore();
     await tester.pumpAndSettle();
     expect(
-      find.text('fagent/cart: 2 uncommitted files are deleted with the copy.'),
+      find.text('flarness/cart: 2 uncommitted files are deleted with the copy.'),
       findsOneWidget,
     );
     await tester.tap(find.widgetWithText(FilledButton, 'Delete with the changes'));
@@ -392,7 +392,7 @@ void main() {
 
     expect(find.text('The copy is gone'), findsOneWidget);
     expect(composer, findsNothing);
-    expect(workspace.copyBranch, 'fagent/chat-1');
+    expect(workspace.copyBranch, 'flarness/chat-1');
 
     await tester.tap(find.widgetWithText(CompactButton, 'Delete the chat'));
     await tester.pumpAndSettle();

@@ -27,7 +27,7 @@ final class MemoryProjectCopyDeletionRepository implements IProjectCopyDeletionR
   @override
   Future<Map<int, CopyContents>> look(int projectId) async => <int, CopyContents>{
     for (final id in await _copies(projectId))
-      id: contents[id] ?? const CopyContents(branch: 'fagent/x', head: 'a', chats: 1),
+      id: contents[id] ?? const CopyContents(branch: 'flarness/x', head: 'a', chats: 1),
   };
 
   @override

@@ -8,7 +8,7 @@ import 'package:flutter_code_agent/project_copy_merge/models/copy_merge.dart';
 final class MemoryProjectCopyMergeRepository implements IProjectCopyMergeRepository {
   /// Creates the repository.
   MemoryProjectCopyMergeRepository({
-    this.next = const CopyMerge(branch: 'fagent/x', into: 'main', head: 'b', intoHead: 'a'),
+    this.next = const CopyMerge(branch: 'flarness/x', into: 'main', head: 'b', intoHead: 'a'),
   });
 
   /// What [look] returns.

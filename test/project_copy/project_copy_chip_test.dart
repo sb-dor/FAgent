@@ -40,7 +40,7 @@ void main() {
   });
 
   testWidgets('goes back to the project', (tester) async {
-    final chosen = await pump(tester, const ChatPlace(isCopy: true, branch: 'fagent/chat-1'));
+    final chosen = await pump(tester, const ChatPlace(isCopy: true, branch: 'flarness/chat-1'));
 
     await tester.tap(find.text('In its own copy'));
     await tester.pumpAndSettle();
@@ -77,8 +77,8 @@ void main() {
   });
 
   testWidgets('a chat that has started only shows its branch', (tester) async {
-    await pump(tester, const ChatPlace(isCopy: true, branch: 'fagent/cart'), locked: true);
-    await tester.tap(find.text('fagent/cart'));
+    await pump(tester, const ChatPlace(isCopy: true, branch: 'flarness/cart'), locked: true);
+    await tester.tap(find.text('flarness/cart'));
     await tester.pumpAndSettle();
     expect(find.text('In the project'), findsNothing);
 

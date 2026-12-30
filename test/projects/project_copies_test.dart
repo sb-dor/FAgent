@@ -36,7 +36,7 @@ void main() {
             path: '/copies/app-1/1',
             name: 'app',
             parentId: Value<int?>(parent),
-            branch: const Value<String?>('fagent/chat-1'),
+            branch: const Value<String?>('flarness/chat-1'),
             baseCommit: const Value<String?>('abc'),
           ),
         );
@@ -51,7 +51,7 @@ void main() {
     expect(project.isCopy, isTrue);
     expect(project.parentId, parent);
     expect(project.settingsId, parent);
-    expect(project.branch, 'fagent/chat-1');
+    expect(project.branch, 'flarness/chat-1');
     expect(project.baseCommit, 'abc');
     expect((await read(parent)).isCopy, isFalse);
     expect((await read(parent)).settingsId, parent);
@@ -95,7 +95,7 @@ void main() {
     final state = controller.state as Projects$CompletedState;
     expect(<int>[for (final project in state.projects) project.id], <int>[parent]);
     expect(<int>[for (final project in state.copies) project.id], <int>[copy]);
-    expect(controller.find(copy)?.branch, 'fagent/chat-1');
+    expect(controller.find(copy)?.branch, 'flarness/chat-1');
     expect(controller.find(parent)?.id, parent);
     expect(controller.find(99), isNull);
   });

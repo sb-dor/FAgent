@@ -62,7 +62,7 @@ void main() {
   testWidgets('a copy with nothing of its own: the usual question', (tester) async {
     await open(tester);
     expect(find.text('Delete it?'), findsOneWidget);
-    expect(find.textContaining('fagent/x'), findsNothing);
+    expect(find.textContaining('flarness/x'), findsNothing);
 
     await tester.tap(button('Delete'));
     await tester.pumpAndSettle();
@@ -76,7 +76,7 @@ void main() {
     await open(
       tester,
       contents: const CopyContents(
-        branch: 'fagent/cart',
+        branch: 'flarness/cart',
         head: 'a',
         uncommitted: 3,
         ownCommits: 2,
@@ -84,11 +84,11 @@ void main() {
       ),
     );
     expect(
-      find.text('fagent/cart: 3 uncommitted files are deleted with the copy.'),
+      find.text('flarness/cart: 3 uncommitted files are deleted with the copy.'),
       findsOneWidget,
     );
     expect(
-      find.text('fagent/cart: 2 commits are nowhere else. The branch stays in the repository.'),
+      find.text('flarness/cart: 2 commits are nowhere else. The branch stays in the repository.'),
       findsOneWidget,
     );
     expect(button('Delete with the changes'), findsOneWidget);
@@ -105,7 +105,7 @@ void main() {
     await open(tester);
     repository
       ..error = const CopyChangedException()
-      ..contents[copy] = const CopyContents(branch: 'fagent/cart', uncommitted: 1, chats: 1);
+      ..contents[copy] = const CopyContents(branch: 'flarness/cart', uncommitted: 1, chats: 1);
 
     await tester.tap(button('Delete'));
     await tester.pumpAndSettle();

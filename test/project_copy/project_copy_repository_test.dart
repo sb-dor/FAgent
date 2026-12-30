@@ -130,7 +130,7 @@ void main() {
       expect(row.name, 'My App');
       expect(row.isFlutter, isTrue);
       expect(row.parentId, projectId);
-      expect(row.branch, 'fagent/chat-1');
+      expect(row.branch, 'flarness/chat-1');
       expect(row.baseCommit, repo.git(<String>['rev-parse', 'HEAD']).trim());
       expect(File('${row.path}/dirty.txt').readAsStringSync(), 'v1\n');
       expect(repo.read('dirty.txt'), 'v2, not committed\n');
@@ -204,13 +204,13 @@ void main() {
 
     test('a number that is taken by a folder or a branch is skipped', () async {
       Directory('${home.path}/copies/my-app-$projectId/1').createSync(recursive: true);
-      repo.git(<String>['branch', 'fagent/chat-2']);
+      repo.git(<String>['branch', 'flarness/chat-2']);
       final chat = await addChat(projectId);
 
       final row = await project((await repository.make(chat)).projectId);
 
       expect(p.basename(row.path), '3');
-      expect(row.branch, 'fagent/chat-3');
+      expect(row.branch, 'flarness/chat-3');
     });
 
     test('the number of a copy whose folder is gone stays taken', () async {
@@ -422,41 +422,41 @@ void main() {
     test('names it by the first message', () async {
       await repository.nameBranch(copyId, 'Экран корзины');
 
-      expect(current(), 'fagent/ekran-korziny');
-      expect((await project(copyId)).branch, 'fagent/ekran-korziny');
+      expect(current(), 'flarness/ekran-korziny');
+      expect((await project(copyId)).branch, 'flarness/ekran-korziny');
     });
 
     test('a taken name gets a number', () async {
       repo
-        ..git(<String>['branch', 'fagent/fix-it'])
-        ..git(<String>['branch', 'fagent/fix-it-2']);
+        ..git(<String>['branch', 'flarness/fix-it'])
+        ..git(<String>['branch', 'flarness/fix-it-2']);
 
       await repository.nameBranch(copyId, 'Fix it');
 
-      expect(current(), 'fagent/fix-it-3');
+      expect(current(), 'flarness/fix-it-3');
     });
 
     test('is named once', () async {
       await repository.nameBranch(copyId, 'Fix it');
       await repository.nameBranch(copyId, 'And another thing');
 
-      expect(current(), 'fagent/fix-it');
+      expect(current(), 'flarness/fix-it');
     });
 
     test('a message without words, or another branch checked out, changes nothing', () async {
       await repository.nameBranch(copyId, '?!');
-      expect(current(), 'fagent/chat-1');
+      expect(current(), 'flarness/chat-1');
 
       Process.runSync('git', <String>['-C', path, 'switch', '-qc', 'mine']);
       await repository.nameBranch(copyId, 'Fix it');
       expect(current(), 'mine');
-      expect((await project(copyId)).branch, 'fagent/chat-1');
+      expect((await project(copyId)).branch, 'flarness/chat-1');
     });
 
     test('a project keeps its branch', () async {
       await repository.nameBranch(projectId, 'Fix it');
 
-      expect(branches(), <String>['fagent/chat-1', 'main']);
+      expect(branches(), <String>['flarness/chat-1', 'main']);
     });
   });
 }

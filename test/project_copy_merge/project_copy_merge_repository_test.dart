@@ -37,7 +37,7 @@ void main() {
       ..write('.gitignore', 'local/\n.env\n')
       ..commit();
     final folder = Directory.systemTemp.createTempSync('copy_merge').resolveSymbolicLinksSync();
-    project.git(<String>['worktree', 'add', '-q', '-b', 'fagent/cart', '$folder/1']);
+    project.git(<String>['worktree', 'add', '-q', '-b', 'flarness/cart', '$folder/1']);
     copy = TestRepository.open('$folder/1');
     addTearDown(() => Directory(folder).deleteSync(recursive: true));
     final environment = ShellEnvironment(Platform.environment);
@@ -62,7 +62,7 @@ void main() {
             path: copy.root,
             name: 'app',
             parentId: Value<int?>(projectId),
-            branch: const Value<String?>('fagent/cart'),
+            branch: const Value<String?>('flarness/cart'),
           ),
         );
   });
@@ -89,7 +89,7 @@ void main() {
 
   test('nothing to merge', () async {
     final seen = await repository.look(copyId);
-    expect(seen.branch, 'fagent/cart');
+    expect(seen.branch, 'flarness/cart');
     expect(seen.into, 'main');
     expect(seen.count, 0);
     expect(seen.hasWork, isFalse);
@@ -128,7 +128,7 @@ void main() {
     expect(project.read('kept.txt'), 'from the copy\n');
     expect(project.read('new.txt'), 'theirs\n');
     expect(project.status(), ' M dirty.txt\n?? untracked.txt\n');
-    expect(project.git(<String>['log', '-1', '--format=%s']), "Merge branch 'fagent/cart'\n");
+    expect(project.git(<String>['log', '-1', '--format=%s']), "Merge branch 'flarness/cart'\n");
   });
 
   test('names the files in conflict and changes nothing', () async {

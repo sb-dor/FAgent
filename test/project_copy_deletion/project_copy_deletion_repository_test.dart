@@ -54,7 +54,7 @@ void main() {
     project = TestRepository.create()..git(<String>['branch', '-M', 'main']);
     base = project.git(<String>['rev-parse', 'HEAD']).trim();
     folder = Directory.systemTemp.createTempSync('copy_deletion').resolveSymbolicLinksSync();
-    project.git(<String>['worktree', 'add', '-q', '-b', 'fagent/cart', '$folder/app-1/1']);
+    project.git(<String>['worktree', 'add', '-q', '-b', 'flarness/cart', '$folder/app-1/1']);
     copy = TestRepository.open('$folder/app-1/1');
     final environment = ShellEnvironment(Platform.environment);
     database = AppDatabase(NativeDatabase.memory());
@@ -78,7 +78,7 @@ void main() {
     projectId = await database
         .into(database.projectsTable)
         .insert(ProjectsTableCompanion.insert(path: project.root, name: 'app'));
-    copyId = await addCopy(copy.root, 'fagent/cart');
+    copyId = await addCopy(copy.root, 'flarness/cart');
     chat = await addChat(copyId);
   });
 
@@ -105,7 +105,7 @@ void main() {
 
   test('a copy with nothing of its own goes with its branch, its chat and its app', () async {
     final seen = await look();
-    expect(seen, CopyContents(branch: 'fagent/cart', head: base, chats: 1));
+    expect(seen, CopyContents(branch: 'flarness/cart', head: base, chats: 1));
     expect(seen.losesWork, isFalse);
 
     await delete();
@@ -122,7 +122,7 @@ void main() {
     copy
       ..write('cart.dart', 'cart')
       ..commit();
-    project.git(<String>['merge', '-q', 'fagent/cart']);
+    project.git(<String>['merge', '-q', 'flarness/cart']);
     expect((await look()).ownCommits, 0);
 
     await delete();
@@ -139,7 +139,7 @@ void main() {
     copy
       ..write('cart.dart', 'cart')
       ..commit()
-      ..git(<String>['push', '-q', 'origin', 'fagent/cart']);
+      ..git(<String>['push', '-q', 'origin', 'flarness/cart']);
     expect((await look()).ownCommits, 0);
 
     await delete();
@@ -157,7 +157,7 @@ void main() {
     await delete();
 
     expectDeleted();
-    expect(project.git(<String>['rev-parse', 'fagent/cart']), head);
+    expect(project.git(<String>['rev-parse', 'flarness/cart']), head);
   });
 
   test('commits on no branch get one', () async {
@@ -172,8 +172,8 @@ void main() {
 
     await delete();
 
-    expect(project.git(<String>['rev-parse', 'fagent/cart-2']), head);
-    expect(branches(), <String>['fagent/cart-2', 'main']);
+    expect(project.git(<String>['rev-parse', 'flarness/cart-2']), head);
+    expect(branches(), <String>['flarness/cart-2', 'main']);
   });
 
   test('a branch of the user is left alone', () async {
@@ -222,7 +222,7 @@ void main() {
       ..write('new.txt', 'new')
       ..commit();
     copy.commit();
-    project.git(<String>['merge', '-q', 'fagent/cart']);
+    project.git(<String>['merge', '-q', 'flarness/cart']);
 
     final seen = await look();
     expect(seen.uncommitted, 0);
@@ -308,7 +308,7 @@ void main() {
     await delete();
 
     expectDeleted();
-    expect(branches(), <String>['fagent/cart', 'main']);
+    expect(branches(), <String>['flarness/cart', 'main']);
     expect(await rows(), <int>[projectId]);
   });
 
@@ -329,9 +329,9 @@ void main() {
     late int secondId;
 
     setUp(() async {
-      project.git(<String>['worktree', 'add', '-q', '-b', 'fagent/two', '$folder/app-1/2']);
+      project.git(<String>['worktree', 'add', '-q', '-b', 'flarness/two', '$folder/app-1/2']);
       second = TestRepository.open('$folder/app-1/2');
-      secondId = await addCopy(second.root, 'fagent/two');
+      secondId = await addCopy(second.root, 'flarness/two');
     });
 
     test('all copies go, the project stays', () async {
