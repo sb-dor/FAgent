@@ -26,8 +26,10 @@ final class AppColors extends ThemeExtension<AppColors> {
     required this.dangerSoft,
     required this.shadow,
     required this.syntaxKeyword,
+    required this.syntaxControl,
     required this.syntaxType,
     required this.syntaxFunction,
+    required this.syntaxVariable,
     required this.syntaxString,
     required this.syntaxNumber,
     required this.syntaxComment,
@@ -52,13 +54,15 @@ final class AppColors extends ThemeExtension<AppColors> {
     danger: Color(0xFFD93025),
     dangerSoft: Color(0xFFFCE8E6),
     shadow: Color(0x1F000000),
-    syntaxKeyword: Color(0xFFAF00DB),
+    syntaxKeyword: Color(0xFF0000FF),
+    syntaxControl: Color(0xFFAF00DB),
     syntaxType: Color(0xFF267F99),
     syntaxFunction: Color(0xFF795E26),
+    syntaxVariable: Color(0xFF001080),
     syntaxString: Color(0xFFA31515),
     syntaxNumber: Color(0xFF098658),
     syntaxComment: Color(0xFF008000),
-    syntaxMeta: Color(0xFF001080),
+    syntaxMeta: Color(0xFF0000FF),
   );
 
   /// Dark palette.
@@ -79,13 +83,15 @@ final class AppColors extends ThemeExtension<AppColors> {
     danger: Color(0xFFF06A5F),
     dangerSoft: Color(0xFF3D1D1B),
     shadow: Color(0x66000000),
-    syntaxKeyword: Color(0xFFC586C0),
+    syntaxKeyword: Color(0xFF569CD6),
+    syntaxControl: Color(0xFFC586C0),
     syntaxType: Color(0xFF4EC9B0),
     syntaxFunction: Color(0xFFDCDCAA),
+    syntaxVariable: Color(0xFF9CDCFE),
     syntaxString: Color(0xFFCE9178),
     syntaxNumber: Color(0xFFB5CEA8),
     syntaxComment: Color(0xFF6A9955),
-    syntaxMeta: Color(0xFF9CDCFE),
+    syntaxMeta: Color(0xFF569CD6),
   );
 
   /// Feed and page background.
@@ -136,25 +142,31 @@ final class AppColors extends ThemeExtension<AppColors> {
   /// Drop shadow of popovers: black in both themes, stronger in dark.
   final Color shadow;
 
-  /// Keywords (`class`, `final`, `if`) in the editor.
+  /// Keywords (`class`, `final`) and literals (`true`, `null`) in code.
   final Color syntaxKeyword;
 
-  /// Types and classes in the editor.
+  /// Keywords of control flow (`if`, `return`, `await`) in code.
+  final Color syntaxControl;
+
+  /// Types and classes in code.
   final Color syntaxType;
 
-  /// Function and method names in the editor.
+  /// Function and method names in code.
   final Color syntaxFunction;
 
-  /// String literals in the editor.
+  /// Variables, parameters and fields in code.
+  final Color syntaxVariable;
+
+  /// String literals in code.
   final Color syntaxString;
 
-  /// Numbers and literals (`true`, `null`) in the editor.
+  /// Numbers in code.
   final Color syntaxNumber;
 
-  /// Comments in the editor.
+  /// Comments in code.
   final Color syntaxComment;
 
-  /// Annotations and other meta in the editor.
+  /// Annotations and other meta in code.
   final Color syntaxMeta;
 
   @override
@@ -176,8 +188,10 @@ final class AppColors extends ThemeExtension<AppColors> {
     Color? dangerSoft,
     Color? shadow,
     Color? syntaxKeyword,
+    Color? syntaxControl,
     Color? syntaxType,
     Color? syntaxFunction,
+    Color? syntaxVariable,
     Color? syntaxString,
     Color? syntaxNumber,
     Color? syntaxComment,
@@ -200,8 +214,10 @@ final class AppColors extends ThemeExtension<AppColors> {
     dangerSoft: dangerSoft ?? this.dangerSoft,
     shadow: shadow ?? this.shadow,
     syntaxKeyword: syntaxKeyword ?? this.syntaxKeyword,
+    syntaxControl: syntaxControl ?? this.syntaxControl,
     syntaxType: syntaxType ?? this.syntaxType,
     syntaxFunction: syntaxFunction ?? this.syntaxFunction,
+    syntaxVariable: syntaxVariable ?? this.syntaxVariable,
     syntaxString: syntaxString ?? this.syntaxString,
     syntaxNumber: syntaxNumber ?? this.syntaxNumber,
     syntaxComment: syntaxComment ?? this.syntaxComment,
@@ -229,8 +245,10 @@ final class AppColors extends ThemeExtension<AppColors> {
       dangerSoft: Color.lerp(dangerSoft, other.dangerSoft, t)!,
       shadow: Color.lerp(shadow, other.shadow, t)!,
       syntaxKeyword: Color.lerp(syntaxKeyword, other.syntaxKeyword, t)!,
+      syntaxControl: Color.lerp(syntaxControl, other.syntaxControl, t)!,
       syntaxType: Color.lerp(syntaxType, other.syntaxType, t)!,
       syntaxFunction: Color.lerp(syntaxFunction, other.syntaxFunction, t)!,
+      syntaxVariable: Color.lerp(syntaxVariable, other.syntaxVariable, t)!,
       syntaxString: Color.lerp(syntaxString, other.syntaxString, t)!,
       syntaxNumber: Color.lerp(syntaxNumber, other.syntaxNumber, t)!,
       syntaxComment: Color.lerp(syntaxComment, other.syntaxComment, t)!,
@@ -259,8 +277,10 @@ final class AppColors extends ThemeExtension<AppColors> {
           dangerSoft == other.dangerSoft &&
           shadow == other.shadow &&
           syntaxKeyword == other.syntaxKeyword &&
+          syntaxControl == other.syntaxControl &&
           syntaxType == other.syntaxType &&
           syntaxFunction == other.syntaxFunction &&
+          syntaxVariable == other.syntaxVariable &&
           syntaxString == other.syntaxString &&
           syntaxNumber == other.syntaxNumber &&
           syntaxComment == other.syntaxComment &&
@@ -285,8 +305,10 @@ final class AppColors extends ThemeExtension<AppColors> {
     dangerSoft,
     shadow,
     syntaxKeyword,
+    syntaxControl,
     syntaxType,
     syntaxFunction,
+    syntaxVariable,
     syntaxString,
     syntaxNumber,
     syntaxComment,

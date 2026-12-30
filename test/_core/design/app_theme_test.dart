@@ -25,8 +25,10 @@ void main() {
     for (final colors in <AppColors>[AppColors.light, AppColors.dark]) {
       for (final color in <Color>[
         colors.syntaxKeyword,
+        colors.syntaxControl,
         colors.syntaxType,
         colors.syntaxFunction,
+        colors.syntaxVariable,
         colors.syntaxString,
         colors.syntaxNumber,
         colors.syntaxComment,
