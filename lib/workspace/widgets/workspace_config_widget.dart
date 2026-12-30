@@ -30,6 +30,8 @@ import 'package:flutter_code_agent/change_comments/widgets/controllers/change_co
 import 'package:flutter_code_agent/chat_fork/controller/chat_fork_controller.dart';
 import 'package:flutter_code_agent/chat_notifications/widgets/chat_notifications_listener.dart';
 import 'package:flutter_code_agent/chat_search/widgets/chat_search_dialog.dart';
+import 'package:flutter_code_agent/chat_unread/controller/chat_unread_controller.dart';
+import 'package:flutter_code_agent/chat_unread/data/chat_unread_repository.dart';
 import 'package:flutter_code_agent/code_view/controller/code_workspace.dart';
 import 'package:flutter_code_agent/code_view/models/code_view_state.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_quick_open.dart';
@@ -118,6 +120,9 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
 
   /// Renames and deletes chats from the sidebar.
   late final ChatActionsController chatActionsController;
+
+  /// Knows which chats have news.
+  late final ChatUnreadController chatUnreadController;
 
   /// Copies a chat; the copy opens.
   late final ChatForkController chatForkController;
@@ -246,6 +251,12 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
         queuedChats: dependencies.chatQueues,
       ),
     )..addListener(_onChatAction);
+    chatUnreadController = ChatUnreadController(
+      repository: ChatUnreadRepositoryImpl(
+        database: dependencies.database,
+        statusChanges: dependencies.agentHub.statusChanges,
+      ),
+    )..watch();
     chatForkController = ChatForkController(repository: dependencies.chatForkRepository)
       ..addListener(_onChatFork);
     sideChatController = SideChatController(repository: dependencies.sideChatRepository)
@@ -316,6 +327,7 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     devicesController.addListener(_chooseDefaultDevice);
     runController.addListener(_chooseDefaultDevice);
     dataController
+      ..addListener(_followOpenChat)
       ..addListener(_followMovedChat)
       ..addListener(_followCodeWorkspace)
       ..addListener(_followSelectedProject)
@@ -372,6 +384,7 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
       ..removeListener(_followSkills)
       ..removeListener(_followRules);
     dataController
+      ..removeListener(_followOpenChat)
       ..removeListener(_followMovedChat)
       ..removeListener(_followCodeWorkspace)
       ..removeListener(_followSelectedProject)
@@ -404,6 +417,7 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     chatActionsController
       ..removeListener(_onChatAction)
       ..dispose();
+    chatUnreadController.dispose();
     chatForkController
       ..removeListener(_onChatFork)
       ..dispose();
@@ -443,6 +457,11 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     Sessions$CompletedState(:final sessions) => sessions,
     _ => const <ChatSession>[],
   };
+
+  /// A chat behind the Skills or Settings screen is not looked at.
+  void _followOpenChat() => chatUnreadController.look(
+    dataController.view == WorkspaceView.chat ? dataController.sessionId : null,
+  );
 
   /// The open chat went into a copy of its project, or back: the window goes with it.
   void _followMovedChat() {

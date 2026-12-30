@@ -26,7 +26,7 @@ AppStatusTone statusTone(SessionStatus status) => switch (status) {
 
 /// {@template workspace_chat_tile}
 /// A chat in the sidebar: a live status dot and the title, which ends with an ellipsis when it
-/// does not fit, and a small label with the agent's name unless the chat is Claude's. A right
+/// does not fit (green and bold for a chat with news), and a small label with the agent's name unless the chat is Claude's. A right
 /// click, or the ⋯ that shows while the pointer is over the row, opens [onMenu]; while [renaming]
 /// the title is a field: Enter renames, Esc or a click elsewhere cancels.
 /// {@endtemplate}
@@ -123,6 +123,14 @@ class _WorkspaceChatTileState extends State<WorkspaceChatTile> {
 
   void _menuAt(Rect anchor) => widget.onMenu?.call(anchor);
 
+  /// What the chat does now comes before its news: a chat that works has none yet.
+  Widget _dot(AppStatusTone status) => widget.session.isUnread
+      ? Semantics(
+          label: Localization.of(context).chatUnread,
+          child: StatusDot(tone: status == AppStatusTone.none ? AppStatusTone.ok : status),
+        )
+      : StatusDot(tone: status);
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -157,11 +165,11 @@ class _WorkspaceChatTileState extends State<WorkspaceChatTile> {
               child: Row(
                 children: <Widget>[
                   if (status == null)
-                    const StatusDot(tone: AppStatusTone.none)
+                    _dot(AppStatusTone.none)
                   else
                     ValueListenableBuilder<SessionStatus>(
                       valueListenable: status,
-                      builder: (context, value, _) => StatusDot(tone: statusTone(value)),
+                      builder: (context, value, _) => _dot(statusTone(value)),
                     ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -170,8 +178,10 @@ class _WorkspaceChatTileState extends State<WorkspaceChatTile> {
                             title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(color: widget.session.isArchived ? colors.muted : null),
+                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              color: widget.session.isArchived ? colors.muted : null,
+                              fontWeight: widget.session.isUnread ? FontWeight.w600 : null,
+                            ),
                           )
                         : CallbackShortcuts(
                             bindings: <ShortcutActivator, VoidCallback>{

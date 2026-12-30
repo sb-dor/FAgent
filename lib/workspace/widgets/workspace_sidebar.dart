@@ -17,7 +17,7 @@ import 'package:material_ui/material_ui.dart';
 
 enum _ProjectAction { continueSession, archive, reveal, settings, addToProject, remove }
 
-enum _ChatAction { rename, fork, aside, archive, delete }
+enum _ChatAction { rename, unread, fork, aside, archive, delete }
 
 enum _AddProjectAction { openFolder, newFlutter, clone }
 
@@ -27,10 +27,13 @@ sealed class _ListItem {
 }
 
 final class _HeaderItem extends _ListItem {
-  const _HeaderItem(this.project, {required this.collapsed});
+  const _HeaderItem(this.project, {required this.collapsed, required this.hasNews});
 
   final Project project;
   final bool collapsed;
+
+  /// One of its chats has news.
+  final bool hasNews;
 }
 
 final class _ChatItem extends _ListItem {
@@ -79,6 +82,13 @@ class _WorkspaceSidebarState extends State<WorkspaceSidebar> {
               title: localization.chatRename,
               icon: Icons.edit_outlined,
             ),
+            AppMenuItem<_ChatAction>(
+              value: _ChatAction.unread,
+              title: session.isUnread ? localization.chatMarkRead : localization.chatMarkUnread,
+              icon: session.isUnread
+                  ? Icons.mark_chat_read_outlined
+                  : Icons.mark_chat_unread_outlined,
+            ),
             if (_scope.canFork(session))
               AppMenuItem<_ChatAction>(
                 value: _ChatAction.fork,
@@ -110,6 +120,8 @@ class _WorkspaceSidebarState extends State<WorkspaceSidebar> {
     switch (action) {
       case _ChatAction.rename:
         setState(() => _renaming = session.id);
+      case _ChatAction.unread:
+        _scope.chatUnreadController.mark(session.id, isUnread: !session.isUnread);
       case _ChatAction.fork:
         _scope.forkChat(session);
       case _ChatAction.aside:
@@ -200,10 +212,11 @@ class _WorkspaceSidebarState extends State<WorkspaceSidebar> {
     return ListView.builder(
       itemCount: items.length,
       itemBuilder: (context, index) => switch (items[index]) {
-        _HeaderItem(:final project, :final collapsed) => WorkspaceProjectHeader(
+        _HeaderItem(:final project, :final collapsed, :final hasNews) => WorkspaceProjectHeader(
           key: ValueKey<String>('project-${project.id}'),
           project: project,
           collapsed: collapsed,
+          hasNews: hasNews,
           onToggle: () => _scope.dataController.toggleCollapsed(project.id),
           onSelect: () => _scope.selectProjectFromSidebar(project.id),
           onNewChat: () => _scope.createChat(projectId: project.id),
@@ -249,7 +262,11 @@ class _WorkspaceSidebarState extends State<WorkspaceSidebar> {
         sessions,
         projectOf: projectOf,
       )) ...<_ListItem>[
-        _HeaderItem(project, collapsed: collapsedProjects.contains(project.id)),
+        _HeaderItem(
+          project,
+          collapsed: collapsedProjects.contains(project.id),
+          hasNews: chatsOf[project.id]?.any((chat) => chat.isUnread) ?? false,
+        ),
         if (!collapsedProjects.contains(project.id))
           if (chatsOf[project.id] case final chats?)
             for (final chat in chats) _ChatItem(chat)

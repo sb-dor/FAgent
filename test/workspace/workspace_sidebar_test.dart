@@ -14,6 +14,7 @@ import 'package:flutter_code_agent/initialization/models/dependencies.dart';
 import 'package:flutter_code_agent/workspace/widgets/controllers/workspace_data_controller.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_chat_tile.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_config_widget.dart';
+import 'package:flutter_code_agent/workspace/widgets/workspace_project_group.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_sidebar.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -1022,6 +1023,73 @@ void main() {
       scopeOf(tester).openNeighbourChat(1);
       await settle(tester);
       expect(scopeOf(tester).dataController.sessionId, menuChat);
+      await disposeTestApp(tester, dependencies);
+    });
+  });
+
+  group('news', () {
+    Finder tile(String title) =>
+        find.ancestor(of: find.text(title), matching: find.byType(WorkspaceChatTile));
+    AppStatusTone dot(WidgetTester tester, Finder of) =>
+        tester.widget<StatusDot>(find.descendant(of: of, matching: find.byType(StatusDot))).tone;
+    Future<void> choose(WidgetTester tester, String title, String item) async {
+      await tester.tap(find.text(title), buttons: kSecondaryButton);
+      await settle(tester);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(item));
+      await settle(tester);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a chat with news has a mark until it is opened', (tester) async {
+      useWindow(tester, 1280, 800);
+      await tester.runAsync(() async {
+        final shop = await addProject('shop');
+        final cart = await addChat(shop, 'Cart', minutes: 2);
+        await addChat(shop, 'Menu', minutes: 1);
+        await (database.update(database.sessionsTable)..where((s) => s.id.equals(cart))).write(
+          SessionsTableCompanion(unreadAt: Value<DateTime?>(DateTime(2026))),
+        );
+      });
+      await pumpSidebar(tester);
+      expect(dot(tester, tile('Cart')), AppStatusTone.ok);
+      expect(dot(tester, tile('Menu')), AppStatusTone.none);
+      expect(find.bySemanticsLabel(RegExp('New messages')), findsOneWidget);
+
+      await tester.tap(find.text('Cart'));
+      await settle(tester);
+      await settle(tester);
+      expect(dot(tester, tile('Cart')), AppStatusTone.none);
+      await disposeTestApp(tester, dependencies);
+    });
+
+    testWidgets('the user marks a chat to come back to', (tester) async {
+      useWindow(tester, 1280, 800);
+      await tester.runAsync(() async {
+        final shop = await addProject('shop');
+        await addChat(shop, 'Cart');
+      });
+      await pumpSidebar(tester);
+      await choose(tester, 'Cart', 'Mark as unread');
+      expect(dot(tester, tile('Cart')), AppStatusTone.ok);
+
+      // A collapsed project says it for its chats.
+      await tester.tap(find.byTooltip('Collapse'));
+      await tester.pumpAndSettle();
+      expect(tile('Cart'), findsNothing);
+      expect(
+        find.descendant(of: find.byType(WorkspaceProjectHeader), matching: find.byType(StatusDot)),
+        findsOneWidget,
+      );
+      await tester.tap(find.byTooltip('Expand'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: find.byType(WorkspaceProjectHeader), matching: find.byType(StatusDot)),
+        findsNothing,
+      );
+
+      await choose(tester, 'Cart', 'Mark as read');
+      expect(dot(tester, tile('Cart')), AppStatusTone.none);
       await disposeTestApp(tester, dependencies);
     });
   });

@@ -1,6 +1,7 @@
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
+import 'package:flutter_code_agent/_core/widget/status.dart';
 import 'package:flutter_code_agent/projects/models/project.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -18,6 +19,7 @@ class WorkspaceProjectHeader extends StatefulWidget {
     required this.onSelect,
     required this.onNewChat,
     required this.onMenu,
+    this.hasNews = false,
     super.key,
   });
 
@@ -26,6 +28,9 @@ class WorkspaceProjectHeader extends StatefulWidget {
 
   /// Whether the chats of the group are hidden.
   final bool collapsed;
+
+  /// Whether one of the chats has news; shown while they are hidden.
+  final bool hasNews;
 
   /// Called when the chevron is pressed: the group collapses or opens.
   final VoidCallback onToggle;
@@ -84,6 +89,14 @@ class _WorkspaceProjectHeaderState extends State<WorkspaceProjectHeader> {
                       style: style,
                     ),
                   ),
+                  if (widget.collapsed && widget.hasNews)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Semantics(
+                        label: localization.chatUnread,
+                        child: const StatusDot(tone: AppStatusTone.ok),
+                      ),
+                    ),
                   if (_hovered)
                     _HeaderButton(
                       tooltip: localization.newChat,
