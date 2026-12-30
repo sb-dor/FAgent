@@ -43,7 +43,11 @@ final class _Repository implements IChatNotificationsRepository {
         );
 
   @override
-  Future<int?> projectOf(int sessionId) async => projects[sessionId];
+  Future<({int projectId, int sessionId})?> chatOf(int sessionId) async =>
+      switch (projects[sessionId]) {
+        final projectId? => (projectId: projectId, sessionId: sessionId),
+        null => null,
+      };
 
   @override
   Future<void> show({

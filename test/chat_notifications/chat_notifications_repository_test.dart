@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_code_agent/_core/acp/agent_connection.dart';
 import 'package:flutter_code_agent/_core/acp/agent_definition.dart';
@@ -107,7 +108,18 @@ void main() {
     hub.debugMove(live, SessionStatus.starting);
     expect(await repository.describe(chat, SessionStatus.idle), isNull);
     expect(await repository.describe(chat + 1, SessionStatus.idle), isNull);
-    expect(await repository.projectOf(chat), project);
-    expect(await repository.projectOf(chat + 1), isNull);
+    expect(await repository.chatOf(chat), (projectId: project, sessionId: chat));
+    final side = await database
+        .into(database.sessionsTable)
+        .insert(
+          SessionsTableCompanion.insert(
+            projectId: project,
+            agentId: 'fake',
+            sideOf: Value<int?>(chat),
+          ),
+        );
+    // A side chat is shown over its chat.
+    expect(await repository.chatOf(side), (projectId: project, sessionId: chat));
+    expect(await repository.chatOf(side + 1), isNull);
   });
 }

@@ -23,8 +23,9 @@ abstract interface class IChatNotificationsRepository {
   /// shut down since.
   Future<ChatAlert?> describe(int sessionId, SessionStatus status);
 
-  /// The project of chat [sessionId]; `null` when the chat was deleted.
-  Future<int?> projectOf(int sessionId);
+  /// The chat to open for chat [sessionId], and its project: a side chat is shown over the chat it
+  /// is beside. `null` when it was deleted.
+  Future<({int projectId, int sessionId})?> chatOf(int sessionId);
 
   /// Shows a notification about chat [sessionId].
   Future<void> show({
@@ -80,7 +81,10 @@ final class ChatNotificationsRepositoryImpl implements IChatNotificationsReposit
   }
 
   @override
-  Future<int?> projectOf(int sessionId) async => (await _chat(sessionId))?.projectId;
+  Future<({int projectId, int sessionId})?> chatOf(int sessionId) async {
+    final chat = await _chat(sessionId);
+    return chat == null ? null : (projectId: chat.projectId, sessionId: chat.sideOf ?? chat.id);
+  }
 
   @override
   Future<void> show({

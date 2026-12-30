@@ -108,11 +108,15 @@ final class ChatNotificationsController extends StateController<ChatNotification
   }
 
   void _onClick(int sessionId) => handle(() async {
-    final projectId = await _repository.projectOf(sessionId);
+    final chat = await _repository.chatOf(sessionId);
     // The chat was deleted after its notification.
-    if (projectId == null) return;
+    if (chat == null) return;
     setState(
-      ChatNotificationsState.clicked(projectId: projectId, sessionId: sessionId, count: ++_count),
+      ChatNotificationsState.clicked(
+        projectId: chat.projectId,
+        sessionId: chat.sessionId,
+        count: ++_count,
+      ),
     );
   }, error: (error, stackTrace) async => _log(error, stackTrace));
 
