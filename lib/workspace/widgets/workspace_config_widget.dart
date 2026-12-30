@@ -23,6 +23,7 @@ import 'package:flutter_code_agent/app_run/widgets/run_arguments_dialog.dart';
 import 'package:flutter_code_agent/app_settings/controller/app_settings_controller.dart';
 import 'package:flutter_code_agent/app_settings/models/app_settings.dart';
 import 'package:flutter_code_agent/app_settings/widgets/app_settings_config_widget.dart';
+import 'package:flutter_code_agent/change_comments/widgets/controllers/change_comments_draft.dart';
 import 'package:flutter_code_agent/chat_fork/controller/chat_fork_controller.dart';
 import 'package:flutter_code_agent/chat_notifications/widgets/chat_notifications_listener.dart';
 import 'package:flutter_code_agent/chat_search/widgets/chat_search_dialog.dart';
@@ -158,6 +159,9 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
 
   /// Ties the repository to the window, and keeps the commits being prepared.
   late final WorkspaceGitLink gitLink;
+
+  /// What the user said about the changes of every chat and did not send yet.
+  final ChangeCommentsDrafts changeComments = ChangeCommentsDrafts();
 
   /// The run of the selected project and its ties to the selected chat.
   late final WorkspaceRunLink runLink;
@@ -303,6 +307,7 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     settingsController.removeListener(_followClosingLabels);
     runLink.dispose();
     gitLink.dispose();
+    changeComments.dispose();
     gitChangesController.dispose();
     commitController.dispose();
     projectCopyController.dispose();

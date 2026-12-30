@@ -1,10 +1,12 @@
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
 import 'package:flutter_code_agent/_core/utils/line_diff.dart';
-import 'package:flutter_code_agent/_core/widget/diff_view.dart';
 import 'package:flutter_code_agent/_core/widget/empty_state.dart';
+import 'package:flutter_code_agent/change_comments/widgets/change_comments_bar.dart';
+import 'package:flutter_code_agent/change_comments/widgets/controllers/change_comments_draft.dart';
 import 'package:flutter_code_agent/changes_pane/models/changed_file.dart';
 import 'package:flutter_code_agent/changes_pane/models/changes_entry.dart';
+import 'package:flutter_code_agent/changes_pane/widgets/changes_diffs.dart';
 import 'package:flutter_code_agent/changes_pane/widgets/changes_file_list.dart';
 import 'package:flutter_code_agent/chat/models/chat_item.dart';
 import 'package:flutter_code_agent/chat/models/diff_lines_cache.dart';
@@ -30,6 +32,8 @@ class ChangesView extends StatefulWidget {
     this.isChecked,
     this.onToggle,
     this.commit,
+    this.comments,
+    this.onSendComments,
     super.key,
   });
 
@@ -57,6 +61,12 @@ class ChangesView extends StatefulWidget {
   /// What to do with the files: commit, push, pull request.
   final Widget? commit;
 
+  /// What the user says about the lines; `null` without a chat to say it in.
+  final ChangeCommentsDraft? comments;
+
+  /// Puts the [comments] into the message; `null` while there is no message field.
+  final VoidCallback? onSendComments;
+
   @override
   State<ChangesView> createState() => _ChangesViewState();
 }
@@ -75,8 +85,14 @@ class _ChangesViewState extends State<ChangesView> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge(<Listenable?>[widget.comments]),
+    builder: (context, _) => _build(context),
+  );
+
+  Widget _build(BuildContext context) {
     final localization = Localization.of(context);
+    final comments = widget.comments;
     final entries = widget.entries;
     final commit = widget.commit;
     if (entries.isEmpty) {
@@ -130,6 +146,7 @@ class _ChangesViewState extends State<ChangesView> {
               onSelect: widget.onSelect,
               isChecked: widget.isChecked,
               onToggle: widget.onToggle,
+              commentsOf: comments?.countOf,
             ),
           ),
           if (commit != null) ...<Widget>[
@@ -141,7 +158,7 @@ class _ChangesViewState extends State<ChangesView> {
           ],
           Divider(height: 1, color: context.colors.border),
           Expanded(
-            child: selected.diffs.isEmpty
+            child: selected.diffs.isEmpty && (comments?.placesIn(selected.path).isEmpty ?? true)
                 ? _NoDiff(
                     path: selected.path,
                     title: chosen.ofChat
@@ -150,22 +167,12 @@ class _ChangesViewState extends State<ChangesView> {
                     canOpen: selected.status != FileChangeKind.deleted.name,
                     onOpenFile: widget.onOpenFile,
                   )
-                : ListView(
-                    padding: const EdgeInsets.all(12),
-                    children: <Widget>[
-                      for (var i = 0; i < selected.diffs.length; i++)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: DiffView(
-                            path: selected.diffs[i].path,
-                            oldText: selected.diffs[i].oldText,
-                            newText: selected.diffs[i].newText,
-                            lines: lines[selected.path]![i],
-                          ),
-                        ),
-                    ],
-                  ),
+                : ChangesDiffs(file: selected, lines: lines[selected.path]!, comments: comments),
           ),
+          if (comments != null && comments.comments.isNotEmpty) ...<Widget>[
+            Divider(height: 1, color: context.colors.border),
+            ChangeCommentsBar(count: comments.comments.length, onSend: widget.onSendComments),
+          ],
         ],
       ),
     );

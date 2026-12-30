@@ -3,6 +3,7 @@ import 'package:flutter_code_agent/_core/localization/localization.dart';
 import 'package:flutter_code_agent/_core/widget/compact_button.dart';
 import 'package:flutter_code_agent/_core/widget/git_error.dart';
 import 'package:flutter_code_agent/branch_push/widgets/branch_push_dialog.dart';
+import 'package:flutter_code_agent/change_comments/models/change_comments_request.dart';
 import 'package:flutter_code_agent/changes_pane/models/changed_file.dart';
 import 'package:flutter_code_agent/changes_pane/models/changes_entry.dart';
 import 'package:flutter_code_agent/changes_pane/widgets/branch_bar.dart';
@@ -107,6 +108,9 @@ class _ChangesTabState extends State<ChangesTab> {
       null => false,
     };
     final isCommitting = _scope.commitController.state is Commit$InProgressState;
+    final sessionId = _scope.dataController.sessionId;
+    final comments = sessionId == null ? null : _scope.changeComments.of(sessionId);
+    final chat = _scope.dataController.chatHandle.value;
     return ChangesView(
       entries: entries,
       projectRoot: project?.path ?? '',
@@ -126,6 +130,12 @@ class _ChangesTabState extends State<ChangesTab> {
               selected: entries.where(isChecked).toList(),
             )
           : footer,
+      comments: comments,
+      onSendComments: comments == null || chat == null
+          ? null
+          : () => chat.insertDraft(
+              changeCommentsRequest(comments.take(), projectRoot: project?.path ?? ''),
+            ),
     );
   }
 

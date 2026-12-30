@@ -1,7 +1,9 @@
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:flutter_code_agent/_core/acp/session_status.dart';
 import 'package:flutter_code_agent/_core/database/database.dart';
+import 'package:flutter_code_agent/_core/utils/line_diff.dart';
 import 'package:flutter_code_agent/_core/widget/diff_view.dart';
+import 'package:flutter_code_agent/change_comments/models/change_comment.dart';
 import 'package:flutter_code_agent/changes_pane/models/changed_file.dart';
 import 'package:flutter_code_agent/changes_pane/models/changes_entry.dart';
 import 'package:flutter_code_agent/changes_pane/widgets/changes_view.dart';
@@ -165,20 +167,23 @@ void main() {
       return WorkspaceConfigInhWidget.of(tester.element(find.byType(WorkspaceWidget)));
     }
 
-    void publish(WorkspaceConfigWidgetState state, List<ChatItem> items) =>
-        state.dataController.publishChatHandle(
-          ChatHandle(
-            sessionId: sessionId,
-            view: ChatView(
-              sessionId: sessionId,
-              agentId: 'claude',
-              items: items,
-              status: SessionStatus.idle,
-            ),
-            insertDraft: (_) {},
-            focusComposer: () {},
-          ),
-        );
+    void publish(
+      WorkspaceConfigWidgetState state,
+      List<ChatItem> items, {
+      ValueChanged<String>? insertDraft,
+    }) => state.dataController.publishChatHandle(
+      ChatHandle(
+        sessionId: sessionId,
+        view: ChatView(
+          sessionId: sessionId,
+          agentId: 'claude',
+          items: items,
+          status: SessionStatus.idle,
+        ),
+        insertDraft: insertDraft ?? (_) {},
+        focusComposer: () {},
+      ),
+    );
 
     ToolCallItem edit(int seq, String path) => ToolCallItem(
       seq,
@@ -205,6 +210,29 @@ void main() {
 
       expect(find.text('2'), findsOneWidget);
       expect(find.textContaining('a.dart'), findsWidgets);
+      await disposeTestApp(tester, dependencies);
+    });
+
+    testWidgets('the comments of the chat go into its message', (tester) async {
+      final state = await pump(tester);
+      final drafts = <String>[];
+      publish(state, <ChatItem>[edit(1, '/p/lib/a.dart')], insertDraft: drafts.add);
+      await tester.pump();
+      const place = DiffPlace(path: '/p/lib/a.dart', oldText: 'a\n', newText: 'a\nb\n', line: 1);
+      final comments = state.changeComments.of(sessionId)
+        ..open(place, const <DiffLine>[
+          DiffLine(DiffLineKind.same, 'a'),
+          DiffLine(DiffLineKind.added, 'b'),
+        ]);
+      comments.field.text = 'Why b?';
+      comments.submit();
+      await tester.pump();
+      await tester.tap(find.text('To the message'));
+      await tester.pump();
+
+      expect(drafts.single, contains('`lib/a.dart`\n```diff\n a\n+b\n```\nWhy b?'));
+      expect(comments.comments, isEmpty);
+      expect(find.text('To the message'), findsNothing);
       await disposeTestApp(tester, dependencies);
     });
 

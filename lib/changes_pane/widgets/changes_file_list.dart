@@ -27,6 +27,7 @@ class ChangesFileList extends StatelessWidget {
     required this.onSelect,
     this.isChecked,
     this.onToggle,
+    this.commentsOf,
     super.key,
   });
 
@@ -51,6 +52,9 @@ class ChangesFileList extends StatelessWidget {
   /// Called when the checkbox of a file is clicked; `null` disables them.
   final ValueChanged<ChangesEntry>? onToggle;
 
+  /// How many comments wait on the lines of the file with a path.
+  final int Function(String path)? commentsOf;
+
   @override
   Widget build(BuildContext context) {
     final others = entries.indexWhere((entry) => !entry.ofChat);
@@ -73,6 +77,7 @@ class ChangesFileList extends StatelessWidget {
         return _FileRow(
           entry: entry,
           counter: counters[index],
+          comments: commentsOf?.call(entry.file.path) ?? 0,
           selected: entry.file.path == selected,
           projectRoot: projectRoot,
           onTap: () => onSelect(entry.file.path),
@@ -132,6 +137,7 @@ class _FileRow extends StatelessWidget {
   const _FileRow({
     required this.entry,
     required this.counter,
+    required this.comments,
     required this.selected,
     required this.projectRoot,
     required this.onTap,
@@ -140,6 +146,7 @@ class _FileRow extends StatelessWidget {
 
   final ChangesEntry entry;
   final ({int added, int removed})? counter;
+  final int comments;
   final bool selected;
   final String projectRoot;
   final VoidCallback onTap;
@@ -178,6 +185,15 @@ class _FileRow extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
+                if (comments > 0) ...<Widget>[
+                  Icon(Icons.mode_comment_outlined, size: 12, color: colors.accent),
+                  const SizedBox(width: 3),
+                  Text(
+                    '$comments',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(color: colors.accent),
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 if (entry.git?.isSecret ?? false) ...<Widget>[
                   Tooltip(
                     message: Localization.of(context).changesLooksSecret,
