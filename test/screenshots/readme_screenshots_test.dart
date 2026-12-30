@@ -25,6 +25,7 @@ import 'package:flutter_code_agent/app_run/models/run_error_kind.dart';
 import 'package:flutter_code_agent/app_run/models/run_state.dart';
 import 'package:flutter_code_agent/app_settings/data/app_settings_repository.dart';
 import 'package:flutter_code_agent/app_settings/models/app_settings.dart';
+import 'package:flutter_code_agent/chat/widgets/chat_find_bar.dart';
 import 'package:flutter_code_agent/code_view/data/dart_analysis_repository.dart';
 import 'package:flutter_code_agent/flutter_sdk/data/flutter_sdk_repository_impl.dart';
 import 'package:flutter_code_agent/initialization/models/dependencies.dart';
@@ -179,6 +180,43 @@ void main() {
       );
       await _settle(tester);
       await _capture(tester, 'side-question');
+      await disposeTestApp(tester, dependencies);
+    });
+
+    screenshot('find.png: the search in a chat that shows only the answers', (tester) async {
+      final dependencies = _dependencies();
+      final seeded = await _seedProjects(tester, dependencies, rightPane: false);
+      await _seedChat(tester, dependencies, seeded.chat);
+      await _seedQuestion(
+        tester,
+        dependencies,
+        seeded.chat,
+        question: 'Why does refresh() keep the loaded orders?',
+        answer: 'So that the list does not blink while the orders load again.',
+      );
+      await tester.runAsync(
+        () =>
+            (dependencies.database.update(dependencies.database.sessionsTable)
+                  ..where((s) => s.title.equals('Show the courier on the map')))
+                .write(SessionsTableCompanion(unreadAt: Value<DateTime?>(DateTime.now()))),
+      );
+      await _pumpWorkspace(tester, dependencies);
+      await _openChat(tester, seeded);
+      final workspace = _workspace(tester);
+      await tester.runAsync(
+        () async => workspace.settingsController.update(
+          (settings) => settings.copyWith(feedView: FeedView.answers),
+        ),
+      );
+      await _settle(tester);
+      workspace.findInChat();
+      await _settle(tester);
+      await tester.enterText(
+        find.descendant(of: find.byType(ChatFindBar), matching: find.byType(TextField)),
+        'orders',
+      );
+      await _settle(tester);
+      await _capture(tester, 'find');
       await disposeTestApp(tester, dependencies);
     });
 

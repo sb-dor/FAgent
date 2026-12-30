@@ -121,7 +121,16 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
   session in the terminal first.
 - Projects, chats and messages are kept locally (drift); a chat continues where it stopped with ACP
   `session/load` when the agent supports it. Search your chats (⌘K); ⌃Tab and ⇧⌃Tab go to the next and the
-  previous one.
+  previous one. A message you have not sent waits in its chat, also after a restart.
+- **Find in the chat** (⌘F): messages, tool calls, the plan and questions; ↵ and ⇧↵ go to the older and the
+  newer match.
+- **As much of the work as you want to see** (⌃O, or Settings): the feed as usual; everything, with each
+  output and thought open; or only the answers, with the steps between them in one row.
+- **What is new.** A green dot marks a chat whose agent has finished, waits for you or stopped while you were
+  in another one. "Mark as unread" puts the dot back.
+- **A chat as Markdown**, copied or saved from its menu: the messages, one line for each tool call, the plan
+  and the questions. Without thoughts, outputs and diffs; paths are relative to the project, and the home
+  folder is `~`.
 - **Side question** (⌘;) opens a copy of the chat over it: it knows the whole conversation, and the chat
   learns nothing of it. Closing it deletes the copy, "Keep as a chat" does not. For agents that can copy a
   chat (Claude Code, Codex).
@@ -131,6 +140,8 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
 ![The Changes pane with comments on two lines of a diff](docs/images/review.png)
 
 ![A side question in a panel over its chat](docs/images/side-question.png)
+
+![The search in a chat that shows only the answers; another chat has news](docs/images/find.png)
 
 ### Run the app, and point at a widget
 
