@@ -1,6 +1,8 @@
 import 'package:flutter/painting.dart';
+import 'package:flutter_code_agent/app_settings/models/app_settings.dart';
 import 'package:flutter_code_agent/chat/models/chat_item.dart';
 import 'package:flutter_code_agent/chat/models/feed_grouping.dart';
+import 'package:flutter_code_agent/chat/models/feed_match.dart';
 import 'package:flutter_code_agent/chat/models/mention_spans.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -24,6 +26,96 @@ PermissionItem _permission(int seq, int call, PermissionState state) => Permissi
 );
 
 void main() {
+  group('the ways to show the feed', () {
+    test('everything: reads stand apart, a subagent keeps its steps', () {
+      final entries = groupFeed(<ChatItem>[
+        _call(0, 'read'),
+        _call(1, 'read'),
+        _call(2, 'think'),
+        _call(3, 'read', parent: 2),
+        _call(4, 'read', parent: 2),
+      ], view: FeedView.everything);
+
+      expect(entries.map((e) => e.runtimeType), <Type>[SingleEntry, SingleEntry, SubagentEntry]);
+      expect((entries[2] as SubagentEntry).entries, hasLength(2));
+    });
+
+    test('only the answers: what is between them is one row', () {
+      final entries = groupFeed(<ChatItem>[
+        const UserMessageItem(0, text: 'go'),
+        const AgentThoughtItem(1, text: 'hm'),
+        _call(2, 'read'),
+        _call(3, 'read'),
+        const PlanItem(4, entries: <PlanEntry>[]),
+        _call(5, 'think'),
+        _call(6, 'read', parent: 5),
+        const AgentMessageItem(7, text: 'done'),
+        const TurnFilesItem(8, files: <TurnFile>[]),
+        const TurnEndItem(9, stopReason: 'end_turn'),
+      ], view: FeedView.answers);
+
+      expect(entries.map((e) => e.runtimeType), <Type>[
+        SingleEntry,
+        StepsEntry,
+        SingleEntry,
+        SingleEntry,
+        SingleEntry,
+      ]);
+      final steps = entries[1] as StepsEntry;
+      expect(steps.seq, 1);
+      // The thought, two reads, the plan, the subagent and its read.
+      expect(steps.steps, 6);
+      expect(steps.entries.map((e) => e.runtimeType), <Type>[
+        SingleEntry,
+        ReadGroupEntry,
+        SingleEntry,
+        SubagentEntry,
+      ]);
+      expect(steps.status, 'completed');
+    });
+
+    test('only the answers: what waits for the user and problems are seen', () {
+      List<Type> types(ChatItem item) => groupFeed(<ChatItem>[
+        _call(0, 'edit'),
+        item,
+        _call(9, 'edit'),
+      ], view: FeedView.answers).map((e) => e.runtimeType).toList();
+
+      const apart = <Type>[StepsEntry, SingleEntry, StepsEntry];
+      expect(types(_permission(1, 0, PermissionState.pending)), apart);
+      expect(types(const SystemItem(1, type: 'error', message: 'no')), apart);
+      expect(types(_permission(1, 0, PermissionState.selected)), <Type>[StepsEntry]);
+    });
+
+    test('the row of steps runs while one of them does, and tells a failure', () {
+      String status(List<String> statuses) =>
+          (groupFeed(<ChatItem>[
+                    for (final (index, status) in statuses.indexed)
+                      _call(index, 'edit', status: status),
+                  ], view: FeedView.answers).single
+                  as StepsEntry)
+              .status;
+
+      expect(status(<String>['failed', 'in_progress']), 'in_progress');
+      expect(status(<String>['failed', 'completed']), 'failed');
+      expect(status(<String>['completed']), 'completed');
+    });
+
+    test('a step is found by the row it is folded in', () {
+      final entries = groupFeed(<ChatItem>[
+        _call(0, 'edit'),
+        _call(1, 'edit'),
+      ], view: FeedView.answers);
+      expect(findInFeed(entries, 'call 1').single.seq, 0);
+    });
+
+    test('⌃O goes round', () {
+      expect(FeedView.normal.next, FeedView.everything);
+      expect(FeedView.everything.next, FeedView.answers);
+      expect(FeedView.answers.next, FeedView.normal);
+    });
+  });
+
   group('groupFeed', () {
     test('consecutive reads collapse into one group', () {
       final entries = groupFeed(<ChatItem>[

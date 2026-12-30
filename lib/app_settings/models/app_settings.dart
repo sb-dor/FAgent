@@ -14,6 +14,21 @@ enum FeedDensity {
   compact,
 }
 
+/// How much of the agent's work the feed of a chat shows.
+enum FeedView {
+  /// Reads in a row and the work of subagents folded, the output of tools closed.
+  normal,
+
+  /// Every call by itself, with its output, thoughts and subagents open.
+  everything,
+
+  /// Messages, questions and problems; what is between them is one row.
+  answers;
+
+  /// The one after this; the first after the last.
+  FeedView get next => values[(index + 1) % values.length];
+}
+
 /// What a new project starts from.
 enum NewProjectTemplate {
   /// The architecture skeleton of the project instructions.
@@ -51,6 +66,7 @@ final class AppSettings {
     this.reloadAfterTurn = false,
     this.askBeforeQuit = true,
     this.feedDensity = FeedDensity.comfortable,
+    this.feedView = FeedView.normal,
     this.projectOrg = defaultProjectOrg,
     this.projectTemplate = NewProjectTemplate.architecture,
     this.devToolsTarget = DevToolsTarget.browser,
@@ -108,6 +124,10 @@ final class AppSettings {
       feedDensity: FeedDensity.values.firstWhere(
         (density) => density.name == json['feedDensity'],
         orElse: () => FeedDensity.comfortable,
+      ),
+      feedView: FeedView.values.firstWhere(
+        (view) => view.name == json['feedView'],
+        orElse: () => FeedView.normal,
       ),
       projectOrg: projectOrg is String && orgPattern.hasMatch(projectOrg)
           ? projectOrg
@@ -212,6 +232,9 @@ final class AppSettings {
   /// How tightly the chat feed packs its rows.
   final FeedDensity feedDensity;
 
+  /// How much of the agent's work the feeds show.
+  final FeedView feedView;
+
   /// The organization (`--org`) of a new project.
   final String projectOrg;
 
@@ -257,6 +280,7 @@ final class AppSettings {
     'reloadAfterTurn': reloadAfterTurn,
     'askBeforeQuit': askBeforeQuit,
     'feedDensity': feedDensity.name,
+    'feedView': feedView.name,
     'projectOrg': projectOrg,
     'projectTemplate': projectTemplate.name,
     'devToolsTarget': devToolsTarget.name,
@@ -286,6 +310,7 @@ final class AppSettings {
     bool? reloadAfterTurn,
     bool? askBeforeQuit,
     FeedDensity? feedDensity,
+    FeedView? feedView,
     String? projectOrg,
     NewProjectTemplate? projectTemplate,
     DevToolsTarget? devToolsTarget,
@@ -312,6 +337,7 @@ final class AppSettings {
     reloadAfterTurn: reloadAfterTurn ?? this.reloadAfterTurn,
     askBeforeQuit: askBeforeQuit ?? this.askBeforeQuit,
     feedDensity: feedDensity ?? this.feedDensity,
+    feedView: feedView ?? this.feedView,
     projectOrg: projectOrg ?? this.projectOrg,
     projectTemplate: projectTemplate ?? this.projectTemplate,
     devToolsTarget: devToolsTarget ?? this.devToolsTarget,
@@ -338,6 +364,7 @@ final class AppSettings {
           other.reloadAfterTurn == reloadAfterTurn &&
           other.askBeforeQuit == askBeforeQuit &&
           other.feedDensity == feedDensity &&
+          other.feedView == feedView &&
           other.projectOrg == projectOrg &&
           other.projectTemplate == projectTemplate &&
           other.devToolsTarget == devToolsTarget &&
@@ -363,6 +390,7 @@ final class AppSettings {
     reloadAfterTurn,
     askBeforeQuit,
     feedDensity,
+    feedView,
     projectOrg,
     projectTemplate,
     devToolsTarget,

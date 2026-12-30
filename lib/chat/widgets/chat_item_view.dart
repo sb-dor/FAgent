@@ -32,6 +32,7 @@ class ChatItemView extends StatelessWidget {
     this.onOpenChange,
     this.skills = ChatSkills.empty,
     this.onOpenSkill,
+    this.expanded = false,
     this.keyboardTarget = false,
     this.questionActions,
     this.onRestore,
@@ -60,6 +61,9 @@ class ChatItemView extends StatelessWidget {
   /// Called with the id of a skill when the user clicks the line of a loaded skill; `null` keeps
   /// the line plain.
   final ValueChanged<String>? onOpenSkill;
+
+  /// Whether thoughts and the output of tools start open.
+  final bool expanded;
 
   /// This permission or question card is the one the keys answer (shows the key hints).
   final bool keyboardTarget;
@@ -129,6 +133,7 @@ class ChatItemView extends StatelessWidget {
       ),
       AgentMessageItem(:final text) => AppMarkdown(data: text, selectable: true),
       AgentThoughtItem(:final text, :final duration) => ExpandableRow(
+        initiallyExpanded: expanded,
         bordered: false,
         header: Row(
           children: <Widget>[
@@ -150,6 +155,7 @@ class ChatItemView extends StatelessWidget {
         onOpenChange: onOpenChange,
         skills: skills,
         onOpenSkill: onOpenSkill,
+        initiallyExpanded: expanded,
       ),
       PlanItem(:final entries) => PlanCard(entries: entries),
       final PermissionItem permission => PermissionCard(

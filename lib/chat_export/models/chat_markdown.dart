@@ -97,6 +97,10 @@ final class _Page {
         for (final entry in entries) {
           agentEntry(entry, agent, depth: depth + 1);
         }
+      case StepsEntry(:final entries):
+        for (final entry in entries) {
+          agentEntry(entry, agent, depth: depth);
+        }
     }
   }
 

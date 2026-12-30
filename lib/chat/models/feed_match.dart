@@ -58,6 +58,7 @@ Iterable<String> _textsOf(FeedEntry entry, String? root) => switch (entry) {
     call,
     root,
   ).followedBy(entries.expand((entry) => _textsOf(entry, root))),
+  StepsEntry(:final entries) => entries.expand((entry) => _textsOf(entry, root)),
 };
 
 Iterable<String> _textsOfItem(ChatItem item, String? root) => switch (item) {

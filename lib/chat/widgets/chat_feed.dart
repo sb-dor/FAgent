@@ -11,6 +11,7 @@ import 'package:flutter_code_agent/chat/models/feed_grouping.dart';
 import 'package:flutter_code_agent/chat/models/feed_match.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_item_view.dart';
 import 'package:flutter_code_agent/chat/widgets/read_group_row.dart';
+import 'package:flutter_code_agent/chat/widgets/steps_row.dart';
 import 'package:flutter_code_agent/chat/widgets/subagent_row.dart';
 import 'package:flutter_code_agent/question_request/widgets/question_card.dart';
 import 'package:flutter_code_agent/skills/models/chat_skills.dart';
@@ -19,7 +20,8 @@ import 'package:material_ui/material_ui.dart';
 /// {@template chat_feed}
 /// The feed, newest at the bottom; it sticks to the bottom while new items
 /// arrive (reversed list), and stays put when the user scrolled up. Runs of
-/// file reads fold into one row, and so does what a subagent did. When [jump] changes, the feed goes
+/// file reads fold into one row, and so does what a subagent did; how much is folded is the user's
+/// choice ([AppSettings.feedView]). When [jump] changes, the feed goes
 /// to the row of [marked].
 /// {@endtemplate}
 class ChatFeed extends StatefulWidget {
@@ -157,17 +159,19 @@ class _ChatFeedState extends State<ChatFeed> {
   @override
   Widget build(BuildContext context) {
     final settings = AppSettingsConfigInhWidget.maybeOf(context)?.controller;
-    if (settings == null) return _buildFeed(context, FeedDensity.comfortable);
+    if (settings == null) return _buildFeed(context, const AppSettings());
     // Rebuilds on any settings change; cheap, as only the visible rows are built.
     return ListenableBuilder(
       listenable: settings,
-      builder: (context, _) => _buildFeed(context, settings.settings.feedDensity),
+      builder: (context, _) => _buildFeed(context, settings.settings),
     );
   }
 
-  Widget _buildFeed(BuildContext context, FeedDensity density) {
-    final rowPadding = density == FeedDensity.compact ? 2.0 : 6.0;
-    final entries = groupFeed(widget.items);
+  Widget _buildFeed(BuildContext context, AppSettings settings) {
+    final view = settings.feedView;
+    final expanded = view == FeedView.everything;
+    final rowPadding = settings.feedDensity == FeedDensity.compact ? 2.0 : 6.0;
+    final entries = groupFeed(widget.items, view: view);
     _indexBySeq = <int, int>{
       for (var i = 0; i < entries.length; i++) entries[i].seq: entries.length - 1 - i,
     };
@@ -192,7 +196,11 @@ class _ChatFeedState extends State<ChatFeed> {
                 seq: entry.seq,
                 rows: _rows,
                 marked: entry.seq == widget.marked?.seq,
-                child: _buildEntry(entry),
+                // Another view opens and closes the rows anew.
+                child: KeyedSubtree(
+                  key: ValueKey<FeedView>(view),
+                  child: _buildEntry(entry, expanded: expanded),
+                ),
               ),
             ),
           ),
@@ -201,9 +209,10 @@ class _ChatFeedState extends State<ChatFeed> {
     );
   }
 
-  Widget _buildEntry(FeedEntry entry) => switch (entry) {
+  Widget _buildEntry(FeedEntry entry, {required bool expanded}) => switch (entry) {
     SingleEntry(:final item) => ChatItemView(
       item: item,
+      expanded: expanded,
       onAnswerPermission: widget.onAnswerPermission,
       onRejectAndSay: widget.onRejectAndSay,
       projectRoot: widget.projectRoot,
@@ -220,7 +229,15 @@ class _ChatFeedState extends State<ChatFeed> {
       canRestore: widget.canRestore,
     ),
     ReadGroupEntry(:final calls) => ReadGroupRow(calls: calls, projectRoot: widget.projectRoot),
-    SubagentEntry() => SubagentRow(entry: entry, entryBuilder: _buildEntry),
+    SubagentEntry() => SubagentRow(
+      entry: entry,
+      initiallyExpanded: expanded,
+      entryBuilder: (step) => _buildEntry(step, expanded: expanded),
+    ),
+    StepsEntry() => StepsRow(
+      entry: entry,
+      entryBuilder: (step) => _buildEntry(step, expanded: expanded),
+    ),
   };
 }
 

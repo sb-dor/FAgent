@@ -8,7 +8,10 @@ import 'package:flutter_code_agent/_core/localization/localization.dart';
 import 'package:flutter_code_agent/_core/widget/selector_chip.dart';
 import 'package:flutter_code_agent/agents/controller/agents_controller.dart';
 import 'package:flutter_code_agent/agents/models/agent_info.dart';
+import 'package:flutter_code_agent/app_settings/controller/app_settings_controller.dart';
 import 'package:flutter_code_agent/app_settings/data/app_settings_repository.dart';
+import 'package:flutter_code_agent/app_settings/models/app_settings.dart';
+import 'package:flutter_code_agent/app_settings/widgets/app_settings_config_widget.dart';
 import 'package:flutter_code_agent/chat/controller/chat_controller.dart';
 import 'package:flutter_code_agent/chat/controller/chat_login_methods_controller.dart';
 import 'package:flutter_code_agent/chat/controller/chat_queue_controller.dart';
@@ -198,9 +201,16 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
   final TextEditingController textController = TextEditingController();
   final FocusNode composerFocus = FocusNode();
 
+  /// `null` where the window's settings are not around (tests of the chat alone).
+  late final AppSettingsController? _settings = AppSettingsConfigInhWidget.maybeOf(context)
+      ?.controller;
+
   /// The search in the feed (⌘F).
   late final ChatFindDataController findController = ChatFindDataController(
-    entries: () => groupFeed(_view?.items ?? const <ChatItem>[]),
+    entries: () => groupFeed(
+      _view?.items ?? const <ChatItem>[],
+      view: _settings?.settings.feedView ?? FeedView.normal,
+    ),
     projectRoot: () => projectRoot,
   );
   final FocusNode findFocus = FocusNode();
@@ -269,6 +279,8 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
       ..addListener(_forgetClosedQuestions)
       ..addListener(findController.refresh)
       ..open(sessionId);
+    // Another view of the feed has other rows.
+    _settings?.addListener(findController.refresh);
     queueController.follow();
     agentsController = AgentsController(repository: dependencies.agentsRepository)..watch();
     sessionAgentController = SessionAgentController(
@@ -313,6 +325,7 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
 
   @override
   void dispose() {
+    _settings?.removeListener(findController.refresh);
     _draftController
       ..removeListener(_onDraftLoaded)
       ..dispose();

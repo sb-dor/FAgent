@@ -29,6 +29,7 @@ class ToolCallCard extends StatefulWidget {
     this.onOpenChange,
     this.skills = ChatSkills.empty,
     this.onOpenSkill,
+    this.initiallyExpanded = false,
     super.key,
   });
 
@@ -51,6 +52,9 @@ class ToolCallCard extends StatefulWidget {
   /// Called with the id of the skill when the user clicks the line of a loaded skill; `null` leaves
   /// the line plain.
   final ValueChanged<String>? onOpenSkill;
+
+  /// Whether the output starts open; the diffs of an edit always do.
+  final bool initiallyExpanded;
 
   /// Icon for an ACP tool [kind].
   static IconData toolIcon(String? kind) => switch (kind) {
@@ -122,7 +126,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
     final label = toolRowLabel(title: call.title, path: path, projectRoot: widget.projectRoot);
     final onOpenChange = widget.onOpenChange;
     return ExpandableRow(
-      initiallyExpanded: diffs.isNotEmpty,
+      initiallyExpanded: widget.initiallyExpanded || diffs.isNotEmpty,
       onHeaderTap: onOpenChange == null || diffs.isEmpty
           ? null
           : () => onOpenChange(_absolutePath(diffs.first.path)),

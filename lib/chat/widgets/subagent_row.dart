@@ -15,7 +15,12 @@ import 'package:material_ui/material_ui.dart';
 /// {@endtemplate}
 class SubagentRow extends StatelessWidget {
   /// {@macro subagent_row}
-  const SubagentRow({required this.entry, required this.entryBuilder, super.key});
+  const SubagentRow({
+    required this.entry,
+    required this.entryBuilder,
+    this.initiallyExpanded = false,
+    super.key,
+  });
 
   /// The subagent.
   final SubagentEntry entry;
@@ -23,10 +28,14 @@ class SubagentRow extends StatelessWidget {
   /// Builds the row of one of its steps.
   final Widget Function(FeedEntry entry) entryBuilder;
 
+  /// Whether what it did starts open.
+  final bool initiallyExpanded;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     return ExpandableRow(
+      initiallyExpanded: initiallyExpanded,
       header: Row(
         children: <Widget>[
           Icon(Icons.smart_toy_outlined, size: 16, color: colors.muted),

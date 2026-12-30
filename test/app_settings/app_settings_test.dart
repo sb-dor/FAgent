@@ -70,6 +70,7 @@ void main() {
     const defaults = AppSettings();
     expect(defaults.askBeforeQuit, isTrue);
     expect(defaults.feedDensity, FeedDensity.comfortable);
+    expect(defaults.feedView, FeedView.normal);
     expect(defaults.projectOrg, 'com.example');
     expect(defaults.projectTemplate, NewProjectTemplate.architecture);
     expect(defaults.devToolsTarget, DevToolsTarget.browser);
@@ -77,6 +78,7 @@ void main() {
     final changed = defaults.copyWith(
       askBeforeQuit: false,
       feedDensity: FeedDensity.compact,
+      feedView: FeedView.answers,
       projectOrg: 'dev.avaz',
       projectTemplate: NewProjectTemplate.plain,
       devToolsTarget: DevToolsTarget.app,
@@ -90,6 +92,7 @@ void main() {
   test('bad stored values fall back', () {
     final settings = AppSettings.fromJson(const <String, Object?>{
       'feedDensity': 'huge',
+      'feedView': 'nothing',
       'projectOrg': 'Com.Example',
       'projectTemplate': 1,
       'askBeforeQuit': 'no',
