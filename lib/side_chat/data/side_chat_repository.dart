@@ -49,9 +49,11 @@ final class SideChatRepositoryImpl implements ISideChatRepository {
     // First: a queued message would start the next turn.
     _queuedChats.discard(sideId);
     if (_hub.opened(sideId) case final live?) await _stop(live);
-    await (_database.delete(
+    final deleted = await (_database.delete(
       _database.sessionsTable,
     )..where((s) => s.id.equals(sideId) & s.sideOf.isNotNull())).go();
+    // It has a copy of the whole chat: not to be kept for every question.
+    if (deleted > 0) await _hub.drop(sideId);
   }
 
   /// Completes when the agent does nothing in [live] any more, and nothing is written about it. An

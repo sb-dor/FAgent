@@ -523,6 +523,17 @@ final class AgentHub {
     live.dispose();
   }
 
+  /// Drops what is kept in memory about chat [sessionId], which was deleted. Nothing may show it any
+  /// more, and its agent must have stopped: a busy chat stays.
+  Future<void> drop(int sessionId) async {
+    final live = _opened[sessionId];
+    if (_disposing || live == null || live.status.value.isBusy) return;
+    final sessions = _registry[live.agentId]?.byAcpId;
+    if (identical(sessions?[live.acpSessionId], live)) sessions?.remove(live.acpSessionId);
+    live.status.value = SessionStatus.disposed;
+    await _discard(live);
+  }
+
   static const int _maxSessionPages = 20;
   static const int _maxSessions = 100;
 
