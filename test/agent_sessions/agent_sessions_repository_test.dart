@@ -58,6 +58,7 @@ void main() {
       agents: <String, AgentDefinition>{
         'one': agent('one', pages(<String, String>{'a': '2026-12-01', 'missing': '2026-12-03'})),
         'two': agent('two', pages(<String, String>{'b': '2026-12-02'})),
+        'twin': agent('twin', pages(<String, String>{'b': '2026-12-02'})),
         'broken': agent('broken', 'no JSON'),
       },
       connector: (definition, onPermission) => AgentConnection.start(
@@ -102,6 +103,24 @@ void main() {
     expect((await repository.sessions(projectId, <String>['two'])).sessions, isEmpty);
     expect(await repository.adopt(projectId, listed), chat);
     expect(await chats(), hasLength(1));
+  });
+
+  test('two agents that keep the same sessions give each of them once', () async {
+    expect(
+      (await repository.sessions(projectId, <String>[
+        'two',
+        'twin',
+      ])).sessions.map((listed) => (listed.agentId, listed.session.id)),
+      <(String, String)>[('two', 'b')],
+    );
+    final chat = await repository.adopt(projectId, (
+      agentId: 'two',
+      session: (await repository.sessions(projectId, <String>['two'])).sessions.single.session,
+    ));
+    final twin = await repository.sessions(projectId, <String>['twin']);
+    expect(twin.sessions, isEmpty);
+    expect(await chats(), hasLength(1));
+    expect(chat, isPositive);
   });
 
   test('a session that does not open leaves no chat', () async {

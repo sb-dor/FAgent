@@ -1,4 +1,3 @@
-import 'package:drift/drift.dart';
 import 'package:flutter_code_agent/_core/acp/agent_hub.dart';
 import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/agent_sessions/models/agent_session_list.dart';
@@ -46,15 +45,16 @@ final class AgentSessionsRepositoryImpl implements IAgentSessionsRepository {
               },
             ),
     ]);
-    final known = <(String, String?)>{
-      for (final chat in await _database.select(_database.sessionsTable).get())
-        (chat.agentId, chat.acpSessionId),
+    // By the session alone: two agents of the list can be the same program with the same store. The
+    // set grows with the list, so each session is in it once.
+    final known = <String?>{
+      for (final chat in await _database.select(_database.sessionsTable).get()) chat.acpSessionId,
     };
     final never = DateTime(0);
     return AgentSessionList(
       sessions: <ListedSession>[
         for (final listed in answers.expand((sessions) => sessions))
-          if (!known.contains((listed.agentId, listed.session.id))) listed,
+          if (known.add(listed.session.id)) listed,
       ]..sort((a, b) => (b.session.updatedAt ?? never).compareTo(a.session.updatedAt ?? never)),
       failures: failures,
     );
@@ -65,7 +65,7 @@ final class AgentSessionsRepositoryImpl implements IAgentSessionsRepository {
     final (:agentId, :session) = listed;
     final chat =
         await (_database.select(_database.sessionsTable)
-              ..where((s) => s.agentId.equals(agentId) & s.acpSessionId.equals(session.id))
+              ..where((s) => s.acpSessionId.equals(session.id))
               ..limit(1))
             .getSingleOrNull();
     if (chat != null) return chat.id;
