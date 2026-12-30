@@ -148,6 +148,40 @@ void main() {
       await disposeTestApp(tester, dependencies);
     });
 
+    screenshot('side-question.png: a side question over its chat', (tester) async {
+      final dependencies = _dependencies();
+      final seeded = await _seedProjects(tester, dependencies);
+      await _seedChat(tester, dependencies, seeded.chat);
+      await tester.runAsync(
+        () =>
+            (dependencies.database.update(dependencies.database.sessionsTable)
+                  ..where((s) => s.id.equals(seeded.chat)))
+                .write(const SessionsTableCompanion(acpSessionId: Value<String?>('orders'))),
+      );
+      await _pumpWorkspace(tester, dependencies);
+      await _openChat(tester, seeded);
+      await _collapseToolCalls(tester);
+      final workspace = _workspace(tester)..toggleSideChat();
+      await _settle(tester);
+      final side = workspace.sideChatController.state.chats[seeded.chat]!;
+      // The copy has the history of the chat.
+      await _seedChat(tester, dependencies, side);
+      await _seedQuestion(
+        tester,
+        dependencies,
+        side,
+        question: 'Why does refresh() keep the loaded orders?',
+        answer:
+            'So that the list does not blink: an `inProgress` state without orders would show the '
+            'spinner over an empty screen while the finger still pulls.\n\n'
+            'The orders are replaced only when the new ones are there; when the refresh fails they '
+            'stay, and the snackbar says so.',
+      );
+      await _settle(tester);
+      await _capture(tester, 'side-question');
+      await disposeTestApp(tester, dependencies);
+    });
+
     screenshot('run.png: the Run tab with a running app, its logs and a picked widget', (
       tester,
     ) async {
@@ -673,6 +707,31 @@ Future<void> _collapseToolCalls(WidgetTester tester) async {
   }
 }
 
+/// A [question] of the user and the [answer] of the agent in chat [sessionId].
+Future<void> _seedQuestion(
+  WidgetTester tester,
+  Dependencies dependencies,
+  int sessionId, {
+  required String question,
+  required String answer,
+}) => tester.runAsync(() async {
+  final live = await dependencies.agentHub.session(sessionId);
+  await live.store.addDurable(SessionEventOrigin.user, SessionEventKind.prompt, <String, Object?>{
+    'prompt': <Object?>[
+      <String, Object?>{'type': 'text', 'text': question},
+    ],
+  });
+  await live.store.addDurable(SessionEventOrigin.agent, 'agent_message_chunk', <String, Object?>{
+    'params': <String, Object?>{
+      'update': <String, Object?>{
+        'sessionUpdate': 'agent_message_chunk',
+        'messageId': 'side',
+        'content': <String, Object?>{'type': 'text', 'text': answer},
+      },
+    },
+  });
+});
+
 /// The journal of the hero chat, as an ACP agent would have written it.
 Future<void> _seedChat(WidgetTester tester, Dependencies dependencies, int sessionId) =>
     tester.runAsync(() async {
@@ -880,6 +939,7 @@ const List<AgentInfo> _agents = <AgentInfo>[
     name: 'Claude Code',
     version: '0.96.0',
     runtime: 'Node 22.11',
+    canFork: true,
     status: AgentStatus.ready,
     account: 'Claude Max',
     canSignOut: true,

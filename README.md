@@ -122,8 +122,15 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
 - Projects, chats and messages are kept locally (drift); a chat continues where it stopped with ACP
   `session/load` when the agent supports it. Search your chats (⌘K); ⌃Tab and ⇧⌃Tab go to the next and the
   previous one.
+- **Side question** (⌘;) opens a copy of the chat over it: it knows the whole conversation, and the chat
+  learns nothing of it. Closing it deletes the copy, "Keep as a chat" does not. For agents that can copy a
+  chat (Claude Code, Codex).
+- **Archive** takes a chat out of the sidebar and deletes nothing; "Show archived chats" in the menu of the
+  project and search bring it back.
 
 ![The Changes pane with comments on two lines of a diff](docs/images/review.png)
+
+![A side question in a panel over its chat](docs/images/side-question.png)
 
 ### Run the app, and point at a widget
 
@@ -158,8 +165,6 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
 
 - **Chat | Both | Code** switch (⌘1, ⌘2, ⌘3): only the chat, only the code, or both side by side. The
   explorer, tabs and editor stay in sync with what the agent writes on disk.
-- **Archive** takes a chat out of the sidebar and deletes nothing; "Show archived chats" in the menu of the
-  project and search bring it back.
 - A right click on a file in Changes, the explorer or a tab shows it in Finder or copies its path.
 - One `dart language-server` per project, running only while its code is in use: completion with
   auto-imports, errors and warnings in the editor, hover documentation, find references (⇧F12), back
