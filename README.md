@@ -117,7 +117,8 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
   Code and Codex keep for its folder and makes a chat of the one you pick, with its history. Close the
   session in the terminal first.
 - Projects, chats and messages are kept locally (drift); a chat continues where it stopped with ACP
-  `session/load` when the agent supports it. Search your chats.
+  `session/load` when the agent supports it. Search your chats (⌘K); ⌃Tab and ⇧⌃Tab go to the next and the
+  previous one.
 
 ![The Changes pane with comments on two lines of a diff](docs/images/review.png)
 
@@ -154,6 +155,7 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
 
 - **Chat | Both | Code** switch (⌘1, ⌘2, ⌘3): only the chat, only the code, or both side by side. The
   explorer, tabs and editor stay in sync with what the agent writes on disk.
+- A right click on a file in Changes, the explorer or a tab shows it in Finder or copies its path.
 - One `dart language-server` per project, running only while its code is in use: completion with
   auto-imports, errors and warnings in the editor, hover documentation, find references (⇧F12), back
   and forward, format on save (⇧⌥F).
