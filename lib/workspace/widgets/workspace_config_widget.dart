@@ -51,6 +51,8 @@ import 'package:flutter_code_agent/projects/controller/project_removal_controlle
 import 'package:flutter_code_agent/projects/controller/projects_controller.dart';
 import 'package:flutter_code_agent/projects/data/projects_repository.dart';
 import 'package:flutter_code_agent/projects/models/project.dart';
+import 'package:flutter_code_agent/pull_request_status/controller/check_fix_controller.dart';
+import 'package:flutter_code_agent/pull_request_status/controller/pull_request_status_controller.dart';
 import 'package:flutter_code_agent/session_creation/controller/session_creation_controller.dart';
 import 'package:flutter_code_agent/session_creation/data/session_creation_repository.dart';
 import 'package:flutter_code_agent/sessions/controller/chat_actions_controller.dart';
@@ -63,6 +65,7 @@ import 'package:flutter_code_agent/workspace/models/workspace_layout.dart';
 import 'package:flutter_code_agent/workspace/widgets/controllers/pending_chat_draft.dart';
 import 'package:flutter_code_agent/workspace/widgets/controllers/workspace_data_controller.dart';
 import 'package:flutter_code_agent/workspace/widgets/controllers/workspace_git_link.dart';
+import 'package:flutter_code_agent/workspace/widgets/controllers/workspace_pull_request_link.dart';
 import 'package:flutter_code_agent/workspace/widgets/controllers/workspace_run_link.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_sidebar_order.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_widget.dart';
@@ -154,11 +157,18 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
   late final GitChangesController gitChangesController;
   late final CommitController commitController;
 
+  /// The pull request of the branch, and the request to fix one of its checks.
+  late final PullRequestStatusController pullRequestStatusController;
+  late final CheckFixController checkFixController;
+
   /// Makes copies of projects for chats that have not started.
   late final ProjectCopyController projectCopyController;
 
   /// Ties the repository to the window, and keeps the commits being prepared.
   late final WorkspaceGitLink gitLink;
+
+  /// Keeps the pull request fresh.
+  late final WorkspacePullRequestLink pullRequestLink;
 
   /// What the user said about the changes of every chat and did not send yet.
   final ChangeCommentsDrafts changeComments = ChangeCommentsDrafts();
@@ -266,6 +276,15 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
       savedFiles: dependencies.codeViews,
       projectRoot: () => selectedProject?.path,
     );
+    pullRequestStatusController = PullRequestStatusController(
+      repository: dependencies.pullRequestStatusRepository,
+    );
+    checkFixController = CheckFixController(repository: dependencies.pullRequestStatusRepository)
+      ..addListener(_onCheckFix);
+    pullRequestLink = WorkspacePullRequestLink(
+      changes: gitChangesController,
+      status: pullRequestStatusController,
+    );
     skillLibraryController = SkillLibraryController(repository: dependencies.skillsRepository);
     projectFilesController = ProjectFilesController(
       repository: ProjectFilesRepositoryImpl(environment: dependencies.shellEnvironment),
@@ -302,11 +321,22 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
   void _followClosingLabels() => Dependencies.of(context).codeViews.closingLabels.value =
       settingsController.settings.closingLabels;
 
+  /// The log took a while: the request goes only into the chat it was made for.
+  void _onCheckFix() {
+    if (checkFixController.state case CheckFix$CompletedState(:final sessionId, :final request)) {
+      final chat = dataController.chatHandle.value;
+      if (chat?.sessionId == sessionId) chat!.insertDraft(request);
+    }
+  }
+
   @override
   void dispose() {
     settingsController.removeListener(_followClosingLabels);
     runLink.dispose();
     gitLink.dispose();
+    pullRequestLink.dispose();
+    pullRequestStatusController.dispose();
+    checkFixController.dispose();
     changeComments.dispose();
     gitChangesController.dispose();
     commitController.dispose();
