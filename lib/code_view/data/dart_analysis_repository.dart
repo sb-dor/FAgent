@@ -88,13 +88,13 @@ abstract interface class IDartAnalysisRepository {
   /// 2 s (no server, a syntax error).
   Future<List<LspTextEdit>?> format(String path, String text);
 
-  /// The fixes and changes at [range] of [path] (whose text is [text] now), only the fixes with
-  /// [fixesOnly]; empty without a server, `null` on an error or a timeout.
+  /// The fixes and changes at [range] of [path] (whose text is [text] now), with [forBulb] only the
+  /// fixes and the changes of widgets; empty without a server, `null` on an error or a timeout.
   Future<List<DartCodeAction>?> codeActions(
     String path,
     String text,
     LspRange range, {
-    bool fixesOnly,
+    bool forBulb,
   });
 
   /// Runs [command] of an action of [path] (whose text is [text] now) and returns what it wants
@@ -561,12 +561,12 @@ final class DartAnalysisRepositoryImpl implements IDartAnalysisRepository {
     String path,
     String text,
     LspRange range, {
-    bool fixesOnly = false,
+    bool forBulb = false,
   }) => _search(
     path,
     text,
     const <DartCodeAction>[],
-    (server) => server.codeActions(path, range, fixesOnly: fixesOnly),
+    (server) => server.codeActions(path, range, forBulb: forBulb),
   );
 
   @override

@@ -163,7 +163,7 @@ void main() {
     offered = () => all;
     asked = <LspRange>[];
     analysis = MemoryDartAnalysisRepository()
-      ..onCodeActions = (path, text, range, fixesOnly) {
+      ..onCodeActions = (path, text, range, forBulb) {
         asked.add(range);
         return offered();
       };

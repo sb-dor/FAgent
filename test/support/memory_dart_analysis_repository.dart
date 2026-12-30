@@ -77,12 +77,7 @@ final class MemoryDartAnalysisRepository implements IDartAnalysisRepository {
   FutureOr<List<LspTextEdit>?> Function(String path, String text)? onFormat;
 
   /// Answers [codeActions]; empty when not set, `null` for a request that failed.
-  FutureOr<List<DartCodeAction>?> Function(
-    String path,
-    String text,
-    LspRange range,
-    bool fixesOnly,
-  )?
+  FutureOr<List<DartCodeAction>?> Function(String path, String text, LspRange range, bool forBulb)?
   onCodeActions;
 
   /// Answers [perform]; neither edit nor message when not set, `null` for a command that failed.
@@ -215,10 +210,10 @@ final class MemoryDartAnalysisRepository implements IDartAnalysisRepository {
     String path,
     String text,
     LspRange range, {
-    bool fixesOnly = false,
+    bool forBulb = false,
   }) async => onCodeActions == null
       ? const <DartCodeAction>[]
-      : await onCodeActions!(path, text, range, fixesOnly);
+      : await onCodeActions!(path, text, range, forBulb);
 
   @override
   Future<DartActionResult?> perform(String path, String text, DartActionCommand command) async =>

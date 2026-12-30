@@ -196,7 +196,7 @@ void main() {
         ])
         ..onSignature = ((path, text, position) => const DartSignature(label: 'f(int a)'))
         ..onHover = ((path, text, position) => const DartHover(markdown: 'A value'))
-        ..onCodeActions = (path, text, range, fixesOnly) => const <DartCodeAction>[
+        ..onCodeActions = (path, text, range, forBulb) => const <DartCodeAction>[
           DartCodeAction(
             title: 'Organize Imports',
             group: DartActionGroup.file,
@@ -251,7 +251,7 @@ void main() {
     testRename('and drops what ⌘. asked for; ⌘. drops what F2 asked for', (tester, bench) async {
       final actions = Completer<List<DartCodeAction>?>();
       final start = Completer<DartRenameStart?>();
-      bench.analysis.onCodeActions = (path, text, range, fixesOnly) => actions.future;
+      bench.analysis.onCodeActions = (path, text, range, forBulb) => actions.future;
       await bench.pump(tester);
       await bench.caretOn(tester, 'value');
       await pressKey(tester, LogicalKeyboardKey.period, meta: true);
@@ -534,7 +534,7 @@ void main() {
           others++;
           return const <LspLocation>[];
         })
-        ..onCodeActions = ((path, text, range, fixesOnly) {
+        ..onCodeActions = ((path, text, range, forBulb) {
           others++;
           return const <DartCodeAction>[];
         })

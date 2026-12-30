@@ -965,19 +965,22 @@ void main() {
       });
     });
 
-    test('fixesOnly asks for quick fixes only; a null result is no actions', () async {
-      final analysis = await started(
-        answers: <String, Object? Function(Map<String, Object?>)>{
-          'textDocument/codeAction': (_) => null,
-        },
-      );
+    test(
+      'forBulb asks for fixes and changes of widgets only; a null result is no actions',
+      () async {
+        final analysis = await started(
+          answers: <String, Object? Function(Map<String, Object?>)>{
+            'textDocument/codeAction': (_) => null,
+          },
+        );
 
-      expect(await analysis.codeActions(file, range, fixesOnly: true), isEmpty);
-      expect(
-        ((sent('textDocument/codeAction')['params']! as Map)['context'] as Map)['only'],
-        <String>['quickfix'],
-      );
-    });
+        expect(await analysis.codeActions(file, range, forBulb: true), isEmpty);
+        expect(
+          ((sent('textDocument/codeAction')['params']! as Map)['context'] as Map)['only'],
+          <String>['quickfix', 'refactor.flutter'],
+        );
+      },
+    );
 
     test('perform returns the edit of workspace/applyEdit and accepts it', () async {
       final analysis = await started();

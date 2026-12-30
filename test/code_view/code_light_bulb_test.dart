@@ -42,8 +42,8 @@ void main() {
   setUp(() {
     asked = <bool>[];
     analysis = MemoryDartAnalysisRepository()
-      ..onCodeActions = (path, text, range, fixesOnly) {
-        asked.add(fixesOnly);
+      ..onCodeActions = (path, text, range, forBulb) {
+        asked.add(forBulb);
         return <DartCodeAction>[
           DartCodeAction(
             title: 'Import x',
@@ -169,7 +169,7 @@ void main() {
       expect(rect.left, tester.getTopLeft(find.byType(CodeEditor)).dx);
       expect(rect.right, tester.getTopLeft(find.byType(CodeLineNumbers)).dx);
       expect(tester.getTopRight(find.byType(DefaultCodeChunkIndicator)), code);
-      expect(tester.widget<CodeLightBulb>(column).color, AppColors.light.warn);
+      expect(tester.widget<CodeLightBulb>(column).fixColor, AppColors.light.warn);
     });
 
     testBulb('scrolled, and not when the line is out of view', (tester) async {
@@ -222,6 +222,34 @@ void main() {
       expect(drawn(tester, column).single.$1, same(icon));
       expect(bulb(tester)!.dy, moreOrLessEquals(middleOf(tester, 8), epsilon: 1));
     });
+  });
+
+  testBulb('without a fix it is another icon, gray', (tester) async {
+    final file = DartWorkspaceEdit.fromJson(const <String, Object?>{
+      'changes': <String, Object?>{},
+    });
+    final given = analysis.onCodeActions!;
+    analysis.onCodeActions = (path, text, range, forBulb) => range.start.line == 3
+        ? <DartCodeAction>[
+            DartCodeAction(title: 'Wrap with Center', group: DartActionGroup.change, edit: file),
+          ]
+        : given(path, text, range, forBulb);
+    final document = await pump(tester);
+    await rest(tester);
+    final yellow = drawn(tester, column).single.$1;
+
+    document.editing.selection = const CodeLineSelection.collapsed(index: 3, offset: 2);
+    await tester.pump();
+    await rest(tester);
+    final (icon, _) = drawn(tester, column).single;
+    expect(icon, isNot(same(yellow)));
+    expect(bulb(tester)!.dy, moreOrLessEquals(middleOf(tester, 3), epsilon: 1));
+    expect(tester.widget<CodeLightBulb>(column).changeColor, AppColors.light.muted);
+
+    await tester.tapAt(bulb(tester)!, kind: PointerDeviceKind.mouse);
+    await settle(tester);
+    expect(menu, findsOneWidget);
+    expect(find.text('Wrap with Center'), findsOneWidget);
   });
 
   group('a click on it', () {

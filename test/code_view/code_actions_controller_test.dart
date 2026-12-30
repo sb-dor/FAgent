@@ -94,7 +94,7 @@ final page = Page();
   ];
 
   void answer(List<DartCodeAction>? list) =>
-      analysis.onCodeActions = (path, text, range, fixesOnly) => list;
+      analysis.onCodeActions = (path, text, range, forBulb) => list;
 
   setUp(() async {
     files = MemoryCodeFilesRepository(files: <String, String>{path: source});
@@ -136,8 +136,8 @@ final page = Page();
     late (String, String, LspRange, bool) asked;
 
     setUp(() {
-      analysis.onCodeActions = (path, text, range, fixesOnly) {
-        asked = (path, text, range, fixesOnly);
+      analysis.onCodeActions = (path, text, range, forBulb) {
+        asked = (path, text, range, forBulb);
         return wraps;
       };
     });
@@ -255,7 +255,7 @@ final page = Page();
       fakeAsync((async) {
         CodeActionsNotice? given;
         final slow = Completer<List<DartCodeAction>?>();
-        analysis.onCodeActions = (path, text, range, fixesOnly) => slow.future;
+        analysis.onCodeActions = (path, text, range, forBulb) => slow.future;
         actions.show().then((notice) => given = notice).ignore();
         async.elapse(CodeActionsController.searchingAfter);
         expect(actions.searching, isTrue);
@@ -271,7 +271,7 @@ final page = Page();
     test('is on while the rows are on their way and the menu is closed', () {
       fakeAsync((async) {
         final slow = Completer<List<DartCodeAction>?>();
-        analysis.onCodeActions = (path, text, range, fixesOnly) => slow.future;
+        analysis.onCodeActions = (path, text, range, forBulb) => slow.future;
         expect(actions.asking, isFalse);
 
         actions.show().ignore();
@@ -289,7 +289,7 @@ final page = Page();
       await actions.show();
       expect(actions.asking, isFalse);
 
-      analysis.onCodeActions = (path, text, range, fixesOnly) =>
+      analysis.onCodeActions = (path, text, range, forBulb) =>
           Completer<List<DartCodeAction>?>().future;
       actions.show().ignore();
       actions.dismiss();
@@ -362,7 +362,7 @@ final page = Page();
 
     setUp(() {
       slow = Completer<List<DartCodeAction>?>();
-      analysis.onCodeActions = (path, text, range, fixesOnly) => slow.future;
+      analysis.onCodeActions = (path, text, range, forBulb) => slow.future;
     });
 
     /// A future answers in the zone that made it, so [slow] has to be made in this one.
@@ -1066,8 +1066,8 @@ final page = Page();
     setUp(() {
       asked = <(String, LspRange, bool)>[];
       given = () => <DartCodeAction>[fix];
-      analysis.onCodeActions = (path, text, range, fixesOnly) {
-        asked.add((text, range, fixesOnly));
+      analysis.onCodeActions = (path, text, range, forBulb) {
+        asked.add((text, range, forBulb));
         return given();
       };
     });
@@ -1090,6 +1090,15 @@ final page = Page();
     /// The caret rests long enough, and what is asked is answered.
     void rest(FakeAsync async) => async.elapse(CodeActionsController.bulbAfter);
 
+    /// The line of a bulb that tells of a fix.
+    int? fixLine() => switch (actions.bulb.value) {
+      (:final int line, isFix: true) => line,
+      _ => null,
+    };
+
+    /// The questions about [line].
+    int asksOf(int line) => asked.where((ask) => ask.$2.end.line == line).length;
+
     String range() => '${asked.single.$2.start}-${asked.single.$2.end}';
 
     test('comes 300 ms after the diagnostics of the line of the caret', () {
@@ -1100,7 +1109,7 @@ final page = Page();
 
         async.elapse(const Duration(milliseconds: 1));
         expect((asked.single.$1, range(), asked.single.$3), (source, '2:6-2:6', true));
-        expect(actions.bulb.value, 2);
+        expect(fixLine(), 2);
         expect(told, 0);
         expect(actions.open, isFalse);
         expect(actions.asking, isFalse);
@@ -1113,7 +1122,7 @@ final page = Page();
         actions.dispose();
         actions = CodeActionsController(document: document, analysis: analysis);
         rest(async);
-        expect(actions.bulb.value, 2);
+        expect(fixLine(), 2);
       });
     });
 
@@ -1124,7 +1133,7 @@ final page = Page();
         report(<DartDiagnostic>[problem(5)]);
         rest(async);
         expect(range(), '5:3-5:3');
-        expect(actions.bulb.value, 5);
+        expect(fixLine(), 5);
       });
     });
 
@@ -1139,7 +1148,7 @@ final page = Page();
         report(<DartDiagnostic>[problem(2)]);
         rest(async);
         expect(range(), '2:7-2:7');
-        expect(actions.bulb.value, 2);
+        expect(fixLine(), 2);
       });
     });
 
@@ -1150,24 +1159,22 @@ final page = Page();
         for (var line = 0; line < 5; line++) {
           caret(line);
           rest(async);
-          if (actions.bulb.value != null) lines.add(actions.bulb.value!);
+          if (fixLine() case final lit?) lines.add(lit);
         }
         expect(lines, <int>[1, 2, 3]);
-        expect(asked, hasLength(3));
+        expect(asked, hasLength(5));
       });
     });
 
-    test('needs no question without a diagnostic', () {
+    test('asks once about a line without a diagnostic, and nothing while the caret rests', () {
       fakeAsync((async) {
         caret(3);
-        expect(async.pendingTimers, isEmpty);
-        report(<DartDiagnostic>[problem(2)]);
         rest(async);
-        document.editing.replaceSelection('x');
-        rest(async);
-        expect(asked, isEmpty);
-        expect(actions.bulb.value, isNull);
+        expect(range(), '3:0-3:0');
+        expect(actions.bulb.value, isNull, reason: 'no diagnostic tells of the fix');
         expect(async.pendingTimers, isEmpty);
+        async.elapse(const Duration(minutes: 1));
+        expect(asked, hasLength(1));
       });
     });
 
@@ -1182,7 +1189,7 @@ final page = Page();
         expect(asked, isEmpty);
         async.elapse(const Duration(milliseconds: 1));
         expect(asked.single.$1, contains('xxxxxxxxxx'));
-        expect(actions.bulb.value, 2);
+        expect(fixLine(), 2);
       });
     });
 
@@ -1198,10 +1205,10 @@ final page = Page();
         expect(range(), '2:4-2:4');
 
         caret(2, 9);
-        expect(actions.bulb.value, 2);
+        expect(fixLine(), 2);
         rest(async);
         expect(asked, hasLength(1));
-        expect(actions.bulb.value, 2);
+        expect(fixLine(), 2);
       });
     });
 
@@ -1238,15 +1245,15 @@ final page = Page();
         fakeAsync((async) {
           report(<DartDiagnostic>[problem(2)]);
           rest(async);
-          expect(actions.bulb.value, 2);
+          expect(fixLine(), 2);
 
           change();
           expect(actions.bulb.value, isNull);
           async.elapse(const Duration(milliseconds: 299));
           expect(asked, hasLength(1));
           async.elapse(const Duration(milliseconds: 1));
-          expect(actions.bulb.value, line);
-          expect(asked, hasLength(line == null ? 1 : 2));
+          expect(fixLine(), line);
+          expect(asksOf(line ?? 2), name == 'a move to another line' ? 1 : 2);
         });
       });
     }
@@ -1297,8 +1304,8 @@ final page = Page();
         caret(2);
         expect(actions.bulb.value, isNull);
         rest(async);
-        expect(actions.bulb.value, 2);
-        expect(asked, hasLength(1));
+        expect(fixLine(), 2);
+        expect(asksOf(2), 1);
       });
     });
 
@@ -1315,7 +1322,7 @@ final page = Page();
         async.flushMicrotasks();
         expect(actions.bulb.value, isNull, reason: 'the caret has not rested yet');
         async.elapse(const Duration(milliseconds: 200));
-        expect(actions.bulb.value, 2);
+        expect(fixLine(), 2);
         expect(asked, hasLength(1));
       });
     });
@@ -1343,7 +1350,7 @@ final page = Page();
         for (var i = 0; i < 3; i++) {
           caret(2);
           rest(async);
-          expect(actions.bulb.value, 2);
+          expect(fixLine(), 2);
           caret(3);
           rest(async);
           expect(actions.bulb.value, isNull);
@@ -1366,7 +1373,7 @@ final page = Page();
         caret(2);
         rest(async);
         expect(asked, hasLength(2));
-        expect(actions.bulb.value, 2);
+        expect(fixLine(), 2);
       });
     });
 
@@ -1401,7 +1408,7 @@ final page = Page();
           endAnalysis(async);
           expect(asked, isEmpty);
           rest(async);
-          expect(actions.bulb.value, 2);
+          expect(fixLine(), 2);
           expect(asked, hasLength(1));
         });
       });
@@ -1418,7 +1425,7 @@ final page = Page();
           given = answer;
           endAnalysis(async);
           rest(async);
-          expect(actions.bulb.value, 2);
+          expect(fixLine(), 2);
         });
       });
 
@@ -1433,7 +1440,7 @@ final page = Page();
           endAnalysis(async);
           early.complete(const <DartCodeAction>[]);
           rest(async);
-          expect(actions.bulb.value, 2);
+          expect(fixLine(), 2);
         });
       });
 
@@ -1441,7 +1448,7 @@ final page = Page();
         inFakeTab((async) {
           report(<DartDiagnostic>[problem(2)]);
           rest(async);
-          expect(actions.bulb.value, 2);
+          expect(fixLine(), 2);
 
           analysis.status.value = const DartAnalysisStatus.idle();
           files.put(path, '$source// new', notify: false);
@@ -1454,7 +1461,7 @@ final page = Page();
 
           endAnalysis(async);
           rest(async);
-          expect(actions.bulb.value, 2);
+          expect(fixLine(), 2);
         });
       });
 
@@ -1463,13 +1470,13 @@ final page = Page();
           report(<DartDiagnostic>[problem(2)]);
           rest(async);
           endAnalysis(async);
-          expect(actions.bulb.value, 2);
+          expect(fixLine(), 2);
           expect(async.pendingTimers, isEmpty);
 
           caret(3);
           caret(2);
           rest(async);
-          expect(actions.bulb.value, 2);
+          expect(fixLine(), 2);
           expect(asked, hasLength(1));
         });
       });
@@ -1487,6 +1494,151 @@ final page = Page();
       });
     });
 
+    group('is gray', () {
+      /// The caret on the name of the widget of line 2, where alone the server knows of changes.
+      const onWidget = LspPosition(line: 2, character: 4);
+
+      setUp(() {
+        analysis.onCodeActions = (path, text, range, forBulb) {
+          asked.add((text, range, forBulb));
+          return <DartCodeAction>[if (range.start == onWidget) ...wraps];
+        };
+      });
+
+      const gray = (line: 2, isFix: false);
+
+      test('300 ms after the caret stopped on a widget, without a diagnostic', () {
+        fakeAsync((async) {
+          caret(2, 4);
+          async.elapse(const Duration(milliseconds: 299));
+          expect(asked, isEmpty);
+          async.elapse(const Duration(milliseconds: 1));
+          expect((range(), asked.single.$3), ('2:4-2:4', true));
+          expect(actions.bulb.value, gray);
+          expect(told, 0);
+        });
+      });
+
+      test('on the widget only, not on the rest of its line', () {
+        fakeAsync((async) {
+          caret(2, 9);
+          rest(async);
+          expect(actions.bulb.value, isNull);
+          caret(2, 4);
+          rest(async);
+          expect(actions.bulb.value, gray);
+
+          caret(2, 9);
+          expect(actions.bulb.value, gray, reason: 'it does not flicker along the line');
+          rest(async);
+          expect(actions.bulb.value, isNull);
+          expect(asked, hasLength(2), reason: 'both places are known');
+        });
+      });
+
+      test('for a widget selected in its line, not for several lines', () {
+        fakeAsync((async) {
+          document.editing.selection = const CodeLineSelection(
+            baseIndex: 2,
+            baseOffset: 4,
+            extentIndex: 2,
+            extentOffset: 9,
+          );
+          rest(async);
+          expect(range(), '2:4-2:9');
+          expect(actions.bulb.value, gray);
+
+          document.editing.selection = const CodeLineSelection(
+            baseIndex: 1,
+            baseOffset: 0,
+            extentIndex: 2,
+            extentOffset: 4,
+          );
+          rest(async);
+          expect(actions.bulb.value, isNull);
+        });
+      });
+
+      test('until another line or an edit', () {
+        for (final change in <void Function()>[
+          () => caret(3),
+          () => document.editing.replaceSelection('x'),
+        ]) {
+          fakeAsync((async) {
+            caret(2, 4);
+            rest(async);
+            expect(actions.bulb.value, gray);
+            change();
+            expect(actions.bulb.value, isNull);
+            rest(async);
+          });
+        }
+      });
+
+      test('through new diagnostics, and yellow once they bring a fix', () {
+        fakeAsync((async) {
+          caret(2, 4);
+          rest(async);
+          analysis.onCodeActions = (path, text, range, forBulb) => <DartCodeAction>[fix, ...wraps];
+          report(<DartDiagnostic>[problem(2)]);
+          expect(actions.bulb.value, gray);
+          rest(async);
+          expect(actions.bulb.value, (line: 2, isFix: true));
+        });
+      });
+
+      test('beside "Ignore …", and with a fix no diagnostic tells of', () {
+        for (final (action, diagnostics) in <(DartCodeAction, List<DartDiagnostic>)>[
+          (ignore, <DartDiagnostic>[problem(2)]),
+          (fix, const <DartDiagnostic>[]),
+        ]) {
+          fakeAsync((async) {
+            analysis.onCodeActions = (path, text, range, forBulb) => <DartCodeAction>[
+              action,
+              ...wraps,
+            ];
+            report(diagnostics);
+            caret(2, 4);
+            rest(async);
+            expect(actions.bulb.value, gray);
+            caret(0);
+            rest(async);
+          });
+        }
+      });
+
+      test('until a place on the line the server does not answer about', () {
+        fakeAsync((async) {
+          caret(2, 4);
+          rest(async);
+          expect(actions.bulb.value, gray);
+          analysis.onCodeActions = (path, text, range, forBulb) => null;
+          caret(2, 9);
+          rest(async);
+          expect(actions.bulb.value, isNull);
+        });
+      });
+
+      test('not for an answer about a place the caret left', () {
+        fakeAsync((async) {
+          final slow = Completer<List<DartCodeAction>?>();
+          analysis.onCodeActions = (path, text, range, forBulb) =>
+              range.start == onWidget ? slow.future : const <DartCodeAction>[];
+          caret(2, 4);
+          rest(async);
+          caret(2, 9);
+          rest(async);
+          slow.complete(wraps);
+          async.flushMicrotasks();
+          expect(actions.bulb.value, isNull);
+
+          caret(2, 4);
+          rest(async);
+          expect(actions.bulb.value, gray);
+        });
+      });
+    });
+
     test('stays while the menu opens and closes, and neither drops the other', () {
       fakeAsync((async) {
         final bulb = Completer<List<DartCodeAction>?>();
@@ -1500,16 +1652,16 @@ final page = Page();
 
         bulb.complete(<DartCodeAction>[fix]);
         async.flushMicrotasks();
-        expect(actions.bulb.value, 2);
+        expect(fixLine(), 2);
         expect(actions.asking, isTrue);
         menu.complete(wraps);
         async.flushMicrotasks();
         expect(actions.rows, hasLength(3));
-        expect(actions.bulb.value, 2);
+        expect(fixLine(), 2);
 
         actions.dismiss();
         rest(async);
-        expect(actions.bulb.value, 2);
+        expect(fixLine(), 2);
         expect(asked, hasLength(2));
       });
     });

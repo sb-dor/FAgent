@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_code_agent/code_view/controller/code_actions_controller.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:re_editor/re_editor.dart';
 
@@ -16,7 +17,8 @@ class CodeLightBulb extends LeafRenderObjectWidget {
     required this.editing,
     required this.notifier,
     required this.bulb,
-    required this.color,
+    required this.fixColor,
+    required this.changeColor,
     required this.onTap,
     super.key,
   });
@@ -27,11 +29,14 @@ class CodeLightBulb extends LeafRenderObjectWidget {
   /// The lines in view and where they are, from the editor's `indicatorBuilder`.
   final CodeIndicatorValueNotifier notifier;
 
-  /// The document line with the bulb; `null` for none.
-  final ValueListenable<int?> bulb;
+  /// The bulb and its document line; `null` for none.
+  final ValueListenable<CodeBulb?> bulb;
 
-  /// Color of the bulb.
-  final Color color;
+  /// Color of a bulb that tells of a fix.
+  final Color fixColor;
+
+  /// Color of the other bulb, an outline.
+  final Color changeColor;
 
   /// Called when the primary button goes down and up on the bulb.
   final VoidCallback onTap;
@@ -47,7 +52,8 @@ class CodeLightBulb extends LeafRenderObjectWidget {
     editing: editing,
     notifier: notifier,
     bulb: bulb,
-    color: color,
+    fixColor: fixColor,
+    changeColor: changeColor,
     onTap: onTap,
   );
 
@@ -57,7 +63,8 @@ class CodeLightBulb extends LeafRenderObjectWidget {
       ..editing = editing
       ..notifier = notifier
       ..bulb = bulb
-      ..color = color
+      ..fixColor = fixColor
+      ..changeColor = changeColor
       ..onTap = onTap;
   }
 }
@@ -67,14 +74,18 @@ final class _RenderCodeLightBulb extends RenderBox implements MouseTrackerAnnota
     required this._editing,
     required this._notifier,
     required this._bulb,
-    required this._color,
+    required this._fixColor,
+    required this._changeColor,
     required this.onTap,
   });
 
   VoidCallback onTap;
 
-  /// The icon laid out in the current color.
-  TextPainter? _icon;
+  /// The icon of a fix, laid out in the current color.
+  TextPainter? _fixIcon;
+
+  /// The icon of a change.
+  TextPainter? _changeIcon;
 
   /// The pointer whose primary button went down on the bulb.
   int? _pressed;
@@ -100,9 +111,9 @@ final class _RenderCodeLightBulb extends RenderBox implements MouseTrackerAnnota
     markNeedsPaint();
   }
 
-  ValueListenable<int?> get bulb => _bulb;
-  ValueListenable<int?> _bulb;
-  set bulb(ValueListenable<int?> value) {
+  ValueListenable<CodeBulb?> get bulb => _bulb;
+  ValueListenable<CodeBulb?> _bulb;
+  set bulb(ValueListenable<CodeBulb?> value) {
     if (identical(_bulb, value)) return;
     if (attached) {
       _bulb.removeListener(markNeedsPaint);
@@ -112,12 +123,21 @@ final class _RenderCodeLightBulb extends RenderBox implements MouseTrackerAnnota
     markNeedsPaint();
   }
 
-  Color get color => _color;
-  Color _color;
-  set color(Color value) {
-    if (_color == value) return;
-    _color = value;
-    _dropIcon();
+  Color get fixColor => _fixColor;
+  Color _fixColor;
+  set fixColor(Color value) {
+    if (_fixColor == value) return;
+    _fixColor = value;
+    _dropIcons();
+    markNeedsPaint();
+  }
+
+  Color get changeColor => _changeColor;
+  Color _changeColor;
+  set changeColor(Color value) {
+    if (_changeColor == value) return;
+    _changeColor = value;
+    _dropIcons();
     markNeedsPaint();
   }
 
@@ -126,19 +146,19 @@ final class _RenderCodeLightBulb extends RenderBox implements MouseTrackerAnnota
     if (_bulb.value != null) markNeedsPaint();
   }
 
-  void _dropIcon() {
-    _icon?.dispose();
-    _icon = null;
+  void _dropIcons() {
+    _fixIcon?.dispose();
+    _changeIcon?.dispose();
+    _fixIcon = _changeIcon = null;
   }
 
-  TextPainter _layOutIcon() {
-    const icon = Icons.lightbulb;
+  static TextPainter _layOut(IconData icon, Color color) {
     return TextPainter(
       text: TextSpan(
         text: String.fromCharCode(icon.codePoint),
         style: TextStyle(
           inherit: false,
-          color: _color,
+          color: color,
           fontSize: CodeLightBulb.iconSize,
           height: 1,
           fontFamily: icon.fontFamily,
@@ -152,9 +172,9 @@ final class _RenderCodeLightBulb extends RenderBox implements MouseTrackerAnnota
   /// The part of the column beside the line of the bulb; `null` without a bulb and while its line is
   /// out of view.
   Rect? get _place {
-    final line = _bulb.value;
-    if (line == null) return null;
-    final index = _editing.codeLines.lineIndex2Index(line).index;
+    final bulb = _bulb.value;
+    if (bulb == null) return null;
+    final index = _editing.codeLines.lineIndex2Index(bulb.line).index;
     for (final paragraph in _notifier.value?.paragraphs ?? const <CodeLineRenderParagraph>[]) {
       if (paragraph.index == index) {
         return Rect.fromLTWH(0, paragraph.top, size.width, paragraph.preferredLineHeight);
@@ -181,7 +201,7 @@ final class _RenderCodeLightBulb extends RenderBox implements MouseTrackerAnnota
 
   @override
   void dispose() {
-    _dropIcon();
+    _dropIcons();
     super.dispose();
   }
 
@@ -197,7 +217,9 @@ final class _RenderCodeLightBulb extends RenderBox implements MouseTrackerAnnota
   void paint(PaintingContext context, Offset offset) {
     final place = _place;
     if (place == null) return;
-    final icon = _icon ??= _layOutIcon();
+    final icon = _bulb.value!.isFix
+        ? _fixIcon ??= _layOut(Icons.lightbulb, _fixColor)
+        : _changeIcon ??= _layOut(Icons.lightbulb_outline, _changeColor);
     final canvas = context.canvas
       ..save()
       ..clipRect(offset & size);

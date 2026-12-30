@@ -376,18 +376,19 @@ final class DartAnalysisServer {
     return edits.length == result.length ? edits : null;
   }
 
-  /// The fixes and changes at [range] of the open [path]; only the fixes with [fixesOnly].
+  /// The fixes and changes at [range] of the open [path]; with [forBulb] only what the light bulb
+  /// tells of: the fixes and the changes of widgets.
   Future<List<DartCodeAction>> codeActions(
     String path,
     LspRange range, {
-    bool fixesOnly = false,
+    bool forBulb = false,
   }) async {
     final result = await _connection.request('textDocument/codeAction', <String, Object?>{
       'textDocument': <String, Object?>{'uri': _uri(path)},
       'range': range.toJson(),
       'context': <String, Object?>{
         'diagnostics': <Object?>[],
-        if (fixesOnly) 'only': <String>['quickfix'],
+        if (forBulb) 'only': <String>['quickfix', 'refactor.flutter'],
       },
     });
     return <DartCodeAction>[

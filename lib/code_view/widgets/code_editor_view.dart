@@ -891,7 +891,8 @@ class _CodeEditorViewState extends State<CodeEditorView> {
                   editing: editing,
                   notifier: notifier,
                   bulb: actions.bulb,
-                  color: colors.warn,
+                  fixColor: colors.warn,
+                  changeColor: colors.muted,
                   onTap: _onBulb,
                 ),
               CodeLineNumbers(

@@ -39,9 +39,24 @@ typedef CodeActionsOutcome = ({
 /// already ([taken]).
 typedef CodeNameError = ({String? message, String? taken});
 
-/// Where the caret rests: the text, the index of its line there and what the analysis says about
-/// the file. The text and the list are the same only as the same objects.
-typedef _Place = ({CodeLines lines, int index, List<DartDiagnostic> diagnostics});
+/// The document line of the light bulb. [isFix]: it tells of a fix, else of a change of the widget
+/// at the caret (wrap, remove, convert).
+typedef CodeBulb = ({int line, bool isFix});
+
+/// Where the caret rests: the text, the selection it ends and what the analysis says about the file.
+/// The text and the list are the same only as the same objects.
+typedef _Place = ({CodeLines lines, CodeLineSelection selection, List<DartDiagnostic> diagnostics});
+
+/// What the server said for the light bulb.
+final class _Known {
+  _Known([Set<int>? fixes]) : fixes = fixes ?? <int>{};
+
+  /// The document lines with a fix.
+  final Set<int> fixes;
+
+  /// The places asked about, and whether a widget can be changed there; `null` until the answer.
+  final Map<CodeLineSelection, bool?> widgets = <CodeLineSelection, bool?>{};
+}
 
 /// {@template code_actions_controller}
 /// The menu of fixes and changes of one Dart tab: [show] asks the analysis what it offers at the
@@ -55,6 +70,7 @@ typedef _Place = ({CodeLines lines, int index, List<DartDiagnostic> diagnostics}
 final class CodeActionsController extends ChangeNotifier {
   /// {@macro code_actions_controller}
   CodeActionsController({required this._document, required this._analysis}) {
+    _place = _currentPlace;
     _editing.addListener(_onEditing);
     _document.diagnostics.addListener(_onPlace);
     _analyses = _analysis.analyzed.listen((_) => _onAnalyzed());
@@ -67,7 +83,7 @@ final class CodeActionsController extends ChangeNotifier {
   /// How long [show] goes without an answer before the menu opens as [searching].
   static const Duration searchingAfter = Duration(milliseconds: 300);
 
-  /// How long the caret rests on a line before [bulb] can be about it.
+  /// How long the caret rests before [bulb] can be about its place.
   static const Duration bulbAfter = Duration(milliseconds: 300);
 
   static const CodeActionsOutcome _none = (edits: <DartActionEdit>[], notice: null, message: null);
@@ -160,12 +176,12 @@ final class CodeActionsController extends ChangeNotifier {
     return () => identical(lines, _editing.codeLines) && selection == _editing.selection;
   }
 
-  /// What the server offers for [range] and can change in this file alone, only the fixes with
-  /// [fixesOnly], in the order of the groups, "Ignore …" after the other fixes; `null` when it did
+  /// What the server offers for [range] and can change in this file alone, with [forBulb] only
+  /// the fixes and the changes of widgets, in the order of the groups, "Ignore …" after the other fixes; `null` when it did
   /// not answer.
-  Future<List<DartCodeAction>?> _ask(LspRange range, {bool fixesOnly = false}) async {
+  Future<List<DartCodeAction>?> _ask(LspRange range, {bool forBulb = false}) async {
     final path = _document.path;
-    final answer = await _analysis.codeActions(path, _editing.text, range, fixesOnly: fixesOnly);
+    final answer = await _analysis.codeActions(path, _editing.text, range, forBulb: forBulb);
     return answer == null
         ? null
         : <DartCodeAction>[
@@ -329,89 +345,108 @@ final class CodeActionsController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The document line of the caret when there is something to fix, other than with "Ignore …";
-  /// `null` for none. Known once the caret rests for [bulbAfter] on a line with a diagnostic.
-  ValueListenable<int?> get bulb => _bulb;
-  final ValueNotifier<int?> _bulb = ValueNotifier<int?>(null);
+  /// The light bulb beside the line of the caret; `null` for none. It tells of a fix, other than
+  /// "Ignore …", of a diagnostic of that line, else of a change of the widget the caret is on. Known
+  /// once the caret rests for [bulbAfter].
+  ValueListenable<CodeBulb?> get bulb => _bulb;
+  final ValueNotifier<CodeBulb?> _bulb = ValueNotifier<CodeBulb?>(null);
   Timer? _resting;
 
   /// Where the caret is.
-  late _Place _place = _currentPlace;
+  late _Place _place;
 
-  /// The document lines the server was asked about, and whether there is a fix; `null` until it
-  /// answers. For one text and one list of diagnostics: any other begins a new map, which also
-  /// drops what is on its way. A fold counts as another text, so a line can be asked about once
-  /// more after it.
-  Map<int, bool?> _fixable = <int, bool?>{};
+  /// What the server said so far. For one text and one list of diagnostics: any other begins anew,
+  /// which also drops what is on its way. A fold counts as another text, so a place can be asked
+  /// about once more after it.
+  _Known _known = _Known();
 
   late final StreamSubscription<Set<String>> _analyses;
 
   _Place get _currentPlace => (
     lines: _editing.codeLines,
-    index: _editing.selection.extentIndex,
+    selection: _editing.selection,
     diagnostics: _document.diagnostics.value,
   );
 
-  /// The caret, the text or the diagnostics changed. Runs for every key, so whether the line has a
-  /// diagnostic is only looked up once the caret rests.
+  int get _line => _place.lines.index2lineIndex(_place.selection.extentIndex);
+
+  /// The caret, the text or the diagnostics changed. Runs for every key, so what there is to do is
+  /// only looked up once the caret rests.
   void _onPlace() {
     final before = _place;
     final place = _place = _currentPlace;
-    if (!identical(place.lines, before.lines) ||
-        !identical(place.diagnostics, before.diagnostics)) {
-      _fixable = <int, bool?>{};
-    } else if (place.index == before.index) {
-      // Along the line: what is known about it stays.
-      if (_resting?.isActive ?? false) _rest();
-      return;
-    }
-    _bulb.value = null;
+    final isSameText = identical(place.lines, before.lines);
+    final isSameKnown = isSameText && identical(place.diagnostics, before.diagnostics);
+    if (isSameKnown && place.selection == before.selection) return;
+    if (!isSameKnown) _known = _Known();
+    // Along the line the bulb stays until the caret rests, and so does one of a widget when only the
+    // diagnostics are new: it would flicker.
+    final stays =
+        isSameText &&
+        place.selection.extentIndex == before.selection.extentIndex &&
+        (isSameKnown || !(_bulb.value?.isFix ?? false));
+    if (!stays) _bulb.value = null;
     _rest();
   }
 
   void _rest() {
     _resting?.cancel();
-    if (_place.diagnostics.isEmpty) return;
+    // A fix is one of the whole line.
+    if (_bulb.value?.isFix ?? false) return;
     _resting = Timer(bulbAfter, () => _light().ignore());
   }
 
-  /// A server ended its first analysis. Until then it may have known of no fix, or was not there to
+  /// A server ended its first analysis. Until then it may have known of nothing, or was not there to
   /// be asked, and the same diagnostics as before tell nothing new.
   void _onAnalyzed() {
-    _fixable = <int, bool?>{
-      for (final MapEntry(key: line, value: fixable) in _fixable.entries)
-        if (fixable ?? false) line: true,
-    };
-    if (_bulb.value == null) _rest();
+    _known = _Known(_known.fixes);
+    _rest();
   }
 
-  /// Lights the bulb when there is a fix where the caret rests. A line is asked about once, unless
-  /// the server did not answer.
+  /// Lights the bulb when there is something to do where the caret rests. A place is asked about
+  /// once, unless the server did not answer, and none on a line that is known to have a fix.
   Future<void> _light() async {
-    final place = _place;
-    final line = place.lines.index2lineIndex(place.index);
-    final isReported = place.diagnostics.any(
-      (diagnostic) => diagnostic.range.start.line <= line && line <= diagnostic.range.end.line,
-    );
-    if (!isReported) return;
-    final known = _fixable;
-    if (known.containsKey(line)) {
-      if (known[line] ?? false) _bulb.value = line;
-      return;
-    }
+    final known = _known;
+    final line = _line;
+    final selection = _place.selection;
+    if (known.fixes.contains(line) || known.widgets.containsKey(selection)) return _tell();
     // Without a server there is no answer to remember; [_onAnalyzed] comes back to it.
     if (_noticeOfNothing != CodeActionsNotice.nothing) return;
-    known[line] = null;
-    final caret = LspPosition(line: line, character: _editing.selection.extentOffset);
-    final fixes = await _ask(LspRange(start: caret, end: caret), fixesOnly: true);
-    if (!identical(known, _fixable)) return;
-    if (fixes == null) {
-      known.remove(line);
-      return;
+    known.widgets[selection] = null;
+    final isOneLine = selection.startIndex == selection.endIndex;
+    final caret = LspPosition(line: line, character: selection.extentOffset);
+    final actions = await _ask(
+      isOneLine ? _range : LspRange(start: caret, end: caret),
+      forBulb: true,
+    );
+    if (!identical(known, _known)) return;
+    if (actions == null) {
+      known.widgets.remove(selection);
+    } else {
+      if (_isReported(line) &&
+          actions.any((action) => action.group == DartActionGroup.fix && !action.isIgnore)) {
+        known.fixes.add(line);
+      }
+      // The menu is for the whole selection, and several lines are no widget.
+      known.widgets[selection] =
+          isOneLine && actions.any((action) => action.group == DartActionGroup.change);
     }
-    final fixable = known[line] = fixes.any((fix) => !fix.isIgnore);
     // A caret that came back has to rest again.
-    if (fixable && _place.index == place.index && !_resting!.isActive) _bulb.value = line;
+    if (!_resting!.isActive) _tell();
+  }
+
+  bool _isReported(int line) => _place.diagnostics.any(
+    (diagnostic) => diagnostic.range.start.line <= line && line <= diagnostic.range.end.line,
+  );
+
+  /// Shows what is known of the place of the caret.
+  void _tell() {
+    final line = _line;
+    _bulb.value = _known.fixes.contains(line)
+        ? (line: line, isFix: true)
+        : _known.widgets[_place.selection] ?? false
+        ? (line: line, isFix: false)
+        : null;
   }
 
   void _onEditing() {
@@ -428,7 +463,7 @@ final class CodeActionsController extends ChangeNotifier {
     _document.diagnostics.removeListener(_onPlace);
     _analyses.cancel().ignore();
     _resting?.cancel();
-    _fixable = <int, bool?>{};
+    _known = _Known();
     _bulb.dispose();
     super.dispose();
   }
