@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:flutter_code_agent/_core/acp/session_status.dart';
 import 'package:flutter_code_agent/_core/database/database.dart';
@@ -53,6 +55,7 @@ void main() {
   late List<Uri> opened;
   late List<String> drafts;
   late int chatId;
+  late int otherId;
 
   setUp(() {
     opened = <Uri>[];
@@ -97,15 +100,17 @@ void main() {
       final project = await database
           .into(database.projectsTable)
           .insert(ProjectsTableCompanion.insert(path: '/p', name: 'p'));
-      return database
+      Future<int> add(String title) => database
           .into(database.sessionsTable)
           .insert(
             SessionsTableCompanion.insert(
               projectId: project,
               agentId: 'claude',
-              title: const Value<String>('Chat'),
+              title: Value<String>(title),
             ),
           );
+      otherId = await add('Other');
+      return add('Chat');
     }))!;
     await tester.pumpWidget(
       testApp(const WorkspaceConfigWidget(), dependencies: dependencies, withSettings: true),
@@ -160,12 +165,19 @@ void main() {
   testWidgets('its request waits for the chat it was asked in', (tester) async {
     await pump(tester);
     final others = <String>[];
+    final read = Completer<void>();
+    requests.logGate = read.future;
     await tester.tap(find.text('Fix with the agent'));
-    state.dataController.publishChatHandle(handleOf(chatId + 1, others.add));
+    state.dataController
+      ..selectSession(otherId)
+      ..publishChatHandle(handleOf(otherId, others.add));
+    read.complete();
     await settle(tester);
     expect((drafts.length, others.length), (0, 0));
 
-    state.dataController.publishChatHandle(handleOf(chatId, drafts.add));
+    state.dataController
+      ..selectSession(chatId)
+      ..publishChatHandle(handleOf(chatId, drafts.add));
     await settle(tester);
     expect(drafts.single, contains('Expected: 1'));
     state.dataController.publishChatHandle(handleOf(chatId, drafts.add));

@@ -19,6 +19,9 @@ final class MemoryPullRequestStatusRepository implements IPullRequestStatusRepos
   /// [find] waits for it.
   Future<void>? gate;
 
+  /// [failedLog] waits for it.
+  Future<void>? logGate;
+
   /// The branch of every [find].
   final List<String?> asked = <String?>[];
 
@@ -32,5 +35,8 @@ final class MemoryPullRequestStatusRepository implements IPullRequestStatusRepos
   }
 
   @override
-  Future<String?> failedLog(GitChanges changes, PullRequestCheck check) async => log;
+  Future<String?> failedLog(GitChanges changes, PullRequestCheck check) async {
+    await logGate;
+    return log;
+  }
 }
