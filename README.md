@@ -1,7 +1,7 @@
-<h1 align="center">FAgent — Flutter Code Agent</h1>
+<h1 align="center">Flarness</h1>
 
 <p align="center">
-  A desktop workspace for Flutter development with AI coding agents.<br>
+  <b>Flutter + harness</b>: a desktop workspace for Flutter development with AI coding agents.<br>
   Chat with Claude Code, Codex or Gemini CLI, run your app with hot reload, point at a widget,
   read and edit the code — in one window, with Flutter knowledge built in.
 </p>
@@ -23,7 +23,7 @@
 On macOS with Flutter 3.47+ and Node.js 22+ (20+ is enough for Codex alone):
 
 ```bash
-git clone https://github.com/sb-dor/FAgent.git && cd FAgent
+git clone https://github.com/sb-dor/Flarness.git && cd Flarness
 flutter pub get && dart run build_runner build --delete-conflicting-outputs
 flutter run -d macos
 ```
@@ -38,7 +38,7 @@ Then, in the app:
 
 ## What it is
 
-FAgent is an open-source Flutter desktop app. It does not ship its own AI: it drives the coding
+Flarness is an open-source Flutter desktop app. It does not ship its own AI: it drives the coding
 agents you already use over the [Agent Client Protocol](https://agentclientprotocol.com) (ACP), with
 your own subscription or API key, and gives them what a Flutter project needs:
 
@@ -75,16 +75,16 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
 - **Take a message back.** "Restore files to before this message" undoes what the agent did to the files
   since then, whatever tool or command it used, and the restore itself has an Undo. Files that you or
   another chat changed too are marked and stay unless you pick them. Needs a git repository; its index,
-  branches and stash are left alone, the snapshots lie in FAgent's own folder (30 days, 2 GB at most).
+  branches and stash are left alone, the snapshots lie in Flarness's own folder (30 days, 2 GB at most).
   Files in `.gitignore`, databases and effects outside the project do not come back.
 - **Commit, push and pull request** from the Changes pane. The files of the chat are selected, your other
   changes are listed below them, and files like `.env` or keys are never selected by themselves. "Ask the
   agent" puts a request to write the message and commit into the chat instead. A push shows the branch,
   the remote and the commits first; a pull request is created with `gh`, or on the page of GitHub, GitLab
   or Bitbucket when `gh` is not signed in, and work on the main branch gets a branch of its own. What git
-  or a hook says is shown as it is. FAgent never forces a push or amends.
+  or a hook says is shown as it is. Flarness never forces a push or amends.
 - **A chat in its own copy of the project.** A chip in a new chat gives it a branch in a folder of its own
-  (`git worktree`, in `~/.fagent/copies`), so several agents work on one project at once, and none of them
+  (`git worktree`, in `~/.flarness/copies`), so several agents work on one project at once, and none of them
   touches your files. Changes, Code and Run follow the open chat. "Merge into main" brings the commits back
   after a question; a conflict changes nothing, is named and can go to the agent. A copy goes with its last
   chat: uncommitted files are asked about, and commits that are nowhere else stay on their branch.
@@ -94,7 +94,7 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
 - **Permission requests** in a dialog: allow once, always (as a rule you can edit later) or reject.
 - **Questions of the agent** in a card, with its options, their sketches and a field for your own
   answer: pick with ↑ ↓ or 1–9, answer with ↵, skip with Esc. Forms of MCP servers look the same.
-- **Notifications** of macOS while FAgent is in the background: an agent finished, waits for you or
+- **Notifications** of macOS while Flarness is in the background: an agent finished, waits for you or
   stopped. A click opens its chat.
 - Mention files with `@`, drop files and images into the chat, queue the next message with ⌘↵ while
   the agent is still working, stop a turn. **Send now** on a queued message puts it into the running
@@ -245,16 +245,16 @@ Mac.
 
 ```mermaid
 flowchart LR
-  user([You]) --> fagent[FAgent]
-  fagent <-- ACP --> agent[Claude Code / Codex / Gemini CLI]
-  agent -- MCP --> appmcp["FAgent's MCP server<br/>app_status · app_logs · runtime_errors<br/>hot_reload · hot_restart · screenshot<br/>ui_elements · tap · enter_text · scroll · skills"]
+  user([You]) --> flarness[Flarness]
+  flarness <-- ACP --> agent[Claude Code / Codex / Gemini CLI]
+  agent -- MCP --> appmcp["Flarness's MCP server<br/>app_status · app_logs · runtime_errors<br/>hot_reload · hot_restart · screenshot<br/>ui_elements · tap · enter_text · scroll · skills"]
   agent -- MCP --> dartmcp["Dart MCP server<br/>analyzer · pub.dev · widget inspector"]
   agent -- reads --> rules["docs/rules/*.md · AGENTS.md"]
-  fagent -- "flutter run --machine" --> app[Your running app]
+  flarness -- "flutter run --machine" --> app[Your running app]
   appmcp --- app
 ```
 
-FAgent runs `flutter run --machine` itself, so the agent's hot reload, logs and inspector work on
+Flarness runs `flutter run --machine` itself, so the agent's hot reload, logs and inspector work on
 the same run you see in the Run tab.
 
 ## Requirements
@@ -268,8 +268,8 @@ the same run you see in the Run tab.
 ## Build from source
 
 ```bash
-git clone https://github.com/sb-dor/FAgent.git
-cd FAgent
+git clone https://github.com/sb-dor/Flarness.git
+cd Flarness
 flutter pub get                                         # also generates the localization
 dart run build_runner build --delete-conflicting-outputs
 flutter run -d macos
