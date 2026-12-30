@@ -4,6 +4,7 @@ import 'package:flutter_code_agent/_core/design/app_theme.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
 import 'package:flutter_code_agent/_core/widget/app_markdown.dart';
 import 'package:flutter_code_agent/_core/widget/copy_on_hover.dart';
+import 'package:flutter_code_agent/chat/models/answer_link.dart';
 import 'package:flutter_code_agent/chat/models/chat_item.dart';
 import 'package:flutter_code_agent/chat/models/mention_spans.dart';
 import 'package:flutter_code_agent/chat/widgets/expandable_row.dart';
@@ -31,6 +32,7 @@ class ChatItemView extends StatelessWidget {
     this.onRejectAndSay,
     this.projectRoot,
     this.onOpenChange,
+    this.onOpenLink,
     this.skills = ChatSkills.empty,
     this.onOpenSkill,
     this.expanded = false,
@@ -55,6 +57,9 @@ class ChatItemView extends StatelessWidget {
 
   /// Called with the file's path when the user clicks an edit row; `null` keeps edit rows plain.
   final ValueChanged<String>? onOpenChange;
+
+  /// Called with the address of a clicked link in an answer; `null` leaves links as text.
+  final ValueChanged<String>? onOpenLink;
 
   /// The skills of the chat's project, for the line of a loaded skill.
   final ChatSkills skills;
@@ -136,7 +141,13 @@ class ChatItemView extends StatelessWidget {
         text: text,
         // Most last lines are short.
         alignment: Alignment.bottomRight,
-        child: AppMarkdown(data: text, selectable: true, copyableCode: true),
+        child: AppMarkdown(
+          data: text,
+          selectable: true,
+          copyableCode: true,
+          onOpenLink: onOpenLink,
+          isLinkInCode: isFilePath,
+        ),
       ),
       AgentThoughtItem(:final text, :final duration) => ExpandableRow(
         initiallyExpanded: expanded,

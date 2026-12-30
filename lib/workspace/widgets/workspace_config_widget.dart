@@ -28,6 +28,7 @@ import 'package:flutter_code_agent/app_settings/models/app_settings.dart';
 import 'package:flutter_code_agent/app_settings/widgets/app_settings_config_widget.dart';
 import 'package:flutter_code_agent/change_comments/controller/agent_comments_controller.dart';
 import 'package:flutter_code_agent/change_comments/widgets/controllers/change_comments_draft.dart';
+import 'package:flutter_code_agent/chat/models/answer_link.dart';
 import 'package:flutter_code_agent/chat_export/controller/chat_export_controller.dart';
 import 'package:flutter_code_agent/chat_export/data/chat_export_repository.dart';
 import 'package:flutter_code_agent/chat_fork/controller/chat_fork_controller.dart';
@@ -1054,6 +1055,25 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     final root = selectedProject?.path;
     if (p.isAbsolute(file)) return openInCode(file, line: line);
     if (root != null) return openInCode(p.join(root, file), line: line);
+  }
+
+  /// Opens the link [href] of an answer: a page in the browser, a file of the selected project in
+  /// the Code view. Says so when it leads to neither.
+  Future<void> openAnswerLink(String href) async {
+    final root = codeWorkspace?.root;
+    final link = root == null ? null : AnswerLink.parse(href, projectRoot: root);
+    try {
+      switch (link) {
+        case WebLink(:final url):
+          await Dependencies.of(context).openUrl(url);
+        case FileLink(:final path, :final line):
+          await openInCode(path, line: line);
+        case null:
+          _showMessage(Localization.of(context).linkNotOpened);
+      }
+    } on Object {
+      _showError();
+    }
   }
 
   /// Whether the dialog of [openFileByName] is open.

@@ -19,8 +19,13 @@ void main() {
   late Dependencies dependencies;
   late int project;
 
+  /// Pages opened in the browser.
+  late List<Uri> opened;
+
   setUp(() {
+    opened = <Uri>[];
     dependencies = testDependencies(
+      openUrl: (url) async => opened.add(url),
       codeFilesRepository: MemoryCodeFilesRepository(
         files: <String, String>{'/p/lib/main.dart': 'void main() {\n  run();\n}\n'},
       ),
@@ -89,6 +94,30 @@ void main() {
     expect(workspace.codeWorkspace?.tabs.tabs, isEmpty);
     // The default app's path refuses a missing file before starting anything.
     expect(find.text('The file no longer exists.'), findsOneWidget);
+    await disposeTestApp(tester, dependencies);
+  });
+
+  testWidgets('a link of an answer opens the file at its line, or the page', (tester) async {
+    final workspace = await pump(tester);
+
+    await tester.runAsync(() => workspace.openAnswerLink('lib/main.dart:2'));
+    await settle(tester);
+    final active = workspace.codeWorkspace!.tabs.active!;
+    expect(active.path, '/p/lib/main.dart');
+    expect(active.editing.selection, const CodeLineSelection.collapsed(index: 1, offset: 0));
+
+    await tester.runAsync(() => workspace.openAnswerLink('lib/main.dart:900'));
+    await tester.runAsync(() => workspace.openAnswerLink('https://dart.dev'));
+    expect(opened, <Uri>[Uri.parse('https://dart.dev')]);
+
+    await tester.runAsync(() => workspace.openAnswerLink('/etc/passwd'));
+    await settle(tester);
+    expect(
+      find.text('This link leads neither to a page nor to a file of the project.'),
+      findsOneWidget,
+    );
+    expect(workspace.codeWorkspace!.tabs.tabs, hasLength(1));
+    expect(opened, hasLength(1));
     await disposeTestApp(tester, dependencies);
   });
 

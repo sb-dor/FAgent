@@ -130,6 +130,7 @@ class _ChatScreenState extends State<ChatScreen> {
               onRejectAndSay: _scope.rejectAndSay,
               projectRoot: _scope.projectRoot,
               onOpenChange: _scope.onOpenChange,
+              onOpenLink: _scope.onOpenLink,
               skills: _scope.chatSkills.value,
               marked: _scope.findController.current,
               jump: _scope.findController.jumps,

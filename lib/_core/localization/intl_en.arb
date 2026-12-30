@@ -240,6 +240,7 @@
   "errorGitSilent": "Git failed without saying why.",
   "errorGitCancelled": "Stopped.",
   "openFile": "Open file",
+  "linkNotOpened": "This link leads neither to a page nor to a file of the project.",
   "fileMissing": "The file no longer exists.",
   "showDetails": "Show details",
   "hideDetails": "Hide details",

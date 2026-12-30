@@ -17,6 +17,8 @@ class AppMarkdown extends StatelessWidget {
     required this.data,
     this.selectable = false,
     this.copyableCode = false,
+    this.onOpenLink,
+    this.isLinkInCode,
     this.styleSheet,
     super.key,
   });
@@ -30,6 +32,12 @@ class AppMarkdown extends StatelessWidget {
   /// Whether the blocks of code have a button that copies them.
   final bool copyableCode;
 
+  /// Called with the address of a clicked link; `null` leaves links as text.
+  final ValueChanged<String>? onOpenLink;
+
+  /// Whether a piece of inline code is a link to what it says, a path for example.
+  final bool Function(String code)? isLinkInCode;
+
   /// The style, [appMarkdownStyle] by default.
   final MarkdownStyleSheet? styleSheet;
 
@@ -40,6 +48,15 @@ class AppMarkdown extends StatelessWidget {
       data: data,
       selectable: selectable,
       styleSheet: style,
+      onTapLink: onOpenLink == null
+          ? null
+          : (_, href, _) {
+              if (href != null) onOpenLink!(href);
+            },
+      inlineSyntaxes: <md.InlineSyntax>[
+        if (onOpenLink != null)
+          if (isLinkInCode case final isLink?) _LinkInCode(isLink),
+      ],
       builders: <String, MarkdownElementBuilder>{
         'pre': _CodeBlockBuilder(
           selectable: selectable,
@@ -48,6 +65,26 @@ class AppMarkdown extends StatelessWidget {
         ),
       },
     );
+  }
+}
+
+/// Inline code that leads somewhere: a link in the font of code.
+class _LinkInCode extends md.InlineSyntax {
+  /// Not the text of a link, which has an address of its own.
+  _LinkInCode(this._isLink) : super(r'(?<!`)`([^`\s]+)`(?!`|\]\()', startCharacter: 0x60);
+
+  final bool Function(String code) _isLink;
+
+  @override
+  bool onMatch(md.InlineParser parser, Match match) {
+    final code = match[1]!;
+    final text = md.Text(code);
+    parser.addNode(
+      md.Element('code', <md.Node>[
+        if (_isLink(code)) md.Element('a', <md.Node>[text])..attributes['href'] = code else text,
+      ]),
+    );
+    return true;
   }
 }
 

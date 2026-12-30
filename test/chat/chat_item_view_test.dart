@@ -20,6 +20,7 @@ import 'package:flutter_code_agent/prompt_sending/widgets/prompt_composer.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/span_color.dart';
 import '../support/test_app.dart';
 
 Widget _item(
@@ -54,6 +55,19 @@ String _richText(WidgetTester tester, String part) => tester
     .map((w) => w.text.toPlainText())
     .singleWhere((t) => t.contains(part));
 
+/// The middle of [part] in the selectable text that has it.
+Offset _middleOf(WidgetTester tester, String part) {
+  final field = tester
+      .stateList<EditableTextState>(find.byType(EditableText))
+      .singleWhere((state) => state.textEditingValue.text.contains(part));
+  final start = field.textEditingValue.text.indexOf(part);
+  final box = field.renderEditable
+      .getBoxesForSelection(TextSelection(baseOffset: start, extentOffset: start + part.length))
+      .first
+      .toRect();
+  return field.renderEditable.localToGlobal(box.center);
+}
+
 void main() {
   // Every test builds its own in-memory database.
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -77,6 +91,32 @@ void main() {
     await tester.tap(find.byTooltip('Copy'));
     await tester.pump(const Duration(seconds: 2));
     expect(copied, 'It is **done**.');
+  });
+
+  testWidgets('links and paths of an answer can be clicked', (tester) async {
+    useDesktopView(tester);
+    final opened = <String>[];
+    await tester.pumpWidget(
+      testApp(
+        ChatItemView(
+          item: const AgentMessageItem(
+            0,
+            text:
+                'See [the docs](https://dart.dev), `lib/a.dart:3`, `final` and '
+                '[`lib/b.dart`](lib/b.dart#L9).',
+          ),
+          onAnswerPermission: (_, _) {},
+          onOpenLink: opened.add,
+        ),
+      ),
+    );
+    for (final text in <String>['the docs', 'lib/a.dart:3', 'final', 'lib/b.dart']) {
+      await tester.tapAt(_middleOf(tester, text));
+      // Not the second tap of a double one.
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    expect(opened, <String>['https://dart.dev', 'lib/a.dart:3', 'lib/b.dart#L9']);
+    expect(spanColorOf(tester, 'lib/a.dart:3'), AppColors.light.accent);
   });
 
   testWidgets('outside files of a user message show as cards, mentions stay pills', (tester) async {

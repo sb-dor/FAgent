@@ -296,6 +296,7 @@ class _WorkspaceChatAreaState extends State<WorkspaceChatArea> {
               project: project,
               onHandle: (handle) => _onSideHandle(sideId, handle),
               onOpenChange: _scope.openChange,
+              onOpenLink: (href) => _scope.openAnswerLink(href).ignore(),
               runContext: _scope.runLink.mentions,
             ),
     );
@@ -328,6 +329,7 @@ class _WorkspaceChatAreaState extends State<WorkspaceChatArea> {
         project: project,
         onHandle: _scope.dataController.publishChatHandle,
         onOpenChange: _scope.openChange,
+        onOpenLink: (href) => _scope.openAnswerLink(href).ignore(),
         runContext: _scope.runLink.mentions,
         onAppCommand: _scope.runLink.runCommand,
         chatSkills: _chatSkills(project),

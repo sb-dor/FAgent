@@ -109,6 +109,7 @@ class ChatConfigWidget extends StatefulWidget {
     this.readClipboardImage = _readPasteboardImage,
     this.onHandle,
     this.onOpenChange,
+    this.onOpenLink,
     this.runContext,
     this.onAppCommand,
     this.chatSkills = ChatSkills.empty,
@@ -140,6 +141,9 @@ class ChatConfigWidget extends StatefulWidget {
   /// Called with the absolute, normalized path of the file when the user clicks an edit row in the feed;
   /// `null` leaves the row as a plain expander.
   final ValueChanged<String>? onOpenChange;
+
+  /// Called with the address of a clicked link in an answer; `null` leaves links as text.
+  final ValueChanged<String>? onOpenLink;
 
   /// What the running app offers the `@` menu of the composer; `null` offers nothing. May change
   /// while the chat is open.
@@ -501,6 +505,9 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
 
   /// Tells the owner that the user opened the edit of [path]; `null` when nobody listens.
   ValueChanged<String>? get onOpenChange => widget.onOpenChange;
+
+  /// Opens a link of an answer; `null` when nobody listens.
+  ValueChanged<String>? get onOpenLink => widget.onOpenLink;
 
   /// Refreshes the file list (the agent may have added files).
   void refreshFiles() => fileMentionController.load(widget.project.path);

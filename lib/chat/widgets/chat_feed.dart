@@ -32,6 +32,7 @@ class ChatFeed extends StatefulWidget {
     this.onRejectAndSay,
     this.projectRoot,
     this.onOpenChange,
+    this.onOpenLink,
     this.skills = ChatSkills.empty,
     this.onOpenSkill,
     this.keyboardRequestId,
@@ -57,6 +58,9 @@ class ChatFeed extends StatefulWidget {
 
   /// Called with the file's path when the user clicks an edit row; `null` keeps edit rows plain.
   final ValueChanged<String>? onOpenChange;
+
+  /// Called with the address of a clicked link in an answer; `null` leaves links as text.
+  final ValueChanged<String>? onOpenLink;
 
   /// The skills of the chat's project, for the line of a loaded skill.
   final ChatSkills skills;
@@ -217,6 +221,7 @@ class _ChatFeedState extends State<ChatFeed> {
       onRejectAndSay: widget.onRejectAndSay,
       projectRoot: widget.projectRoot,
       onOpenChange: widget.onOpenChange,
+      onOpenLink: widget.onOpenLink,
       skills: widget.skills,
       onOpenSkill: widget.onOpenSkill,
       keyboardTarget: switch (item) {
