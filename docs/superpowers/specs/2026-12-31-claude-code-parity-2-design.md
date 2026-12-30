@@ -20,6 +20,10 @@ file, the line with…" to say what is wrong with a change.
 | 2 | The pull request of the branch: its checks, and the failed ones to the agent | all |
 | 3 | Go on with a session begun in the terminal | those that list their sessions |
 | 4 | Keys for changing chats; "Show in Finder" and "Copy path" for files | all |
+| 5 | The messages sent before with ↑; keys for the menus under the field | all |
+| 6 | A review whose findings stand at the lines | all |
+| 7 | Archive a chat | all |
+| 8 | A side question | those that can fork |
 
 A stage does not need a later one. Each is a commit or several, with tests first.
 
@@ -32,8 +36,10 @@ A stage does not need a later one. Each is a commit or several, with tests first
 | `/resume` lists the sessions of the terminal | stage 3 |
 | Keys for the next and the previous session; the menu of a file | stage 4 |
 | Auto-fix and "Merge when ready" | no: both act on a shared repository without asking |
-| `/code-review` with a card of findings | later: the comments of stage 1 are where findings would go |
-| A side question (`/btw`) | later: a fork of the chat does nearly that today |
+| ↑ in the terminal brings back what was sent; keys for mode, model and effort | stage 5 |
+| `/code-review` with a card of findings | stage 6 |
+| Archive a session | stage 7 |
+| A side question (`/btw`) | stage 8 |
 | Terminal, schedules, plugins, voice | no, see "Not a goal" |
 
 ## Stage 1. Comments on the lines of a change
@@ -97,6 +103,39 @@ Under the branch in Changes, once the branch has an open pull request:
 
 - ⌃Tab and ⇧⌃Tab: the next and the previous chat in the order of the sidebar.
 - The menu of a file in Changes and in the explorer: "Show in Finder", "Copy path", "Copy relative path".
+
+## Stage 5. The message field
+
+- ↑ in the empty field puts in the last message sent in this chat, ↑ again the one before; ↓ goes back, and
+  after the newest the field is empty again. Once the text is edited, ↑ and ↓ move the caret as usual.
+- The list of suggestions and a waiting question keep their arrows.
+- ⇧⌘M, ⇧⌘I and ⇧⌘E open the menus of the mode, the model and the effort; a chat without such a setting
+  does nothing. ⌘/ opens the list of keys in Settings.
+
+## Stage 6. A review at the lines
+
+- "Review" in Changes puts a request into the message field and sends nothing: look for mistakes in the
+  changes of this chat, change no file, and give every finding with the tool `comment_on_change`.
+- `comment_on_change(path, code, comment)` is a tool of Flarness for every agent. `code` is one or more
+  lines as they stand in the change; the comment goes to the last of them. The tool looks for them in the
+  diffs of the chat, the latest first, and says so when they are not there or not only there.
+- A finding is a comment of stage 1 with the mark of the agent. The user edits or deletes it, and "Into the
+  message" hands over what is left. So nothing is fixed that the user did not see.
+
+## Stage 7. Archive a chat
+
+- "Archive" in the menu of a chat takes it out of the sidebar and deletes nothing. A working chat cannot be
+  archived. The open one gives way to "pick a chat".
+- "Show archived chats" in the menu of the project shows them again, muted, until it is switched off; their
+  menu has "Unarchive". Search finds them, marked.
+- A message sent in an archived chat takes it out of the archive.
+
+## Stage 8. A side question
+
+- ⌘; opens a panel over the chat with a fork of it: it knows the whole conversation, and the chat learns
+  nothing of it. Closing the panel deletes the fork; "Keep as a chat" does not.
+- It is there only for an agent that can fork, and while the chat has a message and does not work.
+- The fork is told not to change files. It is no guarantee: the permission mode is that of the chat.
 
 ## For every stage
 
