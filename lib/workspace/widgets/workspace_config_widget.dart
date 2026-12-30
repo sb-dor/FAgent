@@ -2,6 +2,7 @@ import 'dart:io' as io;
 import 'dart:math' as math;
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_code_agent/_core/acp/agent_definition.dart';
 import 'package:flutter_code_agent/_core/constant/window_constants.dart';
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
@@ -27,6 +28,9 @@ import 'package:flutter_code_agent/app_settings/models/app_settings.dart';
 import 'package:flutter_code_agent/app_settings/widgets/app_settings_config_widget.dart';
 import 'package:flutter_code_agent/change_comments/controller/agent_comments_controller.dart';
 import 'package:flutter_code_agent/change_comments/widgets/controllers/change_comments_draft.dart';
+import 'package:flutter_code_agent/chat_export/controller/chat_export_controller.dart';
+import 'package:flutter_code_agent/chat_export/data/chat_export_repository.dart';
+import 'package:flutter_code_agent/chat_export/models/chat_markdown.dart';
 import 'package:flutter_code_agent/chat_fork/controller/chat_fork_controller.dart';
 import 'package:flutter_code_agent/chat_notifications/widgets/chat_notifications_listener.dart';
 import 'package:flutter_code_agent/chat_search/widgets/chat_search_dialog.dart';
@@ -73,6 +77,7 @@ import 'package:flutter_code_agent/workspace/widgets/controllers/workspace_data_
 import 'package:flutter_code_agent/workspace/widgets/controllers/workspace_git_link.dart';
 import 'package:flutter_code_agent/workspace/widgets/controllers/workspace_pull_request_link.dart';
 import 'package:flutter_code_agent/workspace/widgets/controllers/workspace_run_link.dart';
+import 'package:flutter_code_agent/workspace/widgets/workspace_sidebar_footer.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_sidebar_order.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_widget.dart';
 import 'package:material_ui/material_ui.dart';
@@ -120,6 +125,9 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
 
   /// Renames and deletes chats from the sidebar.
   late final ChatActionsController chatActionsController;
+
+  /// Takes a chat out of the app as Markdown.
+  late final ChatExportController chatExportController;
 
   /// Knows which chats have news.
   late final ChatUnreadController chatUnreadController;
@@ -205,6 +213,11 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
   Future<String?> Function(String confirmButtonText) pickFolder = (confirmButtonText) =>
       getDirectoryPath(confirmButtonText: confirmButtonText);
 
+  /// Asks where to save a file; `null` when the user cancels. Tests replace it, as [pickFolder].
+  @visibleForTesting
+  Future<String?> Function(String suggestedName) pickSavePath = (suggestedName) async =>
+      (await getSaveLocation(suggestedName: suggestedName))?.path;
+
   /// Asks for the folder a new project goes into; `null` when the user cancels.
   Future<String?> pickNewProjectParent() =>
       pickFolder(Localization.of(context).newProjectPickFolder);
@@ -251,6 +264,8 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
         queuedChats: dependencies.chatQueues,
       ),
     )..addListener(_onChatAction);
+    chatExportController = ChatExportController(repository: dependencies.chatExportRepository)
+      ..addListener(_onChatExport);
     chatUnreadController = ChatUnreadController(
       repository: ChatUnreadRepositoryImpl(
         database: dependencies.database,
@@ -418,6 +433,9 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
       ..removeListener(_onChatAction)
       ..dispose();
     chatUnreadController.dispose();
+    chatExportController
+      ..removeListener(_onChatExport)
+      ..dispose();
     chatForkController
       ..removeListener(_onChatFork)
       ..dispose();
@@ -1220,6 +1238,53 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
       case SideChat$ErrorState(:final error):
         _showMessage(errorText(Localization.of(context), error));
       case SideChat$IdleState() || SideChat$OpeningState():
+        break;
+    }
+  }
+
+  ExportNames _exportNames(ChatSession chat) {
+    final localization = Localization.of(context);
+    return ExportNames(
+      user: localization.chatExportUser,
+      agent: agentDisplayName(chat.agentId, agentsController.agents, localization),
+      untitled: localization.untitledChat,
+    );
+  }
+
+  /// Copies [chat] as Markdown.
+  void copyChat(ChatSession chat) => chatExportController.copy(chat.id, _exportNames(chat));
+
+  /// Asks where to, and saves [chat] as Markdown.
+  Future<void> saveChat(ChatSession chat) async {
+    final names = _exportNames(chat);
+    final path = await pickSavePath(
+      markdownFileName(chat.title.isEmpty ? names.untitled : chat.title),
+    );
+    if (path != null && mounted) chatExportController.save(chat.id, names, path);
+  }
+
+  void _onChatExport() {
+    final localization = Localization.of(context);
+    switch (chatExportController.state) {
+      case ChatExport$ReadyState(:final markdown):
+        Clipboard.setData(ClipboardData(text: markdown)).then<void>(
+          (_) => _showMessage(localization.chatCopied),
+          onError: (Object _) => _showError(),
+        );
+      case ChatExport$SavedState(:final path):
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text(localization.chatSaved),
+            persist: false,
+            action: SnackBarAction(
+              label: localization.showInFinder,
+              onPressed: () => revealPath(path),
+            ),
+          ),
+        );
+      case ChatExport$ErrorState():
+        _showError();
+      case ChatExport$IdleState() || ChatExport$InProgressState():
         break;
     }
   }

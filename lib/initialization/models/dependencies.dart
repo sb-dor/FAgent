@@ -23,6 +23,7 @@ import 'package:flutter_code_agent/branch_push/data/branch_push_repository.dart'
 import 'package:flutter_code_agent/change_comments/data/agent_comments_repository.dart';
 import 'package:flutter_code_agent/chat/controller/chat_queue_controller.dart';
 import 'package:flutter_code_agent/chat_draft/data/chat_drafts_repository.dart';
+import 'package:flutter_code_agent/chat_export/data/chat_export_repository.dart';
 import 'package:flutter_code_agent/chat_fork/data/chat_fork_repository.dart';
 import 'package:flutter_code_agent/code_view/controller/code_workspace.dart';
 import 'package:flutter_code_agent/code_view/data/code_files_repository.dart';
@@ -121,6 +122,9 @@ class Dependencies {
 
   /// Copies chats.
   late final IChatForkRepository chatForkRepository;
+
+  /// Takes chats out of the app.
+  late final IChatExportRepository chatExportRepository;
 
   /// The unsent messages of the chats.
   late final IChatDraftsRepository chatDraftsRepository;

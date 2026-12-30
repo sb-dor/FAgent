@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:flutter/gestures.dart';
@@ -1090,6 +1091,93 @@ void main() {
 
       await choose(tester, 'Cart', 'Mark as read');
       expect(dot(tester, tile('Cart')), AppStatusTone.none);
+      await disposeTestApp(tester, dependencies);
+    });
+  });
+
+  group('a chat as Markdown', () {
+    const page = '# Cart\n\n## You\n\nFix lib/a.dart\n';
+
+    Future<void> pumpChat(WidgetTester tester) async {
+      useWindow(tester, 1280, 800);
+      await tester.runAsync(() async {
+        final chat = await addChat(await addProject('shop'), 'Cart', acpId: 'a1');
+        await database
+            .into(database.sessionEventsTable)
+            .insert(
+              SessionEventsTableCompanion.insert(
+                sessionId: chat,
+                seq: 0,
+                origin: 'user',
+                kind: 'prompt',
+                payload: '{"prompt":[{"type":"text","text":"Fix /work/shop/lib/a.dart"}]}',
+              ),
+            );
+      });
+      await pumpSidebar(tester);
+    }
+
+    Future<void> choose(WidgetTester tester, String item) async {
+      await tester.tap(find.text('Cart'), buttons: kSecondaryButton);
+      await settle(tester);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(item));
+      await settle(tester);
+      await settle(tester);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('is copied', (tester) async {
+      final copied = <String>[];
+      final messenger = tester.binding.defaultBinaryMessenger
+        ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied.add((call.arguments as Map<Object?, Object?>)['text']! as String);
+          }
+          return null;
+        });
+      addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      await pumpChat(tester);
+
+      await choose(tester, 'Copy as Markdown');
+      expect(copied, <String>[page]);
+      expect(find.text('Chat copied'), findsOneWidget);
+      await disposeTestApp(tester, dependencies);
+    });
+
+    testWidgets('is saved where the user says, or nowhere', (tester) async {
+      final folder = Directory.systemTemp.createTempSync('chat_markdown_test');
+      addTearDown(() => folder.deleteSync(recursive: true));
+      final asked = <String>[];
+      await pumpChat(tester);
+
+      scopeOf(tester).pickSavePath = (name) async {
+        asked.add(name);
+        return null;
+      };
+      await choose(tester, 'Save as Markdown…');
+      expect(asked, <String>['Cart.md']);
+      expect(folder.listSync(), isEmpty);
+
+      scopeOf(tester).pickSavePath = (name) async => '${folder.path}/$name';
+      await choose(tester, 'Save as Markdown…');
+      // The journal and the file are read and written outside of the test's clock.
+      for (var i = 0; i < 20 && find.text('Show in Finder').evaluate().isEmpty; i++) {
+        await settle(tester);
+      }
+      expect(File('${folder.path}/Cart.md').readAsStringSync(), page);
+      expect(find.text('Show in Finder'), findsOneWidget);
+      await disposeTestApp(tester, dependencies);
+    });
+
+    testWidgets('is not offered for a chat without a message', (tester) async {
+      useWindow(tester, 1280, 800);
+      await tester.runAsync(() async => addChat(await addProject('shop'), 'Cart'));
+      await pumpSidebar(tester);
+      await tester.tap(find.text('Cart'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Rename'), findsOneWidget);
+      expect(find.text('Copy as Markdown'), findsNothing);
       await disposeTestApp(tester, dependencies);
     });
   });

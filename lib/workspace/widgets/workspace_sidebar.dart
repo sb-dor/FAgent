@@ -17,7 +17,7 @@ import 'package:material_ui/material_ui.dart';
 
 enum _ProjectAction { continueSession, archive, reveal, settings, addToProject, remove }
 
-enum _ChatAction { rename, unread, fork, aside, archive, delete }
+enum _ChatAction { rename, unread, fork, aside, copyText, saveText, archive, delete }
 
 enum _AddProjectAction { openFolder, newFlutter, clone }
 
@@ -101,6 +101,18 @@ class _WorkspaceSidebarState extends State<WorkspaceSidebar> {
                 title: localization.sideChat,
                 icon: Icons.question_answer_outlined,
               ),
+            if (session.hasAgentSession) ...<AppMenuItem<_ChatAction>>[
+              AppMenuItem<_ChatAction>(
+                value: _ChatAction.copyText,
+                title: localization.chatCopyMarkdown,
+                icon: Icons.copy_outlined,
+              ),
+              AppMenuItem<_ChatAction>(
+                value: _ChatAction.saveText,
+                title: localization.chatSaveMarkdown,
+                icon: Icons.save_alt_outlined,
+              ),
+            ],
             AppMenuItem<_ChatAction>(
               value: _ChatAction.archive,
               title: session.isArchived ? localization.chatUnarchive : localization.chatArchive,
@@ -126,6 +138,10 @@ class _WorkspaceSidebarState extends State<WorkspaceSidebar> {
         _scope.forkChat(session);
       case _ChatAction.aside:
         _scope.openSideChat(session);
+      case _ChatAction.copyText:
+        _scope.copyChat(session);
+      case _ChatAction.saveText:
+        _scope.saveChat(session).ignore();
       case _ChatAction.archive:
         session.isArchived
             ? _scope.chatActionsController.unarchive(session.id)

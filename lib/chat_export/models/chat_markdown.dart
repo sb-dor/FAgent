@@ -134,7 +134,7 @@ final class _Page {
     final path = label.name == null ? null : '`${label.folder ?? ''}${label.name}`';
     return <String>[
       // The title of a command is the command.
-      if (title.isNotEmpty) call.kind == 'execute' ? '`$title`' : title,
+      if (title.isNotEmpty && call.kind == 'execute') '`$title`' else if (title.isNotEmpty) title,
       ?path,
       if (call.status == 'failed') '✗',
     ].join(' ');
@@ -146,15 +146,15 @@ final class _Page {
       '',
       for (final field in form.fields)
         if (!field.secret && answers[field.key] != null)
-          '- ${field.title ?? field.question ?? field.key}: '
-              '${_answer(field, answers[field.key])}',
+          '- ${field.title ?? field.question ?? field.key}: ${_answer(field, answers)}',
     ];
     block(lines.map((line) => line.isEmpty ? '>' : '> $line').join('\n').replaceFirst(_tail, ''));
   }
 
   static final RegExp _tail = RegExp(r'(\n>)+$');
 
-  static String _answer(QuestionField field, Object? answer) {
+  static String _answer(QuestionField field, Map<String, Object?> answers) {
+    final answer = answers[field.key];
     final values = answer is List<Object?> ? answer : <Object?>[answer];
     final titles = <String, String>{
       if (field is QuestionChoiceField)
