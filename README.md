@@ -72,6 +72,9 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
   default in Settings or per chat.
 - The agent's text, thinking, **tool calls**, **plan** and the files it changed arrive live. The
   **Changes** pane shows each change as a diff.
+- **Comments on the lines of a change.** Point at a line in Changes, click the button beside it and write
+  what should be different. "To the message" puts all comments with their files and code into the message
+  field; you read them once more and send.
 - **Take a message back.** "Restore files to before this message" undoes what the agent did to the files
   since then, whatever tool or command it used, and the restore itself has an Undo. Files that you or
   another chat changed too are marked and stay unless you pick them. Needs a git repository; its index,
@@ -108,6 +111,8 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
   copied part are restored from the first chat.
 - Projects, chats and messages are kept locally (drift); a chat continues where it stopped with ACP
   `session/load` when the agent supports it. Search your chats.
+
+![The Changes pane with comments on two lines of a diff](docs/images/review.png)
 
 ### Run the app, and point at a widget
 

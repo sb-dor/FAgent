@@ -42,22 +42,24 @@ In the diffs of the Changes pane, and only there: cards in the feed and permissi
 
 ```
       final total = cart.total;
-[+] + return Text('$total');
+[▪] + return Text('$total');
     ┌──────────────────────────────────────┐
     │ Format it as money, see formatPrice  │   ↵ Add   Esc
     └──────────────────────────────────────┘
 ─────────────────────────────────────────────
-2 comments              Discard   To the message
+2 comments                        To the message
 ```
 
-- A `+` appears beside the line under the pointer. A click opens a field below the line. Enter adds the
-  comment, ⇧Enter is a new line, Esc closes the field. An empty comment is not added, or is deleted.
+- A button appears beside the line under the pointer. A click opens a field below the line. Enter adds the
+  comment, ⇧Enter is a new line, Esc closes the field. The button and the field stay in sight when long
+  lines are scrolled. An empty comment is not added, or is deleted.
 - A comment stays below its line, with a pencil and a bin. The files with comments show their number.
 - **"To the message"** appends all comments of the chat to its message field and forgets them. It does not
   send: the user reads it, adds a sentence, and has the usual choice of sending, queueing or "Send now".
 - Each comment is written with its file and a piece of the diff that ends with its line. A line number
   would be a guess: an agent reports the changed piece, not where it lies in the file, and the piece is
   what it can search for.
+- A line has one comment. Opening another line keeps what was being written.
 - Comments belong to a chat and live as long as the window, like the message of a commit.
 - An agent can change its diff while it works. A comment whose line is no longer where it was is shown
   above the diffs of the file and is sent with the piece it was written on.
