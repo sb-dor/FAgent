@@ -75,6 +75,8 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
 - **Comments on the lines of a change.** Point at a line in Changes, click the button beside it and write
   what should be different. "To the message" puts all comments with their files and code into the message
   field; you read them once more and send.
+- **A review at the lines.** "Review" in Changes writes the request into the message field. The agent leaves
+  each finding at the line it is about; you edit or delete them and hand over the ones you want fixed.
 - **Take a message back.** "Restore files to before this message" undoes what the agent did to the files
   since then, whatever tool or command it used, and the restore itself has an Undo. Files that you or
   another chat changed too are marked and stay unless you pick them. Needs a git repository; its index,
