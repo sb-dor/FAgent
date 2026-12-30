@@ -335,6 +335,30 @@ void main() {
       expect(events.indexOf('agent-probe:dispose'), lessThan(events.indexOf('error-log:close')));
     });
 
+    test('writes the drafts of the chats before the database closes', () async {
+      var drafts = 0;
+      repository = AppCloseRepositoryImpl(
+        hub: hub,
+        database: database,
+        settings: AppSettingsRepositoryImpl(database: database),
+        appRun: run,
+        devices: devices,
+        widgetPicker: picker,
+        appMcpServer: _RecordingAppMcpServer(events, database),
+        mcpProbe: _RecordingProbe(events, database),
+        agentProbe: _RecordingAgentProbe(events, database),
+        projectCreation: _RecordingCreation(creationEvents),
+        writeDrafts: () async {
+          await database.select(database.sessionsTable).get();
+          drafts++;
+        },
+        queuedChats: queued,
+      );
+
+      await repository.shutdown();
+      expect(drafts, 1);
+    });
+
     test('stops following the agent list before the agents stop', () async {
       hub.notices.listen(null, onDone: () => events.add('hub:disposed'));
       repository = AppCloseRepositoryImpl(

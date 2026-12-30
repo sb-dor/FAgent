@@ -57,6 +57,7 @@ final class ChatDraftController extends StateController<ChatDraftState>
   /// Keeps [draft] soon; [flush] at once.
   void save(ChatDraft draft) {
     _unwritten = draft;
+    _repository.hold(sessionId, draft);
     _timer?.cancel();
     _timer = Timer(_delay, flush);
   }

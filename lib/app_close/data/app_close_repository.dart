@@ -37,7 +37,7 @@ abstract interface class IAppCloseRepository {
   Future<bool> saveAllFiles();
 
   /// Ends a widget pick, then stops the runs, the devices daemon, a project creation, the agent
-  /// list, the message queues, the agents, the app's MCP server, the MCP status probes and the agent probes, then
+  /// list, the message queues, the agents, the app's MCP server, the MCP status probes and the agent probes, writes the drafts, then
   /// closes the database.
   Future<void> shutdown();
 
@@ -65,6 +65,7 @@ final class AppCloseRepositoryImpl implements IAppCloseRepository {
     required this._projectCreation,
     required this._queuedChats,
     this._unsavedFiles,
+    this._writeDrafts,
     this._stopAgentList,
     this._stopCodeViews,
     this._stopMcpServers,
@@ -85,6 +86,9 @@ final class AppCloseRepositoryImpl implements IAppCloseRepository {
 
   /// The Code view's unsaved files; none without it.
   final IUnsavedFiles? _unsavedFiles;
+
+  /// Writes the messages being typed; called before the database closes.
+  final Future<void> Function()? _writeDrafts;
 
   /// Stops feeding the agent list into the hub; called before the hub is disposed.
   final Future<void> Function()? _stopAgentList;
@@ -168,6 +172,7 @@ final class AppCloseRepositoryImpl implements IAppCloseRepository {
     await _stopQuietly('MCP probes', _mcpProbe.dispose);
     // The agent checks of Settings run `npx` in their own process groups too.
     await _stopQuietly('agent probes', _agentProbe.dispose);
+    if (_writeDrafts case final write?) await _stopQuietly('drafts', write);
     await _database.close();
     // Last, so what the stops above report still reaches the log.
     if (_closeErrorLog case final close?) await _stopQuietly('error log', close);

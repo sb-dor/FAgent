@@ -13,6 +13,13 @@ final class _Repository implements IChatDraftsRepository {
   ChatDraft kept = ChatDraft.empty;
   Exception? error;
   final List<String> written = <String>[];
+  final List<String> held = <String>[];
+
+  @override
+  void hold(int sessionId, ChatDraft draft) => held.add(draft.text);
+
+  @override
+  Future<void> close() async {}
 
   @override
   Future<ChatDraft> read(int sessionId) async => error == null ? kept : throw error!;
@@ -77,6 +84,36 @@ void main() {
       await database.delete(database.sessionsTable).go();
       await repository.write(chat, ChatDraft(text: 'a', images: [image]));
       expect(await repository.read(chat), ChatDraft.empty);
+      await repository.write(chat, ChatDraft(images: [image]));
+      expect(await repository.read(chat), ChatDraft.empty);
+    });
+
+    test('the images of a chat deleted later go with the next ones', () async {
+      final project = await database.select(database.projectsTable).getSingle();
+      final other = await database
+          .into(database.sessionsTable)
+          .insert(SessionsTableCompanion.insert(projectId: project.id, agentId: 'claude'));
+      await repository.write(chat, ChatDraft(images: [image]));
+      await (database.delete(database.sessionsTable)..where((s) => s.id.equals(chat))).go();
+      await repository.write(other, ChatDraft(images: [image]));
+      expect(await repository.read(chat), ChatDraft.empty);
+      expect((await repository.read(other)).images, [image]);
+    });
+
+    test('what is held is written when the app closes, and nothing after it', () async {
+      repository.hold(chat, const ChatDraft(text: 'half'));
+      expect(await repository.read(chat), ChatDraft.empty);
+      await repository.close();
+      expect(await repository.read(chat), const ChatDraft(text: 'half'));
+      await repository.write(chat, const ChatDraft(text: 'late'));
+      expect(await repository.read(chat), const ChatDraft(text: 'half'));
+    });
+
+    test('what was written is held no more', () async {
+      repository.hold(chat, const ChatDraft(text: 'a'));
+      await repository.write(chat, const ChatDraft(text: 'ab'));
+      await repository.close();
+      expect(await repository.read(chat), const ChatDraft(text: 'ab'));
     });
   });
 
@@ -103,6 +140,7 @@ void main() {
       controller
         ..save(const ChatDraft(text: 'a'))
         ..save(const ChatDraft(text: 'ab'));
+      expect(repository.held, <String>['a', 'ab']);
       expect(repository.written, isEmpty);
       await Future<void>.delayed(const Duration(milliseconds: 100));
       expect(repository.written, <String>['ab']);
