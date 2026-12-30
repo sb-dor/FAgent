@@ -152,7 +152,8 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
 - **⌘.** opens a menu at the caret with the fixes and changes for the code there: missing imports,
   "Wrap with…", "Extract Widget" with a name of your choice, "Organize Imports". Type to filter, Enter
   applies, and one ⌘Z takes it back. It changes the open file only. A light bulb appears beside
-  the caret's line when there is something to fix there.
+  the caret's line: yellow when there is something to fix there, gray when the caret is on a widget
+  you can wrap. A click on it opens the same menu.
 - **F2** renames a name in the whole project. When more than the open file changes, a list shows the
   files and asks first; a file named after its class can get the new name too, and its imports are
   corrected. One ⌘Z takes it back everywhere.

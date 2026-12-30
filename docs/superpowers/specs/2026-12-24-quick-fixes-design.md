@@ -31,7 +31,8 @@ import, take a piece out into its own widget, without typing it by hand.
 | ↑↓, Enter or a click | Applies the row and closes the menu; the caret is in the code again |
 | Esc, a click elsewhere, scrolling the code | Closes the menu, changes nothing |
 | ⌘Z after it | Takes the whole change back in one step |
-| The caret rests on a line with something to fix | A light bulb left of the line number; a click opens the menu |
+| The caret rests on a line with something to fix | A yellow light bulb left of the line number; a click opens the menu |
+| The caret rests on the name of a widget | A gray light bulb, an outline; a click opens the menu |
 
 - **The rows** have three groups with headings: "Fixes", "Change the code" (wrap, remove, extract,
   convert), "Whole file" ("Organize Imports", "Fix All"). "Ignore …" comes last among the fixes. A
@@ -42,9 +43,11 @@ import, take a piece out into its own widget, without typing it by hand.
 - **"Extract…"** turns the menu into one field for the name, with a suggestion selected (`NewWidget`,
   `newMethod`, `value`). Enter applies. A name that cannot be used stays in the field with the reason
   below it, and the code is not touched.
-- **The light bulb** appears 0.3 s after the caret stopped on a line that has an error, a warning or a
-  hint, and only when there is a fix other than "Ignore …". Its column is always there in Dart
-  files, so the text does not move when it appears.
+- **The light bulb** appears 0.3 s after the caret stopped on a line that has an error, a warning or
+  a hint, and only when there is a fix other than "Ignore …". Without one it is gray where the
+  server can change the widget at the caret (wrap, remove, convert): on its name, and on `child:`,
+  which can become `children:`. Its column is always there in Dart files, so the text does not move
+  when it appears.
 - **Nothing to offer:** "Nothing to change here" at the bottom of the editor. No answer within 0.3 s:
   the menu opens with "Searching…". A search that fails says "The search did not finish".
 
@@ -81,8 +84,9 @@ import, take a piece out into its own widget, without typing it by hand.
 
 - An answer that comes after an edit or a caret move, or when the code is not shown any more, is
   dropped. So is a change whose text is not the one it was made for.
-- The light bulb asks once per stop of the caret, and never on a line without a diagnostic. Typing asks
-  nothing. A caret that moves along its line keeps the bulb.
+- The light bulb asks once per place where the caret stops, 1 to 10 ms of the server's time. Typing
+  asks nothing before a pause of 0.3 s. A caret that moves along its line keeps a yellow bulb, and a
+  gray one until it rests.
 - When the server slept and works again, the bulb comes back without a move of the caret.
 - Read-only files (Flutter and packages): "Read-only", no light bulb. `pubspec.yaml` and other files:
   nothing.

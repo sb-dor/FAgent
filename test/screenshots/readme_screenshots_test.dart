@@ -245,21 +245,21 @@ void main() {
       },
       (tester, bench) async {
         bench.analysis
-          ..onCodeActions = ((path, text, range, fixesOnly) => <DartCodeAction>[
-            if (!fixesOnly)
-              for (final title in const <String>[
-                'Wrap with widget...',
-                'Wrap with Center',
-                'Wrap with Padding',
-                'Extract Widget',
-              ])
-                DartCodeAction(
-                  title: title,
-                  group: DartActionGroup.change,
-                  edit: DartWorkspaceEdit.fromJson(const <String, Object?>{
-                    'changes': <String, Object?>{},
-                  }),
-                ),
+          ..onCodeActions = ((path, text, range, forBulb) => <DartCodeAction>[
+            // The light bulb is gray: the menu wraps the widget.
+            for (final title in const <String>[
+              'Wrap with widget...',
+              'Wrap with Center',
+              'Wrap with Padding',
+              'Extract Widget',
+            ])
+              DartCodeAction(
+                title: title,
+                group: DartActionGroup.change,
+                edit: DartWorkspaceEdit.fromJson(const <String, Object?>{
+                  'changes': <String, Object?>{},
+                }),
+              ),
           ])
           ..pushLabels(
             const DartFileLabels('${CodeRenameBench.root}/lib/order_badge.dart', <DartClosingLabel>[
