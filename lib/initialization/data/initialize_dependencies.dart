@@ -61,6 +61,7 @@ import 'package:flutter_code_agent/project_trust/data/project_trust_repository.d
 import 'package:flutter_code_agent/projects/data/projects_repository.dart';
 import 'package:flutter_code_agent/prompt_sending/data/prompt_sending_repository.dart';
 import 'package:flutter_code_agent/pull_request/data/pull_request_repository.dart';
+import 'package:flutter_code_agent/pull_request_status/data/pull_request_status_repository.dart';
 import 'package:flutter_code_agent/session_context/data/session_context_repository.dart';
 import 'package:flutter_code_agent/skills/data/builtin_knowledge.dart';
 import 'package:flutter_code_agent/skills/data/chat_skills_repository.dart';
@@ -387,6 +388,7 @@ final Map<String, InitializationStep> _initializationSteps = <String, Initializa
         push: push,
         hub: dependencies.agentHub,
       )
+      ..pullRequestStatusRepository = PullRequestStatusRepositoryImpl(operations: operations)
       ..commitRepository = CommitRepositoryImpl(
         operations: operations,
         hub: dependencies.agentHub,
