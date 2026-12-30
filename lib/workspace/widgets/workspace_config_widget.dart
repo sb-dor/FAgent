@@ -953,6 +953,23 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     dataController.chatHandle.value?.openFind?.call();
   }
 
+  /// Shows the feeds the next way ([FeedView]) and says which it is.
+  void showNextFeedView() {
+    if (dataController.view != WorkspaceView.chat || dataController.sessionId == null) return;
+    final localization = Localization.of(context);
+    final view = settingsController.settings.feedView.next;
+    settingsController.update((settings) => settings.copyWith(feedView: view));
+    // Pressed again and again: the notes must not stand in line.
+    ScaffoldMessenger.maybeOf(context)?.removeCurrentSnackBar();
+    _showMessage(
+      localization.feedViewShown(switch (view) {
+        FeedView.normal => localization.feedViewNormal,
+        FeedView.everything => localization.feedViewEverything,
+        FeedView.answers => localization.feedViewAnswers,
+      }),
+    );
+  }
+
   /// Opens the chat [step] places further in the sidebar (`-1` for the one before).
   void openNeighbourChat(int step) {
     final projects = switch (projectsController.state) {

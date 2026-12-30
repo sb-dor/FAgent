@@ -179,11 +179,21 @@ void main() {
     await disposeTestApp(tester, dependencies);
   });
 
+  testWidgets('appearance: how much of the work the feed shows', (tester) async {
+    await openSettings(tester, 'appearance');
+    await tester.tap(find.text('Only the answers'));
+    await tester.pump();
+    await _settle(tester);
+    expect(_settings(tester).settings.feedView, FeedView.answers);
+    await disposeTestApp(tester, dependencies);
+  });
+
   testWidgets('shortcuts lists every binding', (tester) async {
     await openSettings(tester, 'shortcuts');
     for (final keys in <String>[
       '⌘N',
       '⌘K',
+      '⌃O',
       '⌘1',
       '⌘2',
       '⌘3',

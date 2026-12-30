@@ -31,6 +31,7 @@ class WorkspaceShortcuts extends StatelessWidget {
           const SingleActivator(LogicalKeyboardKey.keyN, meta: true): scope.createChat,
           const SingleActivator(LogicalKeyboardKey.keyK, meta: true): scope.openChatSearch,
           const SingleActivator(LogicalKeyboardKey.keyF, meta: true): scope.findInChat,
+          const SingleActivator(LogicalKeyboardKey.keyO, control: true): scope.showNextFeedView,
           const SingleActivator(LogicalKeyboardKey.tab, control: true): () =>
               scope.openNeighbourChat(1),
           const SingleActivator(LogicalKeyboardKey.tab, control: true, shift: true): () =>

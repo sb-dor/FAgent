@@ -252,6 +252,33 @@ void main() {
     });
   });
 
+  testWidgets('⌃O shows the next way of the feed, and says which', (tester) async {
+    useWindow(tester, 1280, 800);
+    await pumpShell(tester, withChat: true);
+    await openChat(tester);
+    Future<void> press() async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyO);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
+      await settle(tester);
+      await tester.pumpAndSettle();
+    }
+
+    await press();
+    expect(settingsOf(tester).settings.feedView, FeedView.everything);
+    expect(find.text('Feed: Everything'), findsOneWidget);
+    // The next one does not wait for the last note to go.
+    await press();
+    expect(settingsOf(tester).settings.feedView, FeedView.answers);
+    expect(find.text('Feed: Only the answers'), findsOneWidget);
+
+    // There is no feed on Settings.
+    await pressWithMeta(tester, LogicalKeyboardKey.comma);
+    await press();
+    expect(settingsOf(tester).settings.feedView, FeedView.answers);
+    await disposeTestApp(tester, dependencies);
+  });
+
   group('the keyboard', () {
     bool inComposer() =>
         FocusManager.instance.primaryFocus?.context

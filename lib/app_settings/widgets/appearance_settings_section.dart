@@ -6,7 +6,8 @@ import 'package:flutter_code_agent/app_settings/widgets/settings_row.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// {@template appearance_settings_section}
-/// The "Appearance" section of Settings: the theme and the density of the chat feed.
+/// The "Appearance" section of Settings: the theme, and the density of the chat feed and how
+/// much of the agent's work it shows.
 /// {@endtemplate}
 class AppearanceSettingsSection extends StatelessWidget {
   /// {@macro appearance_settings_section}
@@ -44,6 +45,19 @@ class AppearanceSettingsSection extends StatelessWidget {
                 ],
                 selected: settings.feedDensity,
                 onChanged: (density) => controller.update((s) => s.copyWith(feedDensity: density)),
+              ),
+            ),
+            SettingsRow(
+              label: localization.feedView,
+              hint: localization.feedViewHint,
+              control: SegmentedControl<FeedView>(
+                segments: <(FeedView, String)>[
+                  (FeedView.normal, localization.feedViewNormal),
+                  (FeedView.everything, localization.feedViewEverything),
+                  (FeedView.answers, localization.feedViewAnswers),
+                ],
+                selected: settings.feedView,
+                onChanged: (view) => controller.update((s) => s.copyWith(feedView: view)),
               ),
             ),
           ],
