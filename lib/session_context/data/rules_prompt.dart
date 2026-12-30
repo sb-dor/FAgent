@@ -19,6 +19,13 @@ typedef SkillSummary = ({String name, String description});
 const String _firstLine = 'Later rules override earlier ones.';
 const String _truncated = '[truncated]';
 const String _agentsHeading = 'AGENTS.md';
+
+/// What the agent of a side chat is told. It is still true for a side chat the user keeps.
+const String _aside =
+    'This conversation is a copy, made for a question on the side; the original goes on without it. '
+    'Answer from what you know and what you can read. Do not change files, and do not run commands '
+    'that change anything, unless the user asks for it in this copy. Do not go on with the work of '
+    'the original.';
 const String _skillsHeading = 'Skills from flutter_code_agent';
 
 /// Builds the rules text that is appended to the system prompt of an agent session.
@@ -32,12 +39,14 @@ const String _skillsHeading = 'Skills from flutter_code_agent';
 /// Built-in rules go in whole; any other rule and [agentsMd] are cut at [ruleFileLimit] bytes, and
 /// the cut is marked with a line `[truncated]`. [agentsMd] is left out when it is blank or when
 /// [claudeMd] has a line `@AGENTS.md` (it imports the file itself, so the agent would read it
-/// twice). The skills section is left out when [skills] is empty.
+/// twice). The skills section is left out when [skills] is empty. With [isAside] the last section tells
+/// the agent that it answers a side question.
 String buildRulesPrompt({
   required List<RuleText> rules,
   required List<SkillSummary> skills,
   String? agentsMd,
   String? claudeMd,
+  bool isAside = false,
 }) {
   final sections = <String>[_firstLine];
   // `List.sort` is not stable, so the sources are walked one by one.
@@ -58,6 +67,7 @@ String buildRulesPrompt({
       ].join('\n'),
     );
   }
+  if (isAside) sections.add(_section('Side question', _aside, limited: false));
   return '${sections.join('\n\n')}\n';
 }
 

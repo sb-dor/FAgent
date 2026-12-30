@@ -377,6 +377,20 @@ void main() {
       expect(names(await context()), [appMcpServerName, 'dart', 'off-elsewhere']);
     });
 
+    test('a chat beside another one is told so', () async {
+      String prompt(SessionContext context) =>
+          ((context.meta!['systemPrompt']! as Map)['append']!) as String;
+      expect(prompt(await context()), isNot(contains('## Side question')));
+
+      final other = await database
+          .into(database.sessionsTable)
+          .insert(SessionsTableCompanion.insert(projectId: projectId, agentId: 'claude'));
+      await (database.update(database.sessionsTable)..where((s) => s.id.isNotValue(other))).write(
+        SessionsTableCompanion(sideOf: Value<int?>(other)),
+      );
+      expect(prompt(await context()), contains('## Side question'));
+    });
+
     test('a copy has the servers and the skills of its project', () async {
       final own = await mcpServers.add(
         const McpServerDraft(name: 'off-here', transport: McpTransport.stdio, command: 'b'),

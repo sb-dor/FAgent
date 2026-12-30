@@ -85,6 +85,14 @@ void main() {
     expect(prompt, isNot(contains('a' * (ruleFileLimit + 1))));
   });
 
+  test('tells a side chat that it answers a question', () {
+    String prompt({required bool isAside}) =>
+        buildRulesPrompt(rules: const [], skills: const [], isAside: isAside);
+    expect(prompt(isAside: true), contains('## Side question\n'));
+    expect(prompt(isAside: true), contains('Do not change files'));
+    expect(prompt(isAside: false), isNot(contains('Side question')));
+  });
+
   test('cuts on a character boundary', () {
     // Each "я" takes two bytes; the leading "a" shifts them, so the limit falls between the two
     // bytes of one "я" and the cut has to step back.
