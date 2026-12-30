@@ -223,6 +223,47 @@ void main() {
       expect(find.byType(SnackBar), findsNothing);
     });
 
+    testWidgets('of two chats, one over the other, the upper one takes the drop', (tester) async {
+      useDesktopView(tester);
+      final below = <List<String>>[];
+      await tester.pumpWidget(
+        testApp(
+          Stack(
+            fit: StackFit.expand,
+            children: <Widget>[
+              ChatDropTarget(
+                events: events.stream,
+                onDropped: below.add,
+                child: const Text('chat'),
+              ),
+              Positioned(
+                left: 700,
+                top: 0,
+                bottom: 0,
+                width: 300,
+                child: Material(
+                  child: ChatDropTarget(
+                    events: events.stream,
+                    onDropped: dropped.add,
+                    child: const Text('side chat'),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+
+      await send(tester, DropZoneEvent$Enter(dx: inside.dx, dy: inside.dy));
+      expect(find.byType(DropZoneOverlay), findsOneWidget);
+      await send(tester, DropZoneEvent$Drop(dx: inside.dx, dy: inside.dy, paths: const ['/a']));
+      expect(dropped, hasLength(1));
+      expect(below, isEmpty);
+      await send(tester, DropZoneEvent$Drop(dx: outside.dx, dy: outside.dy, paths: const ['/b']));
+      expect(dropped, hasLength(1));
+      expect(below, hasLength(1));
+    });
+
     testWidgets('a chat under a dialog ignores events', (tester) async {
       await pumpTarget(tester);
       showDialog<void>(

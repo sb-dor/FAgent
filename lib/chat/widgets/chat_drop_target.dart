@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show HitTestResult;
 import 'package:flutter_code_agent/_core/drop_zone/drop_zone_event.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
 import 'package:flutter_code_agent/_core/widget/drop_zone_overlay.dart';
@@ -13,7 +14,8 @@ import 'package:material_ui/material_ui.dart';
 /// position falls inside its own rectangle. A drop of which some items could not be received (a
 /// file promise that failed) says so in one line.
 ///
-/// A chat that is hidden (another page of the workspace is shown) or under a dialog takes no
+/// Of two chats, one over the other (a side question), the upper one takes the drop. A chat that is
+/// hidden (another page of the workspace is shown) or under a dialog takes no
 /// drop: the window reports a drag to every target, seen or not.
 /// {@endtemplate}
 class ChatDropTarget extends StatefulWidget {
@@ -70,12 +72,13 @@ class _ChatDropTargetState extends State<ChatDropTarget> {
     if (_hovering != hovering && mounted) setState(() => _hovering = hovering);
   }
 
-  /// [event] falls inside this chat as it is laid out now.
+  /// [event] falls on this chat as it is laid out now, and nothing covers it there.
   bool _contains(DropZoneEvent event) {
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.hasSize || !box.attached) return false;
-    final local = box.globalToLocal(Offset(event.dx, event.dy));
-    return box.paintBounds.contains(local);
+    final hit = HitTestResult();
+    WidgetsBinding.instance.hitTestInView(hit, Offset(event.dx, event.dy), View.of(context).viewId);
+    return hit.path.any((entry) => entry.target == box);
   }
 
   void _onEvent(DropZoneEvent event) {
@@ -101,11 +104,15 @@ class _ChatDropTargetState extends State<ChatDropTarget> {
   Widget build(BuildContext context) {
     // The workspace hides the chat with Offstage and a disabled TickerMode.
     _enabled = TickerMode.valuesOf(context).enabled && (ModalRoute.isCurrentOf(context) ?? true);
-    return Stack(
-      children: <Widget>[
-        widget.child,
-        if (_hovering && _enabled) const Positioned.fill(child: DropZoneOverlay()),
-      ],
+    // In the hit test everywhere, also where the chat is empty.
+    return MetaData(
+      behavior: HitTestBehavior.translucent,
+      child: Stack(
+        children: <Widget>[
+          widget.child,
+          if (_hovering && _enabled) const Positioned.fill(child: DropZoneOverlay()),
+        ],
+      ),
     );
   }
 }
