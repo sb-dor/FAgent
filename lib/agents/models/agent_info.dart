@@ -116,6 +116,10 @@ abstract class AgentInfo with _$AgentInfo {
     /// The agent copies a chat with its context. Claude does (checked against its adapter); any
     /// other agent says so in its check.
     @Default(false) bool canFork,
+
+    /// The agent names the sessions it keeps and opens them, also those of a terminal. Known like
+    /// [canFork].
+    @Default(false) bool canListSessions,
   }) = _AgentInfo;
 
   const AgentInfo._();

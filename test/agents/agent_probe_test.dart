@@ -122,6 +122,17 @@ void main() {
     expect(result.fork, isTrue);
   });
 
+  test('a list of sessions is read', () async {
+    final probe = createProbe();
+    addTearDown(probe.dispose);
+
+    expect((await probe.probe(fakeAgent)).sessionList, isFalse);
+    final result = await probe.probe(
+      withEnvironment(<String, String>{'FAKE_AGENT_SESSIONS': '[[]]'}),
+    );
+    expect(result.sessionList, isTrue);
+  });
+
   test('promptCapabilities.image is read', () async {
     final probe = createProbe();
     addTearDown(probe.dispose);

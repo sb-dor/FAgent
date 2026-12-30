@@ -68,6 +68,9 @@ abstract class AgentProbeResult with _$AgentProbeResult {
     /// The agent copies a session with its context (`sessionCapabilities.fork`).
     @Default(false) bool fork,
 
+    /// The agent keeps a list of its sessions (`sessionCapabilities.list`).
+    @Default(false) bool sessionList,
+
     /// Sign-in state the agent pushed after `initialize`; `null` when it pushes none.
     AcpAuthStatus? authStatus,
 

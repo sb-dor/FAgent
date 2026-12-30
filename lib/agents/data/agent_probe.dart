@@ -194,6 +194,9 @@ final class AgentProbeImpl implements IAgentProbe {
       systemPrompt: _object(capabilities['sessionCapabilities'])['systemPrompt'] != null,
       canLogout: _object(capabilities['auth'])['logout'] != null,
       fork: _object(capabilities['sessionCapabilities'])['fork'] != null,
+      sessionList:
+          capabilities['loadSession'] == true &&
+          _object(capabilities['sessionCapabilities'])['list'] != null,
       image: _object(capabilities['promptCapabilities'])['image'] == true,
     );
   }

@@ -603,6 +603,18 @@ void main() {
       expect(agentOf(repository, 'claude').canFork, isTrue);
     });
 
+    test('an agent lists its sessions as its probe says; Claude always does', () async {
+      final repository = newRepository();
+      expect(agentOf(repository, 'claude').canListSessions, isTrue);
+      expect(agentOf(repository, 'codex').canListSessions, isFalse);
+
+      probe.results['codex'] = _codexProbe.copyWith(sessionList: true);
+      await repository.refresh('codex');
+      await repository.refresh('claude');
+      expect(agentOf(repository, 'codex').canListSessions, isTrue);
+      expect(agentOf(repository, 'claude').canListSessions, isTrue);
+    });
+
     test('a failed probe is failed with its reason', () async {
       probe.results['codex'] = const AgentProbeResult(failure: 'no ACP answer to initialize');
       final repository = newRepository();

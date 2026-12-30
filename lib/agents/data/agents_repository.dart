@@ -188,6 +188,7 @@ final class AgentsRepositoryImpl implements IAgentsRepository {
         : const <AgentLoginMethod>[],
     canSignOut: _isClaude(definition),
     canFork: _isClaude(definition),
+    canListSessions: _isClaude(definition),
   );
 
   @override
@@ -367,6 +368,7 @@ final class AgentsRepositoryImpl implements IAgentsRepository {
       // The built-in agents take images (checked against their adapters); a custom one as it says.
       acceptsImages: definition.source == AgentSource.builtin || result.image,
       canFork: result.fork,
+      canListSessions: result.sessionList,
     );
   }
 

@@ -12,6 +12,7 @@ const AgentInfo memoryClaudeAgent = AgentInfo(
   id: 'claude',
   name: 'Claude Code',
   canFork: true,
+  canListSessions: true,
   version: '0.96.0',
   runtime: 'Node 22.11',
   status: AgentStatus.ready,
