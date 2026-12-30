@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "bdaynabday" "\0"
-            VALUE "FileDescription", "flutter_code_agent" "\0"
+            VALUE "FileDescription", "Flarness" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "flutter_code_agent" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 Avaz. MIT License." "\0"
             VALUE "OriginalFilename", "flutter_code_agent.exe" "\0"
-            VALUE "ProductName", "flutter_code_agent" "\0"
+            VALUE "ProductName", "Flarness" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END
