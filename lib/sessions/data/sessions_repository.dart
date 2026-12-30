@@ -7,7 +7,7 @@ import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/_core/utils/expected_exception.dart';
 import 'package:flutter_code_agent/sessions/models/chat_session.dart';
 
-/// Chats of every project.
+/// Chats of every project. The ones beside another chat (`sideOf`) are in none of its lists.
 abstract interface class ISessionsRepository {
   /// Chats of all projects, most recently active first. Closes when cancelled.
   Stream<List<ChatSession>> watchAllSessions();
@@ -29,6 +29,14 @@ abstract interface class ISessionsRepository {
   /// Names chat [sessionId] [title] (trimmed); an empty name changes nothing. The automatic title
   /// fills only a chat without one, so the name stays.
   Future<void> rename(int sessionId, String title);
+
+  /// Puts chat [sessionId] away: nothing is deleted, and a message sent in it brings it back.
+  ///
+  /// Throws [ChatBusyException], and changes nothing, while its agent works.
+  Future<void> archive(int sessionId);
+
+  /// Brings chat [sessionId] back.
+  Future<void> unarchive(int sessionId);
 
   /// Deletes chat [sessionId] with its history and its queued messages.
   ///
@@ -66,6 +74,20 @@ final class SessionsRepositoryImpl implements ISessionsRepository {
     );
   }
 
+  @override
+  Future<void> archive(int sessionId) async {
+    if (_hub.opened(sessionId)?.status.value.isBusy ?? false) throw ChatBusyException(sessionId);
+    await _setArchived(sessionId, DateTime.now());
+  }
+
+  @override
+  Future<void> unarchive(int sessionId) => _setArchived(sessionId, null);
+
+  Future<void> _setArchived(int sessionId, DateTime? at) =>
+      (_database.update(_database.sessionsTable)..where((s) => s.id.equals(sessionId))).write(
+        SessionsTableCompanion(archivedAt: Value<DateTime?>(at)),
+      );
+
   // The foreign keys cascade (`PRAGMA foreign_keys = ON`): the chat's events go with it.
   @override
   Future<void> delete(int sessionId) async {
@@ -77,16 +99,18 @@ final class SessionsRepositoryImpl implements ISessionsRepository {
 
   @override
   Stream<List<ChatSession>> watchAllSessions() =>
-      (_database.select(_database.sessionsTable)..orderBy(
-            <OrderClauseGenerator<$SessionsTableTable>>[(s) => OrderingTerm.desc(s.updatedAt)],
-          ))
+      (_database.select(_database.sessionsTable)
+            ..where((s) => s.sideOf.isNull())
+            ..orderBy(<OrderClauseGenerator<$SessionsTableTable>>[
+              (s) => OrderingTerm.desc(s.updatedAt),
+            ]))
           .watch()
           .map((rows) => rows.map(ChatSession.fromRow).toList(growable: false));
 
   @override
   Stream<List<ChatSession>> watchSessions(int projectId) =>
       (_database.select(_database.sessionsTable)
-            ..where((s) => s.projectId.equals(projectId))
+            ..where((s) => s.projectId.equals(projectId) & s.sideOf.isNull())
             ..orderBy(<OrderClauseGenerator<$SessionsTableTable>>[
               (s) => OrderingTerm.desc(s.updatedAt),
             ]))

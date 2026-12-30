@@ -4,13 +4,13 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 part 'chat_actions_controller.freezed.dart';
 
-/// What the last rename or delete of a chat did.
+/// What the last action on a chat did.
 @freezed
 sealed class ChatActionsState with _$ChatActionsState {
   /// Nothing was done yet.
   const factory ChatActionsState.idle() = ChatActions$IdleState;
 
-  /// A rename or delete is running.
+  /// An action is running.
   const factory ChatActionsState.inProgress() = ChatActions$InProgressState;
 
   /// Chat [sessionId] was renamed.
@@ -19,14 +19,20 @@ sealed class ChatActionsState with _$ChatActionsState {
   /// Chat [sessionId] was deleted.
   const factory ChatActionsState.deleted({required int sessionId}) = ChatActions$DeletedState;
 
-  /// Chat [sessionId] was kept: its agent is working.
+  /// Chat [sessionId] was put away.
+  const factory ChatActionsState.archived({required int sessionId}) = ChatActions$ArchivedState;
+
+  /// Chat [sessionId] is back in the sidebar.
+  const factory ChatActionsState.unarchived({required int sessionId}) = ChatActions$UnarchivedState;
+
+  /// Chat [sessionId] was left as it is: its agent is working.
   const factory ChatActionsState.busy({required int sessionId}) = ChatActions$BusyState;
 
-  /// The rename or delete failed.
+  /// The action failed.
   const factory ChatActionsState.failed({required Object error}) = ChatActions$FailedState;
 }
 
-/// Renames and deletes chats, one at a time.
+/// Renames, puts away and deletes chats, one at a time.
 final class ChatActionsController extends StateController<ChatActionsState>
     with SequentialControllerHandler {
   ChatActionsController({
@@ -43,15 +49,39 @@ final class ChatActionsController extends StateController<ChatActionsState>
     setState(ChatActionsState.renamed(sessionId: sessionId));
   }, error: (error, _) async => setState(ChatActionsState.failed(error: error)));
 
+  /// Puts chat [sessionId] away; one whose agent works stays.
+  void archive(int sessionId) => _unlessBusy(
+    sessionId,
+    _repository.archive,
+    then: ChatActionsState.archived(sessionId: sessionId),
+  );
+
+  /// Brings chat [sessionId] back.
+  void unarchive(int sessionId) => handle(() async {
+    setState(const ChatActionsState.inProgress());
+    await _repository.unarchive(sessionId);
+    setState(ChatActionsState.unarchived(sessionId: sessionId));
+  }, error: (error, _) async => setState(ChatActionsState.failed(error: error)));
+
   /// Deletes chat [sessionId] with its history; one whose agent works is kept.
-  void delete(int sessionId) => handle(() async {
+  void delete(int sessionId) => _unlessBusy(
+    sessionId,
+    _repository.delete,
+    then: ChatActionsState.deleted(sessionId: sessionId),
+  );
+
+  void _unlessBusy(
+    int sessionId,
+    Future<void> Function(int sessionId) action, {
+    required ChatActionsState then,
+  }) => handle(() async {
     setState(const ChatActionsState.inProgress());
     try {
-      await _repository.delete(sessionId);
+      await action(sessionId);
     } on ChatBusyException {
       setState(ChatActionsState.busy(sessionId: sessionId));
       return;
     }
-    setState(ChatActionsState.deleted(sessionId: sessionId));
+    setState(then);
   }, error: (error, _) async => setState(ChatActionsState.failed(error: error)));
 }

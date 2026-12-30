@@ -103,6 +103,52 @@ void main() {
     database.sessionsTable,
   )..where((s) => s.id.equals(id))).getSingleOrNull())?.title;
 
+  group('archive', () {
+    Future<List<(int, bool)>> listed() async => <(int, bool)>[
+      for (final chat in await repository.watchAllSessions().first) (chat.id, chat.isArchived),
+    ];
+
+    test('marks the chat and keeps it, and gives it back', () async {
+      final chat = await newChat();
+      await repository.archive(chat);
+      expect(await listed(), <(int, bool)>[(chat, true)]);
+
+      await repository.unarchive(chat);
+      expect(await listed(), <(int, bool)>[(chat, false)]);
+    });
+
+    test('a working chat stays', () async {
+      final chat = await newChat();
+      final live = await hub.session(chat);
+      live.status.value = SessionStatus.running;
+      await expectLater(repository.archive(chat), throwsA(isA<ChatBusyException>()));
+      expect(await listed(), <(int, bool)>[(chat, false)]);
+      live.status.value = SessionStatus.idle;
+    });
+
+    test('a message brings the chat back', () async {
+      final chat = await newChat();
+      await repository.archive(chat);
+      await hub.prompt(chat, 'hello');
+      expect(await listed(), <(int, bool)>[(chat, false)]);
+    });
+
+    test('a chat beside another one is in no list', () async {
+      final chat = await newChat();
+      await database
+          .into(database.sessionsTable)
+          .insert(
+            SessionsTableCompanion.insert(
+              projectId: projectId,
+              agentId: 'first',
+              sideOf: Value(chat),
+            ),
+          );
+      expect(await listed(), <(int, bool)>[(chat, false)]);
+      expect(await repository.watchSessions(projectId).first, hasLength(1));
+    });
+  });
+
   group('rename', () {
     test('sets the title, trimmed', () async {
       final chat = await newChat();

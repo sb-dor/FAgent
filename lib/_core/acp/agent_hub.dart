@@ -1743,6 +1743,7 @@ final class AgentHub {
         await (_database.update(_database.sessionsTable)..where((s) => s.id.equals(live.id))).write(
           SessionsTableCompanion(
             updatedAt: Value<DateTime>(DateTime.now()),
+            archivedAt: const Value<DateTime?>(null),
             title: record.title.isEmpty
                 ? Value<String>(title.characters.take(60).toString())
                 : const Value<String>.absent(),
