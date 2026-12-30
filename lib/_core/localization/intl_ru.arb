@@ -343,6 +343,8 @@
   "cloneFromGit": "Клонировать из git…",
   "projectActions": "Действия с проектом",
   "showInFinder": "Показать в Finder",
+  "copy": "Копировать",
+  "copied": "Скопировано",
   "copyPath": "Скопировать путь",
   "copyRelativePath": "Скопировать относительный путь",
   "projectSettings": "Настройки проекта",

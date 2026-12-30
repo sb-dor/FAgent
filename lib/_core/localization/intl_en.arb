@@ -418,6 +418,8 @@
   "cloneFromGit": "Clone from git…",
   "projectActions": "Project actions",
   "showInFinder": "Show in Finder",
+  "copy": "Copy",
+  "copied": "Copied",
   "copyPath": "Copy path",
   "copyRelativePath": "Copy relative path",
   "projectSettings": "Project settings",

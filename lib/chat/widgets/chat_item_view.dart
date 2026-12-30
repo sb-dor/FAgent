@@ -3,6 +3,7 @@ import 'package:flutter_code_agent/_core/design/app_text.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
 import 'package:flutter_code_agent/_core/widget/app_markdown.dart';
+import 'package:flutter_code_agent/_core/widget/copy_on_hover.dart';
 import 'package:flutter_code_agent/chat/models/chat_item.dart';
 import 'package:flutter_code_agent/chat/models/mention_spans.dart';
 import 'package:flutter_code_agent/chat/widgets/expandable_row.dart';
@@ -131,7 +132,12 @@ class ChatItemView extends StatelessWidget {
           ),
         ),
       ),
-      AgentMessageItem(:final text) => AppMarkdown(data: text, selectable: true),
+      AgentMessageItem(:final text) => CopyOnHover(
+        text: text,
+        // Most last lines are short.
+        alignment: Alignment.bottomRight,
+        child: AppMarkdown(data: text, selectable: true, copyableCode: true),
+      ),
       AgentThoughtItem(:final text, :final duration) => ExpandableRow(
         initiallyExpanded: expanded,
         bordered: false,

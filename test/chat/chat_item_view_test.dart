@@ -1,5 +1,7 @@
 import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter_code_agent/_core/constant/chat_constants.dart';
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/widget/app_markdown.dart';
@@ -55,6 +57,27 @@ String _richText(WidgetTester tester, String part) => tester
 void main() {
   // Every test builds its own in-memory database.
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+
+  testWidgets('an answer is copied as the Markdown it is', (tester) async {
+    useDesktopView(tester);
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (
+      call,
+    ) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map<Object?, Object?>)['text']! as String;
+      }
+      return null;
+    });
+    await tester.pumpWidget(_item(const AgentMessageItem(0, text: 'It is **done**.'), width: 600));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: tester.getCenter(find.byType(ChatItemView)));
+    addTearDown(mouse.removePointer);
+    await tester.pump();
+    await tester.tap(find.byTooltip('Copy'));
+    await tester.pump(const Duration(seconds: 2));
+    expect(copied, 'It is **done**.');
+  });
 
   testWidgets('outside files of a user message show as cards, mentions stay pills', (tester) async {
     useDesktopView(tester);
