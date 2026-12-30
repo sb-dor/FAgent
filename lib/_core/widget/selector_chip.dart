@@ -22,7 +22,7 @@ enum AppTone {
 /// reports the picked value through [onSelected]; without them it is a plain
 /// button that calls [onPressed].
 /// {@endtemplate}
-class SelectorChip<T> extends StatelessWidget {
+class SelectorChip<T> extends StatefulWidget {
   /// {@macro selector_chip}
   const SelectorChip({
     required this.label,
@@ -70,31 +70,48 @@ class SelectorChip<T> extends StatelessWidget {
   /// Interactive content under the rows of the menu (see [showAppMenu]).
   final AppMenuFooterBuilder<T>? footerBuilder;
 
-  Future<void> _open(BuildContext context, List<AppMenuSection<T>> sections) async {
+  @override
+  State<SelectorChip<T>> createState() => SelectorChipState<T>();
+}
+
+/// The state of a [SelectorChip].
+class SelectorChipState<T> extends State<SelectorChip<T>> {
+  bool _isOpen = false;
+
+  /// The sections, when they hold something to pick.
+  List<AppMenuSection<T>>? get _menu => switch (widget.sections) {
+    final sections? when sections.any((section) => section.items.isNotEmpty) => sections,
+    _ => null,
+  };
+
+  /// Opens the menu as a tap does; does nothing without one, or while it is open.
+  Future<void> open() async {
+    final sections = _menu;
+    if (sections == null || _isOpen) return;
     final box = context.findRenderObject()! as RenderBox;
-    final anchor = box.localToGlobal(Offset.zero) & box.size;
+    _isOpen = true;
     final picked = await showAppMenu<T>(
       context: context,
-      anchor: anchor,
+      anchor: box.localToGlobal(Offset.zero) & box.size,
       sections: sections,
-      width: menuWidth,
-      searchable: searchable,
-      footerBuilder: footerBuilder,
+      width: widget.menuWidth,
+      searchable: widget.searchable,
+      footerBuilder: widget.footerBuilder,
     );
-    if (picked != null) onSelected?.call(picked);
+    _isOpen = false;
+    if (picked != null) widget.onSelected?.call(picked);
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final (background, foreground) = switch (tone) {
+    final (background, foreground) = switch (widget.tone) {
       AppTone.neutral => (colors.surface, colors.text),
       AppTone.warn => (colors.warnSoft, colors.warn),
       AppTone.danger => (colors.dangerSoft, colors.danger),
     };
-    final menu = sections != null && sections!.any((section) => section.items.isNotEmpty)
-        ? sections
-        : null;
+    final icon = widget.icon;
+    final menu = _menu;
     final radius = BorderRadius.circular(AppRadius.medium);
     final textStyle = Theme.of(context).textTheme.bodyMedium!
         .copyWith(color: foreground, fontSize: 12, height: 16 / 12, fontWeight: FontWeight.w500);
@@ -103,14 +120,14 @@ class SelectorChip<T> extends StatelessWidget {
       decoration: BoxDecoration(
         color: background,
         borderRadius: radius,
-        border: tone == AppTone.neutral ? Border.all(color: colors.border) : null,
+        border: widget.tone == AppTone.neutral ? Border.all(color: colors.border) : null,
       ),
       child: Material(
         type: MaterialType.transparency,
         borderRadius: radius,
         child: InkWell(
           borderRadius: radius,
-          onTap: menu != null ? () => _open(context, menu) : onPressed,
+          onTap: menu != null ? open : widget.onPressed,
           child: SizedBox(
             height: 28,
             child: Padding(
@@ -124,7 +141,7 @@ class SelectorChip<T> extends StatelessWidget {
                   ],
                   Flexible(
                     child: Text(
-                      label,
+                      widget.label,
                       style: textStyle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -141,7 +158,7 @@ class SelectorChip<T> extends StatelessWidget {
         ),
       ),
     );
-    if (tooltip != null) chip = Tooltip(message: tooltip, child: chip);
+    if (widget.tooltip case final tooltip?) chip = Tooltip(message: tooltip, child: chip);
     return chip;
   }
 }

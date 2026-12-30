@@ -34,6 +34,8 @@ class ComposerToolbar extends StatelessWidget {
     this.chatSkillStates = const <String, bool>{},
     this.onToggleChatSkill,
     this.onOpenSkillLibrary,
+    this.modeChipKey,
+    this.modelChipKey,
     super.key,
   });
 
@@ -82,6 +84,12 @@ class ComposerToolbar extends StatelessWidget {
 
   /// The skill library was asked for from the 🧩 chip; `null` hides the chip.
   final VoidCallback? onOpenSkillLibrary;
+
+  /// Opens the menu of the mode with [SelectorChipState.open].
+  final GlobalKey<SelectorChipState<String>>? modeChipKey;
+
+  /// Opens the menu of the model, which has the effort in it, the same way.
+  final GlobalKey<SelectorChipState<String>>? modelChipKey;
 
   @override
   Widget build(BuildContext context) {
@@ -179,6 +187,7 @@ class ComposerToolbar extends StatelessWidget {
     SelectConfigOption model,
     SelectConfigOption? effort,
   ) => SelectorChip<String>(
+    key: modelChipKey,
     label: model.currentName,
     icon: Icons.auto_awesome_outlined,
     tooltip: model.description ?? model.name,
@@ -215,6 +224,7 @@ class ComposerToolbar extends StatelessWidget {
   );
 
   Widget _modeChip(BuildContext context, SelectConfigOption mode) => SelectorChip<String>(
+    key: modeChipKey,
     label: mode.currentName,
     icon: Icons.shield_outlined,
     tone: _tone(mode.currentValue),
