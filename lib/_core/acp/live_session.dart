@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_code_agent/_core/acp/replayed_history.dart';
 import 'package:flutter_code_agent/_core/acp/session_event_store.dart';
 import 'package:flutter_code_agent/_core/acp/session_problem.dart';
 import 'package:flutter_code_agent/_core/acp/session_status.dart';
@@ -120,6 +121,9 @@ final class LiveSession {
 
   /// While `session/load` replays history, frames are not journaled.
   bool replaying = false;
+
+  /// Collects those frames instead, for a chat that takes over a session of the agent.
+  List<ReplayedFrame>? replayed;
 
   /// End of the running turn, if any.
   Future<void>? turn;

@@ -4,6 +4,7 @@ import 'package:flutter_code_agent/_core/acp/live_session.dart';
 import 'package:flutter_code_agent/_core/acp/session_event.dart';
 import 'package:flutter_code_agent/_core/acp/session_status.dart';
 import 'package:flutter_code_agent/_core/utils/expected_exception.dart';
+import 'package:meta/meta.dart';
 
 /// Starts an agent; replaced in tests.
 typedef AgentConnector = Future<AgentConnection> Function(
@@ -80,6 +81,24 @@ final class ForkNotSupportedException extends ExpectedException {
 
   @override
   String toString() => 'ForkNotSupportedException: this agent cannot fork a chat';
+}
+
+/// {@template agent_session}
+/// A session an agent keeps, from this app or from a terminal ([AgentHub.agentSessions]).
+/// {@endtemplate}
+@immutable
+final class AgentSession {
+  /// {@macro agent_session}
+  const AgentSession({required this.id, this.title = '', this.updatedAt});
+
+  /// The id the agent gave it.
+  final String id;
+
+  /// What it is about; may be empty.
+  final String title;
+
+  /// When something was last said in it.
+  final DateTime? updatedAt;
 }
 
 /// The files of a project were left alone: an agent works there ([AgentHub.whileIdle]).

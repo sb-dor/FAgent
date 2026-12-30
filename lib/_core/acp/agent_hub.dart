@@ -19,6 +19,7 @@ import 'package:flutter_code_agent/_core/acp/permission_broker.dart';
 import 'package:flutter_code_agent/_core/acp/prompt_images.dart';
 import 'package:flutter_code_agent/_core/acp/question_form.dart';
 import 'package:flutter_code_agent/_core/acp/raw_acp_message.dart';
+import 'package:flutter_code_agent/_core/acp/replayed_history.dart';
 import 'package:flutter_code_agent/_core/acp/restored_files.dart';
 import 'package:flutter_code_agent/_core/acp/session_context.dart';
 import 'package:flutter_code_agent/_core/acp/session_event.dart';
@@ -520,6 +521,91 @@ final class AgentHub {
     _setupLanes.remove(live.id);
     await live.store.close();
     live.dispose();
+  }
+
+  static const int _maxSessionPages = 20;
+  static const int _maxSessions = 100;
+
+  /// The sessions [agentId] keeps for [folder], in its order; none when it keeps no list.
+  ///
+  /// The agent is started for it. Throws when it does not start or answer.
+  Future<List<AgentSession>> agentSessions(String agentId, String folder) async {
+    _checkNotDisposed();
+    final slot = _registry[agentId];
+    if (slot == null) throw const AgentRemovedException();
+    final connection = await _registry.connect(slot);
+    if (!connection.supportsSessionList) return const <AgentSession>[];
+    final root = _resolved(folder);
+    final found = <AgentSession>[];
+    // Codex filters every page of all its sessions: a page may be empty and still have a next one.
+    Object? cursor;
+    for (var page = 0; page < _maxSessionPages && found.length < _maxSessions; page++) {
+      final response = await connection
+          .requestRaw('session/list', <String, Object?>{'cwd': root, 'cursor': ?cursor})
+          .timeout(setupTimeout);
+      for (final session in _objects(response['sessions'])) {
+        // Claude also names those of the other work trees; they cannot be opened from here.
+        if (session case {'sessionId': final String id, 'cwd': final String cwd}
+            when p.equals(_resolved(cwd), root)) {
+          found.add(
+            AgentSession(
+              id: id,
+              title: switch (session['title']) {
+                final String title => title.trim(),
+                _ => '',
+              },
+              updatedAt: DateTime.tryParse('${session['updatedAt']}'),
+            ),
+          );
+        }
+      }
+      cursor = response['nextCursor'];
+      if (cursor == null) break;
+    }
+    return found;
+  }
+
+  /// Ties the new, empty chat [into] to the session [acpSessionId] its agent keeps, with the history
+  /// the agent tells. [into] is named [title] with it.
+  ///
+  /// Throws when the agent cannot open the session. After a failure [into] is as empty as before and
+  /// not open; the caller deletes it.
+  Future<void> adopt(String acpSessionId, {required int into, String title = ''}) async {
+    final live = await session(into);
+    try {
+      await _setupLane(live, () async {
+        final connection = await _start(live);
+        final replayed = live.replayed = <ReplayedFrame>[];
+        final SessionContext context;
+        try {
+          context = await _load(live, connection, acpSessionId);
+        } finally {
+          live.replayed = null;
+        }
+        final history = replayedHistory(replayed, at: DateTime.now());
+        // Before anything is awaited: what the agent says from now on follows the history.
+        live
+          ..acpSessionId = acpSessionId
+          ..firstMessageRules = context.firstMessageRules
+          ..store.showCopies(history);
+        await _database.transaction(() async {
+          await (_database.update(
+            _database.sessionsTable,
+          )..where((s) => s.id.equals(live.id))).write(
+            SessionsTableCompanion(
+              acpSessionId: Value<String?>(acpSessionId),
+              title: Value<String>(title.characters.take(60).toString()),
+              updatedAt: Value<DateTime>(DateTime.now()),
+            ),
+          );
+          if (history.isNotEmpty) await live.store.writeCopies(history);
+        });
+      });
+    } on Object {
+      _registry[live.agentId]?.byAcpId.remove(acpSessionId);
+      await _discard(live);
+      rethrow;
+    }
   }
 
   /// The history of [source] for a chat of its own.
@@ -1139,7 +1225,8 @@ final class AgentHub {
     },
   };
 
-  Future<void> _load(LiveSession live, AgentConnection connection, String acpId) async {
+  /// Returns the context the session got.
+  Future<SessionContext> _load(LiveSession live, AgentConnection connection, String acpId) async {
     final slot = _registry[live.agentId];
     if (slot == null) {
       await _markRemoved(live);
@@ -1162,6 +1249,7 @@ final class AgentHub {
       ).timeout(setupTimeout);
       live.configOptions.value = _objects(_plain(response.toJson())['configOptions']);
       if (live.status.value == SessionStatus.loading) _move(live, SessionStatus.idle);
+      return context;
     } on Object catch (error, stackTrace) {
       slot.byAcpId.remove(acpId);
       await _setupError(live, SessionOperation.load, error, stackTrace);
@@ -1241,6 +1329,7 @@ final class AgentHub {
         // prompt was sent; the work on that prompt shows that it is late.
         live.suggestion.value = null;
     }
+    if (live.replaying) live.replayed?.add((kind: kind, message: message.json));
     if (live.replaying || live.store.isClosed) return;
     live.store.addAgentFrame(kind, message.json);
   }

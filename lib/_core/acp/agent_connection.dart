@@ -312,6 +312,12 @@ final class AgentConnection {
     _ => false,
   };
 
+  /// The agent keeps a list of its sessions (`session/list`) and opens them (`session/load`).
+  bool get supportsSessionList => switch (initializeResult['agentCapabilities']) {
+    {'loadSession': true, 'sessionCapabilities': {'list': final Object? list}} => list != null,
+    _ => false,
+  };
+
   /// Sends the client → agent request [method] with [params] as they are and returns the raw
   /// result: for params the SDK's request models drop (codex-acp's top-level `systemPrompt` of
   /// `session/new` and `session/load`). No capability check, unlike the typed requests.

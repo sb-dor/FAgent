@@ -80,6 +80,8 @@
 // that has the default settings; `refuse` fails it, `slow` answers after 300 ms, `early` says something
 // right after the answer. The params are
 // recorded in FAKE_AGENT_REQUESTS_FILE.
+// With FAKE_AGENT_SESSIONS set the agent declares `session/list` and answers it with one page of
+// that JSON list of pages, whatever folder is asked for; `endless` always has another, empty page.
 
 import 'dart:async';
 import 'dart:convert';
@@ -173,6 +175,7 @@ Future<void> main(List<String> arguments) async {
   final steers = <String, Completer<String>>{};
   final forking = Platform.environment['FAKE_AGENT_FORK'];
   var nextFork = 0;
+  final listing = Platform.environment['FAKE_AGENT_SESSIONS'];
   final modes = <String, String>{};
   final models = <String, String>{};
   final efforts = <String, String>{};
@@ -359,6 +362,18 @@ Future<void> main(List<String> arguments) async {
             return LoadSessionResponse.fromJson(<String, Object?>{
               'configOptions': configOptions(session.value),
             });
+          })
+          .onRequest(_rawRequest('session/list'), (context) async {
+            record('session/list', context.params);
+            final page = int.parse('${context.params['cursor'] ?? 0}');
+            if (listing == 'endless') {
+              return <String, Object?>{'sessions': const <Object?>[], 'nextCursor': '${page + 1}'};
+            }
+            final pages = jsonDecode(listing!) as List<Object?>;
+            return <String, Object?>{
+              'sessions': pages[page],
+              if (page + 1 < pages.length) 'nextCursor': '${page + 1}',
+            };
           })
           .onRequest(_rawRequest('session/fork'), (context) async {
             record('session/fork', context.params);
@@ -644,15 +659,18 @@ Future<void> main(List<String> arguments) async {
       final usage = usages.remove(response['id']);
       final result = response['result'];
       if (result case {'agentCapabilities': final Map<Object?, Object?> capabilities}
-          when steering != null || forking != null) {
+          when steering != null || forking != null || listing != null) {
         return <Object?, Object?>{
           ...response,
           'result': <Object?, Object?>{
             ...result,
             'agentCapabilities': <Object?, Object?>{
               ...capabilities,
-              if (forking != null)
-                'sessionCapabilities': <String, Object?>{'fork': <String, Object?>{}},
+              if (forking != null || listing != null)
+                'sessionCapabilities': <String, Object?>{
+                  if (forking != null) 'fork': <String, Object?>{},
+                  if (listing != null) 'list': <String, Object?>{},
+                },
             },
             if (steering != null)
               '_meta': <String, Object?>{
