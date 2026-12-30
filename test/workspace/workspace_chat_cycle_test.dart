@@ -141,6 +141,22 @@ void main() {
     });
   });
 
+  test('pinnedFirst puts the pinned chats first, the one pinned last at the top', () {
+    ChatSession chat(int id, {int? pinned}) => ChatSession(
+      id: id,
+      projectId: 1,
+      agentId: 'claude',
+      title: '$id',
+      updatedAt: DateTime(2026, 12, 30 - id),
+      pinnedAt: pinned == null ? null : DateTime(2026, 12, pinned),
+    );
+    expect(
+      pinnedFirst(<ChatSession>[chat(1), chat(2, pinned: 5), chat(3), chat(4, pinned: 9)])
+          .map((chat) => chat.id),
+      <int>[4, 2, 1, 3],
+    );
+  });
+
   test('sidebarChats keeps the order of the groups and of their chats', () {
     Project project(int id) => Project(id: id, path: '/$id', name: '$id', isFlutter: true);
     ChatSession chat(int id, int projectId, int day) => ChatSession(

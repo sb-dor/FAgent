@@ -17,7 +17,7 @@ import 'package:material_ui/material_ui.dart';
 
 enum _ProjectAction { continueSession, archive, reveal, settings, addToProject, remove }
 
-enum _ChatAction { rename, unread, fork, aside, copyText, saveText, archive, delete }
+enum _ChatAction { rename, pin, unread, fork, aside, copyText, saveText, archive, delete }
 
 enum _AddProjectAction { openFolder, newFlutter, clone }
 
@@ -82,6 +82,12 @@ class _WorkspaceSidebarState extends State<WorkspaceSidebar> {
               title: localization.chatRename,
               icon: Icons.edit_outlined,
             ),
+            if (!session.isArchived)
+              AppMenuItem<_ChatAction>(
+                value: _ChatAction.pin,
+                title: session.pinnedAt == null ? localization.chatPin : localization.chatUnpin,
+                icon: session.pinnedAt == null ? Icons.push_pin_outlined : Icons.push_pin,
+              ),
             AppMenuItem<_ChatAction>(
               value: _ChatAction.unread,
               title: session.isUnread ? localization.chatMarkRead : localization.chatMarkUnread,
@@ -132,6 +138,8 @@ class _WorkspaceSidebarState extends State<WorkspaceSidebar> {
     switch (action) {
       case _ChatAction.rename:
         setState(() => _renaming = session.id);
+      case _ChatAction.pin:
+        _scope.chatActionsController.pin(session.id, isPinned: session.pinnedAt == null);
       case _ChatAction.unread:
         _scope.chatUnreadController.mark(session.id, isUnread: !session.isUnread);
       case _ChatAction.fork:

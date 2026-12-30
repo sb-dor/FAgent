@@ -942,14 +942,15 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     if (codeWorkspace?.tabs.mode == CodeViewMode.code) setCodeMode(CodeViewMode.both);
   });
 
-  /// The chats the sidebar shows: an archived one only when asked for, or while it is open.
-  List<ChatSession> get sidebarSessions => <ChatSession>[
+  /// The chats the sidebar shows, the pinned ones first: an archived one only when asked for, or
+  /// while it is open.
+  List<ChatSession> get sidebarSessions => pinnedFirst(<ChatSession>[
     for (final chat in _chats)
       if (!chat.isArchived ||
           chat.id == dataController.sessionId ||
           dataController.isArchiveOpen(projectsController.projectOf(chat.projectId)))
         chat,
-  ];
+  ]);
 
   /// Whether project [projectId] has archived chats, in its copies too.
   bool hasArchive(int projectId) => _chats.any(

@@ -23,6 +23,13 @@ List<Project> orderProjectsForSidebar(
   return <Project>[...withChats, ...projects.where((p) => !latest.containsKey(p.id))];
 }
 
+/// [sessions] with the pinned ones first, the one pinned last at the top; the others in their order.
+List<ChatSession> pinnedFirst(List<ChatSession> sessions) => <ChatSession>[
+  ...sessions.where((chat) => chat.pinnedAt != null).toList()
+    ..sort((a, b) => b.pinnedAt!.compareTo(a.pinnedAt!)),
+  ...sessions.where((chat) => chat.pinnedAt == null),
+];
+
 /// The chats of [sessions] as the sidebar shows them, without those of the [collapsed] projects.
 /// The arguments are those of [orderProjectsForSidebar].
 List<ChatSession> sidebarChats(

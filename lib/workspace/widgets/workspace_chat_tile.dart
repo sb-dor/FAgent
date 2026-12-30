@@ -202,6 +202,15 @@ class _WorkspaceChatTileState extends State<WorkspaceChatTile> {
                             ),
                           ),
                   ),
+                  if (widget.session.pinnedAt != null && name == null) ...<Widget>[
+                    const SizedBox(width: 6),
+                    Icon(
+                      Icons.push_pin_outlined,
+                      size: 12,
+                      color: colors.muted,
+                      semanticLabel: localization.chatPinned,
+                    ),
+                  ],
                   if (widget.session.isArchived && name == null) ...<Widget>[
                     const SizedBox(width: 6),
                     Icon(

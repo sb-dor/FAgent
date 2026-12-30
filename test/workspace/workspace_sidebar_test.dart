@@ -1118,6 +1118,35 @@ void main() {
       expect(dot(tester, tile('Cart')), AppStatusTone.none);
       await disposeTestApp(tester, dependencies);
     });
+
+    testWidgets('a pinned chat stands above the others until it is let go', (tester) async {
+      useWindow(tester, 1280, 800);
+      await tester.runAsync(() async {
+        final shop = await addProject('shop');
+        final cart = await addChat(shop, 'Cart');
+        final menu = await addChat(shop, 'Menu');
+        for (final (id, day) in <(int, int)>[(cart, 1), (menu, 2)]) {
+          await (database.update(database.sessionsTable)..where((s) => s.id.equals(id))).write(
+            SessionsTableCompanion(updatedAt: Value<DateTime>(DateTime(2026, 12, day))),
+          );
+        }
+      });
+      await pumpSidebar(tester);
+      double top(String title) => tester.getTopLeft(tile(title)).dy;
+      expect(top('Menu'), lessThan(top('Cart')));
+
+      await choose(tester, 'Cart', 'Pin');
+      expect(top('Cart'), lessThan(top('Menu')));
+      expect(
+        find.descendant(of: tile('Cart'), matching: find.byIcon(Icons.push_pin_outlined)),
+        findsOneWidget,
+      );
+
+      await choose(tester, 'Cart', 'Unpin');
+      expect(top('Menu'), lessThan(top('Cart')));
+      expect(find.byIcon(Icons.push_pin_outlined), findsNothing);
+      await disposeTestApp(tester, dependencies);
+    });
   });
 
   group('a chat as Markdown', () {
