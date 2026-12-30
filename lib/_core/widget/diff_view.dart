@@ -8,6 +8,24 @@ import 'package:flutter_code_agent/_core/utils/line_diff.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+/// {@template diff_notes}
+/// What a user may write between the lines of a [DiffView]. Lines are given by their index.
+/// {@endtemplate}
+@immutable
+final class DiffNotes {
+  /// {@macro diff_notes}
+  const DiffNotes({required this.tooltip, required this.onAdd, required this.below});
+
+  /// What the button beside a line says.
+  final String tooltip;
+
+  /// Called when the button beside a line is clicked.
+  final ValueChanged<int> onAdd;
+
+  /// What stands below a line, if anything.
+  final Widget? Function(int line) below;
+}
+
 /// {@template diff_view}
 /// A file change as a unified line diff in the syntax colors of the file's language, used by tool
 /// cards and permission cards.
@@ -20,6 +38,7 @@ class DiffView extends StatelessWidget {
     this.oldText,
     this.maxLines = 400,
     this.lines,
+    this.notes,
     super.key,
   });
 
@@ -38,6 +57,9 @@ class DiffView extends StatelessWidget {
   /// The diff of [oldText] and [newText], computed by the caller; `null`
   /// while it is still being computed (a placeholder is shown).
   final List<DiffLine>? lines;
+
+  /// Lets the user write between the lines.
+  final DiffNotes? notes;
 
   @override
   Widget build(BuildContext context) {
@@ -92,11 +114,17 @@ class DiffView extends StatelessWidget {
                 style: mono?.copyWith(color: colors.muted),
               ),
             )
+          else if (notes == null)
+            _DiffLines(path: path, lines: lines, maxLines: maxLines, style: mono)
           else
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: SelectionArea(
-                child: _DiffLines(path: path, lines: lines, maxLines: maxLines, style: mono),
+            LayoutBuilder(
+              builder: (context, constraints) => _DiffLines(
+                path: path,
+                lines: lines,
+                maxLines: maxLines,
+                style: mono,
+                notes: notes,
+                width: constraints.maxWidth,
               ),
             ),
         ],
@@ -112,12 +140,18 @@ class _DiffLines extends StatefulWidget {
     required this.lines,
     required this.maxLines,
     required this.style,
+    this.notes,
+    this.width = 0,
   });
 
   final String path;
   final List<DiffLine> lines;
   final int maxLines;
   final TextStyle? style;
+  final DiffNotes? notes;
+
+  /// What can be seen without scrolling; the notes are as wide.
+  final double width;
 
   @override
   State<_DiffLines> createState() => _DiffLinesState();
@@ -125,6 +159,13 @@ class _DiffLines extends StatefulWidget {
 
 class _DiffLinesState extends State<_DiffLines> {
   late List<List<CodeToken>> _tokens = _highlight();
+  final ScrollController _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(_DiffLines oldWidget) {
@@ -169,33 +210,38 @@ class _DiffLinesState extends State<_DiffLines> {
     final style = widget.style;
     final styles = codeThemeStyles(colors, language: codeLanguageOf(widget.path));
     final hidden = widget.lines.length - _tokens.length;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final hasNotes = widget.notes != null;
+    final column = Column(
+      crossAxisAlignment: hasNotes ? CrossAxisAlignment.stretch : CrossAxisAlignment.start,
       children: <Widget>[
-        for (final (index, tokens) in _tokens.indexed)
-          ColoredBox(
-            color: switch (widget.lines[index].kind) {
-              DiffLineKind.added => colors.okSoft,
-              DiffLineKind.removed => colors.dangerSoft,
-              DiffLineKind.same => Colors.transparent,
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Text.rich(
-                TextSpan(
-                  children: <InlineSpan>[
-                    TextSpan(text: widget.lines[index].mark),
-                    TextSpan(
-                      style: TextStyle(color: colors.text),
-                      children: codeSpans(tokens, styles),
-                    ),
-                  ],
-                ),
-                style: style,
-                softWrap: false,
+        for (final (index, tokens) in _tokens.indexed) ...<Widget>[
+          _row(
+            index,
+            Text.rich(
+              TextSpan(
+                children: <InlineSpan>[
+                  TextSpan(text: widget.lines[index].mark),
+                  TextSpan(
+                    style: TextStyle(color: colors.text),
+                    children: codeSpans(tokens, styles),
+                  ),
+                ],
               ),
+              style: style,
+              softWrap: false,
             ),
           ),
+          if (widget.notes?.below(index) case final note?)
+            SelectionContainer.disabled(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: _InSight(
+                  scroll: _scroll,
+                  child: SizedBox(width: widget.width, child: note),
+                ),
+              ),
+            ),
+        ],
         if (hidden > 0)
           Padding(
             padding: const EdgeInsets.all(10),
@@ -203,5 +249,119 @@ class _DiffLinesState extends State<_DiffLines> {
           ),
       ],
     );
+    return SingleChildScrollView(
+      controller: _scroll,
+      scrollDirection: Axis.horizontal,
+      child: SelectionArea(
+        child: hasNotes
+            // The lines are as wide as the longest one: the pointer finds them anywhere.
+            ? ConstrainedBox(
+                constraints: BoxConstraints(minWidth: widget.width),
+                child: IntrinsicWidth(child: column),
+              )
+            : column,
+      ),
+    );
   }
+
+  Widget _row(int index, Widget text) {
+    final colors = context.colors;
+    final color = switch (widget.lines[index].kind) {
+      DiffLineKind.added => colors.okSoft,
+      DiffLineKind.removed => colors.dangerSoft,
+      DiffLineKind.same => Colors.transparent,
+    };
+    if (widget.notes case final notes?) {
+      return _NoteRow(
+        color: color,
+        scroll: _scroll,
+        tooltip: notes.tooltip,
+        onAdd: () => notes.onAdd(index),
+        child: text,
+      );
+    }
+    return ColoredBox(
+      color: color,
+      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: text),
+    );
+  }
+}
+
+/// A line with room for a button before it, which is there while the pointer is on the line.
+class _NoteRow extends StatefulWidget {
+  const _NoteRow({
+    required this.color,
+    required this.scroll,
+    required this.tooltip,
+    required this.onAdd,
+    required this.child,
+  });
+
+  final Color color;
+  final ScrollController scroll;
+  final String tooltip;
+  final VoidCallback onAdd;
+  final Widget child;
+
+  @override
+  State<_NoteRow> createState() => _NoteRowState();
+}
+
+class _NoteRowState extends State<_NoteRow> {
+  bool _isHovered = false;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    onEnter: (_) => setState(() => _isHovered = true),
+    onExit: (_) => setState(() => _isHovered = false),
+    child: ColoredBox(
+      color: widget.color,
+      child: Stack(
+        children: <Widget>[
+          Padding(padding: const EdgeInsets.only(left: 22, right: 10), child: widget.child),
+          if (_isHovered)
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              child: _InSight(
+                scroll: widget.scroll,
+                child: Tooltip(
+                  message: widget.tooltip,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: widget.onAdd,
+                    child: MouseRegion(
+                      cursor: SystemMouseCursors.click,
+                      child: Container(
+                        width: 20,
+                        alignment: Alignment.center,
+                        color: context.colors.bg,
+                        child: Icon(Icons.add_comment, size: 13, color: context.colors.accent),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Keeps [child] where it is while the code moves sideways.
+class _InSight extends StatelessWidget {
+  const _InSight({required this.scroll, required this.child});
+
+  final ScrollController scroll;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: scroll,
+    builder: (context, child) =>
+        Transform.translate(offset: Offset(scroll.hasClients ? scroll.offset : 0, 0), child: child),
+    child: child,
+  );
 }
