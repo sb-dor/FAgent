@@ -16,7 +16,7 @@ import 'package:flutter_code_agent/workspace/widgets/workspace_sidebar_order.dar
 import 'package:flutter_code_agent/workspace/widgets/workspace_sidebar_row.dart';
 import 'package:material_ui/material_ui.dart';
 
-enum _ProjectAction { reveal, settings, addToProject, remove }
+enum _ProjectAction { continueSession, reveal, settings, addToProject, remove }
 
 enum _ChatAction { rename, fork, delete }
 
@@ -263,6 +263,12 @@ class _WorkspaceSidebarState extends State<WorkspaceSidebar> {
       sections: <AppMenuSection<_ProjectAction>>[
         AppMenuSection<_ProjectAction>(
           items: <AppMenuItem<_ProjectAction>>[
+            if (_scope.sessionAgents.isNotEmpty)
+              AppMenuItem<_ProjectAction>(
+                value: _ProjectAction.continueSession,
+                title: localization.sessionContinue,
+                icon: Icons.history,
+              ),
             AppMenuItem<_ProjectAction>(
               value: _ProjectAction.reveal,
               title: localization.showInFinder,
@@ -291,6 +297,8 @@ class _WorkspaceSidebarState extends State<WorkspaceSidebar> {
     );
     if (!mounted) return;
     switch (action) {
+      case _ProjectAction.continueSession:
+        _scope.continueSession(project).ignore();
       case _ProjectAction.reveal:
         _scope.revealProject(project).ignore();
       case _ProjectAction.settings:

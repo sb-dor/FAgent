@@ -8,7 +8,9 @@ import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
 import 'package:flutter_code_agent/_core/localization/error_text.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
+import 'package:flutter_code_agent/agent_sessions/widgets/session_continuation_dialog.dart';
 import 'package:flutter_code_agent/agents/controller/agents_controller.dart';
+import 'package:flutter_code_agent/agents/models/agent_info.dart';
 import 'package:flutter_code_agent/app_run/controller/devices_controller.dart';
 import 'package:flutter_code_agent/app_run/controller/run_actions_controller.dart';
 import 'package:flutter_code_agent/app_run/controller/run_config_controller.dart';
@@ -1111,6 +1113,22 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
         ),
       ),
     );
+  }
+
+  /// The agents that name the sessions they keep.
+  List<AgentInfo> get sessionAgents => <AgentInfo>[
+    for (final agent in agentsController.agents)
+      if (agent.canListSessions && agent.canStartChats) agent,
+  ];
+
+  /// Lets the user pick a session of a terminal for [project] and opens the chat made of it.
+  Future<void> continueSession(Project project) async {
+    final chat = await SessionContinuationDialog.show(
+      context,
+      projectId: project.id,
+      agents: sessionAgents,
+    );
+    if (chat != null && mounted) openChat(project.id, chat);
   }
 
   /// Asks, then deletes the open chat.
