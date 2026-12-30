@@ -75,6 +75,7 @@ final class AppSettings {
     this.notifications = true,
     this.flutterSnippets = true,
     this.promptSuggestions = true,
+    this.keepAwake = true,
     this.crashReports = false,
     this.crashReportsSince,
   });
@@ -97,6 +98,7 @@ final class AppSettings {
     final notifications = json['notifications'];
     final flutterSnippets = json['flutterSnippets'];
     final promptSuggestions = json['promptSuggestions'];
+    final keepAwake = json['keepAwake'];
     final crashReports = json['crashReports'];
     final crashReportsSince = json['crashReportsSince'];
     return AppSettings(
@@ -145,6 +147,7 @@ final class AppSettings {
       notifications: notifications is! bool || notifications,
       flutterSnippets: flutterSnippets is! bool || flutterSnippets,
       promptSuggestions: promptSuggestions is! bool || promptSuggestions,
+      keepAwake: keepAwake is! bool || keepAwake,
       crashReports: crashReports is bool && crashReports,
       crashReportsSince: crashReportsSince is String
           ? DateTime.tryParse(crashReportsSince)?.toUtc()
@@ -260,6 +263,9 @@ final class AppSettings {
   /// Whether the agent suggests the next message, gray in the empty field of a chat.
   final bool promptSuggestions;
 
+  /// Whether the computer stays awake while an agent works.
+  final bool keepAwake;
+
   /// Whether unexpected errors may be sent to the crash reporter. Off until the user turns it on.
   final bool crashReports;
 
@@ -289,6 +295,7 @@ final class AppSettings {
     'notifications': notifications,
     'flutterSnippets': flutterSnippets,
     'promptSuggestions': promptSuggestions,
+    'keepAwake': keepAwake,
     'crashReports': crashReports,
     'crashReportsSince': crashReportsSince?.toUtc().toIso8601String(),
   };
@@ -319,6 +326,7 @@ final class AppSettings {
     bool? notifications,
     bool? flutterSnippets,
     bool? promptSuggestions,
+    bool? keepAwake,
     bool? crashReports,
     DateTime? crashReportsSince,
   }) => AppSettings(
@@ -346,6 +354,7 @@ final class AppSettings {
     notifications: notifications ?? this.notifications,
     flutterSnippets: flutterSnippets ?? this.flutterSnippets,
     promptSuggestions: promptSuggestions ?? this.promptSuggestions,
+    keepAwake: keepAwake ?? this.keepAwake,
     crashReports: crashReports ?? this.crashReports,
     crashReportsSince: crashReportsSince ?? this.crashReportsSince,
   );
@@ -373,6 +382,7 @@ final class AppSettings {
           other.notifications == notifications &&
           other.flutterSnippets == flutterSnippets &&
           other.promptSuggestions == promptSuggestions &&
+          other.keepAwake == keepAwake &&
           other.crashReports == crashReports &&
           other.crashReportsSince == crashReportsSince &&
           const DeepCollectionEquality().equals(other.sessionDefaults, sessionDefaults);
@@ -399,6 +409,7 @@ final class AppSettings {
     notifications,
     flutterSnippets,
     promptSuggestions,
+    keepAwake,
     crashReports,
     crashReportsSince,
   ]);

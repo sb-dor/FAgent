@@ -44,6 +44,8 @@ import 'package:flutter_code_agent/file_mention/data/project_files_repository.da
 import 'package:flutter_code_agent/git_changes/controller/git_changes_controller.dart';
 import 'package:flutter_code_agent/git_changes/models/git_changes.dart';
 import 'package:flutter_code_agent/initialization/models/dependencies.dart';
+import 'package:flutter_code_agent/keep_awake/controller/keep_awake_controller.dart';
+import 'package:flutter_code_agent/keep_awake/data/keep_awake_repository.dart';
 import 'package:flutter_code_agent/project_copy/controller/project_copy_controller.dart';
 import 'package:flutter_code_agent/project_copy/models/chat_place.dart';
 import 'package:flutter_code_agent/project_copy/models/project_copy_exception.dart';
@@ -133,6 +135,9 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
 
   /// Knows which chats have news.
   late final ChatUnreadController chatUnreadController;
+
+  /// Keeps the computer awake while an agent works.
+  late final KeepAwakeController keepAwakeController;
 
   /// Copies a chat; the copy opens.
   late final ChatForkController chatForkController;
@@ -276,6 +281,12 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
         notifications: dependencies.systemNotifications,
       ),
     )..watch();
+    keepAwakeController = KeepAwakeController(
+      repository: KeepAwakeRepositoryImpl(
+        statusChanges: dependencies.agentHub.statusChanges,
+        power: dependencies.systemPower,
+      ),
+    )..watch();
     chatForkController = ChatForkController(repository: dependencies.chatForkRepository)
       ..addListener(_onChatFork);
     sideChatController = SideChatController(repository: dependencies.sideChatRepository)
@@ -359,7 +370,10 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     _followSelectedProject();
     _followSkills();
     _followRules();
-    settingsController.addListener(_followClosingLabels);
+    settingsController
+      ..addListener(_followClosingLabels)
+      ..addListener(_followKeepAwake);
+    _followKeepAwake();
     _followClosingLabels();
     dependencies.codeViews
       ..formatOnSave = (() => settingsController.settings.formatOnSave)
@@ -393,7 +407,9 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
 
   @override
   void dispose() {
-    settingsController.removeListener(_followClosingLabels);
+    settingsController
+      ..removeListener(_followClosingLabels)
+      ..removeListener(_followKeepAwake);
     runLink.dispose();
     gitLink.dispose();
     pullRequestLink.dispose();
@@ -448,6 +464,7 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
       ..dispose();
     _lifecycle.dispose();
     chatUnreadController.dispose();
+    keepAwakeController.dispose();
     chatExportController
       ..removeListener(_onChatExport)
       ..dispose();
@@ -490,6 +507,9 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     Sessions$CompletedState(:final sessions) => sessions,
     _ => const <ChatSession>[],
   };
+
+  void _followKeepAwake() =>
+      keepAwakeController.setWanted(isWanted: settingsController.settings.keepAwake);
 
   /// A chat behind the Skills or Settings screen is not looked at.
   void _followAppState(AppLifecycleState state) => chatUnreadController.setInFront(

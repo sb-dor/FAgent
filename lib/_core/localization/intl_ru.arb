@@ -509,6 +509,8 @@
   "settingsQuitAsk": "Спрашивать",
   "settingsFormatOnSave": "Форматировать Dart-файлы при сохранении",
   "settingsFormatOnSaveHint": "⇧⌥F форматирует без сохранения",
+  "settingsKeepAwake": "Не давать Mac уснуть",
+  "settingsKeepAwakeHint": "Пока агент работает, Mac не засыпает сам. Экран погаснуть может.",
   "settingsPromptSuggestions": "Подсказывать следующее сообщение",
   "settingsPromptSuggestionsHint": "Claude угадывает его после ответа, Tab подставляет. Включение сработает при следующем запуске чата",
   "settingsClosingLabels": "Подписи закрывающих скобок",

@@ -86,6 +86,19 @@ void main() {
     await disposeTestApp(tester, dependencies);
   });
 
+  testWidgets('the switch for keeping the Mac awake', (tester) async {
+    final controller = await pump(tester, const Locale('en'));
+    final row = find.widgetWithText(SettingsRow, 'Keep the Mac awake');
+    final control = find.descendant(of: row, matching: find.byType(Switch));
+    await tester.ensureVisible(control);
+    await tester.tap(control);
+    await tester.pump();
+    await settle(tester);
+    expect(controller.settings.keepAwake, isFalse);
+    expect(tester.widget<Switch>(control).value, isFalse);
+    await disposeTestApp(tester, dependencies);
+  });
+
   testWidgets('the switch for notifications', (tester) async {
     final controller = await pump(tester, const Locale('en'));
     final row = find.widgetWithText(SettingsRow, 'Notifications');

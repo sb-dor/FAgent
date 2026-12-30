@@ -337,6 +337,15 @@ void main() {
     expect(off.hashCode, isNot(const AppSettings().hashCode));
   });
 
+  test('keepAwake defaults to true, round-trips, and a non-bool is true', () {
+    expect(const AppSettings().keepAwake, isTrue);
+    final off = const AppSettings().copyWith(keepAwake: false);
+    expect(off, isNot(const AppSettings()));
+    expect(off.copyWith().keepAwake, isFalse);
+    expect(AppSettings.fromJson(off.toJson()).keepAwake, isFalse);
+    expect(AppSettings.fromJson(const <String, Object?>{'keepAwake': 1}).keepAwake, isTrue);
+  });
+
   test('promptSuggestions defaults to true, round-trips, and a non-bool is true', () {
     expect(const AppSettings().promptSuggestions, isTrue);
     final off = const AppSettings().copyWith(promptSuggestions: false);

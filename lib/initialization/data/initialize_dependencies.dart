@@ -17,6 +17,7 @@ import 'package:flutter_code_agent/_core/git/git_command.dart';
 import 'package:flutter_code_agent/_core/git/git_operations.dart';
 import 'package:flutter_code_agent/_core/git/git_worktrees.dart';
 import 'package:flutter_code_agent/_core/notifications/system_notifications.dart';
+import 'package:flutter_code_agent/_core/power/system_power.dart';
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
 import 'package:flutter_code_agent/_core/utils/error_util.dart';
 import 'package:flutter_code_agent/_core/utils/url_opener.dart';
@@ -175,6 +176,7 @@ final Map<String, InitializationStep> _initializationSteps = <String, Initializa
   // Native too (macos/Runner/ChatNotifications.swift); asks for nothing until the first one.
   'Prepare notifications': (dependencies) =>
       dependencies.systemNotifications = SystemNotifications(),
+  'Prepare the sleep of the computer': (dependencies) => dependencies.systemPower = SystemPower(),
   'Open links in the browser': (dependencies) => dependencies.openUrl = openUrl,
   'Resolve shell environment': (dependencies) async =>
       dependencies.shellEnvironment = await ShellEnvironment.resolve(),

@@ -6,6 +6,7 @@ import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/_core/drop_zone/drop_zone.dart';
 import 'package:flutter_code_agent/_core/git/git_operations.dart';
 import 'package:flutter_code_agent/_core/notifications/system_notifications.dart';
+import 'package:flutter_code_agent/_core/power/system_power.dart';
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
 import 'package:flutter_code_agent/_core/telemetry/telemetry.dart';
 import 'package:flutter_code_agent/_core/utils/error_util.dart';
@@ -104,6 +105,9 @@ class Dependencies {
 
   /// Notifications of the operating system about chats.
   late final ISystemNotifications systemNotifications;
+
+  /// The sleep of the computer.
+  late final ISystemPower systemPower;
 
   /// Login-shell environment for every child process (agents, `flutter`, `git`).
   late final ShellEnvironment shellEnvironment;

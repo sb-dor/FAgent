@@ -122,6 +122,14 @@ class GeneralSettingsSection extends StatelessWidget {
               ),
             ),
             SettingsRow(
+              label: localization.settingsKeepAwake,
+              hint: localization.settingsKeepAwakeHint,
+              control: Switch(
+                value: settings.keepAwake,
+                onChanged: (value) => controller.update((s) => s.copyWith(keepAwake: value)),
+              ),
+            ),
+            SettingsRow(
               label: localization.settingsPromptSuggestions,
               hint: localization.settingsPromptSuggestionsHint,
               control: Switch(
