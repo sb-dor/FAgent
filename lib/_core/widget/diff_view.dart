@@ -1,13 +1,16 @@
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
+import 'package:flutter_code_agent/_core/highlight/code_language.dart';
+import 'package:flutter_code_agent/_core/highlight/code_theme.dart';
+import 'package:flutter_code_agent/_core/highlight/code_tokens.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
 import 'package:flutter_code_agent/_core/utils/line_diff.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 /// {@template diff_view}
-/// A file change as a unified line diff, used by tool cards and permission
-/// cards.
+/// A file change as a unified line diff in the syntax colors of the file's language, used by tool
+/// cards and permission cards.
 /// {@endtemplate}
 class DiffView extends StatelessWidget {
   /// {@macro diff_view}
@@ -93,32 +96,112 @@ class DiffView extends StatelessWidget {
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: SelectionArea(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    for (final line in lines.take(maxLines))
-                      ColoredBox(
-                        color: switch (line.kind) {
-                          DiffLineKind.added => colors.okSoft,
-                          DiffLineKind.removed => colors.dangerSoft,
-                          DiffLineKind.same => Colors.transparent,
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          child: Text('$line', style: mono, softWrap: false),
-                        ),
-                      ),
-                    if (lines.length > maxLines)
-                      Padding(
-                        padding: const EdgeInsets.all(10),
-                        child: Text('… ${lines.length - maxLines}', style: mono),
-                      ),
-                  ],
-                ),
+                child: _DiffLines(path: path, lines: lines, maxLines: maxLines, style: mono),
               ),
             ),
         ],
       ),
+    );
+  }
+}
+
+/// The first [maxLines] of [lines], highlighted once for each new diff.
+class _DiffLines extends StatefulWidget {
+  const _DiffLines({
+    required this.path,
+    required this.lines,
+    required this.maxLines,
+    required this.style,
+  });
+
+  final String path;
+  final List<DiffLine> lines;
+  final int maxLines;
+  final TextStyle? style;
+
+  @override
+  State<_DiffLines> createState() => _DiffLinesState();
+}
+
+class _DiffLinesState extends State<_DiffLines> {
+  late List<List<CodeToken>> _tokens = _highlight();
+
+  @override
+  void didUpdateWidget(_DiffLines oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // The callers keep the list of a diff they have computed, so this is a new diff.
+    if (!identical(oldWidget.lines, widget.lines) ||
+        oldWidget.path != widget.path ||
+        oldWidget.maxLines != widget.maxLines) {
+      _tokens = _highlight();
+    }
+  }
+
+  /// The pieces of every shown line. The old and the new text are highlighted apart: a comment or
+  /// a string that only one of them opens must not color the other.
+  List<List<CodeToken>> _highlight() {
+    final shown = widget.lines.take(widget.maxLines).toList();
+    final language = codeLanguageOf(widget.path);
+    List<List<CodeToken>> side(DiffLineKind other) => highlightCode(
+      <String>[
+        for (final line in shown)
+          if (line.kind != other) line.text,
+      ].join('\n'),
+      language,
+    );
+    final before = side(DiffLineKind.added);
+    final after = side(DiffLineKind.removed);
+    final tokens = <List<CodeToken>>[];
+    var old = 0;
+    var current = 0;
+    for (final line in shown) {
+      // A kept line looks as it does in the new text.
+      tokens.add(line.kind == DiffLineKind.removed ? before[old] : after[current]);
+      if (line.kind != DiffLineKind.added) old++;
+      if (line.kind != DiffLineKind.removed) current++;
+    }
+    return tokens;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final style = widget.style;
+    final styles = codeThemeStyles(colors, language: codeLanguageOf(widget.path));
+    final hidden = widget.lines.length - _tokens.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        for (final (index, tokens) in _tokens.indexed)
+          ColoredBox(
+            color: switch (widget.lines[index].kind) {
+              DiffLineKind.added => colors.okSoft,
+              DiffLineKind.removed => colors.dangerSoft,
+              DiffLineKind.same => Colors.transparent,
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Text.rich(
+                TextSpan(
+                  children: <InlineSpan>[
+                    TextSpan(text: widget.lines[index].mark),
+                    TextSpan(
+                      style: TextStyle(color: colors.text),
+                      children: codeSpans(tokens, styles),
+                    ),
+                  ],
+                ),
+                style: style,
+                softWrap: false,
+              ),
+            ),
+          ),
+        if (hidden > 0)
+          Padding(
+            padding: const EdgeInsets.all(10),
+            child: Text('… $hidden', style: style),
+          ),
+      ],
     );
   }
 }

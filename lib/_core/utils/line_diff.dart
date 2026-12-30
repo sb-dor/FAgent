@@ -34,13 +34,15 @@ final class DiffLine {
   @override
   int get hashCode => Object.hash(kind, text);
 
+  /// What stands before the text in a unified diff.
+  String get mark => switch (kind) {
+    DiffLineKind.same => ' ',
+    DiffLineKind.removed => '-',
+    DiffLineKind.added => '+',
+  };
+
   @override
-  String toString() =>
-      '${switch (kind) {
-        DiffLineKind.same => ' ',
-        DiffLineKind.removed => '-',
-        DiffLineKind.added => '+',
-      }}$text';
+  String toString() => '$mark$text';
 }
 
 /// Line diff for the edit cards (LCS; agent edits are small).
