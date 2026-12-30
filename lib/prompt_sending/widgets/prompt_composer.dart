@@ -335,6 +335,10 @@ class _PromptComposerState extends State<PromptComposer> {
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
+    // ⌃Tab goes to another chat, whatever the field shows.
+    if (key == LogicalKeyboardKey.tab && HardwareKeyboard.instance.isControlPressed) {
+      return KeyEventResult.ignored;
+    }
     if (_count > 0) {
       if (key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.arrowUp) {
         _move(key == LogicalKeyboardKey.arrowDown ? 1 : -1);
