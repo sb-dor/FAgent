@@ -20,6 +20,7 @@ import 'package:flutter_code_agent/app_run/data/devices_repository.dart';
 import 'package:flutter_code_agent/app_run/data/run_config_repository.dart';
 import 'package:flutter_code_agent/app_run/data/widget_picker_repository.dart';
 import 'package:flutter_code_agent/branch_push/data/branch_push_repository.dart';
+import 'package:flutter_code_agent/change_comments/data/agent_comments_repository.dart';
 import 'package:flutter_code_agent/chat/controller/chat_queue_controller.dart';
 import 'package:flutter_code_agent/chat_fork/data/chat_fork_repository.dart';
 import 'package:flutter_code_agent/code_view/controller/code_workspace.dart';
@@ -118,6 +119,9 @@ class Dependencies {
 
   /// Copies chats.
   late final IChatForkRepository chatForkRepository;
+
+  /// What the agents say about the lines of the changes when they review them.
+  late final IAgentCommentsRepository agentCommentsRepository;
 
   /// Finds the sessions agents keep, and makes chats of them.
   late final IAgentSessionsRepository agentSessionsRepository;

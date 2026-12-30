@@ -35,7 +35,10 @@ const String appMcpInstructions =
     'To check a change in the running app (debug mode), use it: ui_elements lists what is on the '
     'screen, then tap, enter_text and scroll act on it; their answers have the errors the app hit. '
     'The user may be asked before each of them. Do only what the check needs, and never what '
-    'spends money, sends messages or deletes data unless the user asked for it.';
+    'spends money, sends messages or deletes data unless the user asked for it.\n'
+    '\n'
+    'When the user asks for a review of the changes of this chat, leave each finding at its line '
+    'with comment_on_change.';
 
 /// The app's own MCP server, which the agents of the chats connect to.
 abstract interface class IAppMcpServer {

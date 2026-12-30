@@ -26,6 +26,7 @@ import 'package:flutter_code_agent/agents/data/agent_probe.dart';
 import 'package:flutter_code_agent/agents/data/agents_repository.dart';
 import 'package:flutter_code_agent/app_hands/data/app_call_describer.dart';
 import 'package:flutter_code_agent/app_hands/data/app_hands_repository.dart';
+import 'package:flutter_code_agent/app_mcp_tools/data/comment_tool.dart';
 import 'package:flutter_code_agent/app_mcp_tools/data/hands_tools.dart';
 import 'package:flutter_code_agent/app_mcp_tools/data/run_tools.dart';
 import 'package:flutter_code_agent/app_mcp_tools/data/skill_tools.dart';
@@ -35,6 +36,7 @@ import 'package:flutter_code_agent/app_run/data/run_config_repository.dart';
 import 'package:flutter_code_agent/app_run/data/widget_picker_repository_impl.dart';
 import 'package:flutter_code_agent/app_settings/data/app_settings_repository.dart';
 import 'package:flutter_code_agent/branch_push/data/branch_push_repository.dart';
+import 'package:flutter_code_agent/change_comments/data/agent_comments_repository.dart';
 import 'package:flutter_code_agent/chat/controller/chat_queue_controller.dart';
 import 'package:flutter_code_agent/chat/data/chat_repository.dart';
 import 'package:flutter_code_agent/chat_fork/data/chat_fork_repository.dart';
@@ -404,6 +406,8 @@ final Map<String, InitializationStep> _initializationSteps = <String, Initializa
         which: dependencies.shellEnvironment.which,
         environment: dependencies.shellEnvironment.variables,
       ),
+  'Create agent comments repository': (dependencies) => dependencies.agentCommentsRepository =
+      AgentCommentsRepositoryImpl(hub: dependencies.agentHub),
   // A server that cannot start leaves the app working without its tools (a hub notice says so).
   'App MCP server': (dependencies) async {
     final database = dependencies.database;
@@ -432,6 +436,7 @@ final Map<String, InitializationStep> _initializationSteps = <String, Initializa
           )..where((project) => project.id.equals(projectId))).getSingleOrNull())?.path,
         ),
         ...handsTools(hands: dependencies.appHandsRepository, runs: runs),
+        CommentOnChangeTool(comments: dependencies.agentCommentsRepository),
       ],
       instructions: appMcpInstructions,
     );

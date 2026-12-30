@@ -317,6 +317,10 @@ void main() {
       }
     });
 
+    test('points it at the comments for a review', () {
+      expect(appMcpInstructions, contains('comment_on_change'));
+    });
+
     test('names the app Flarness, not its old name', () {
       expect(appMcpInstructions, contains('Flarness'));
       expect(appMcpInstructions, isNot(contains('Flutter Code Agent')));

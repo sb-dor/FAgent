@@ -24,6 +24,7 @@ import 'package:flutter_code_agent/app_run/data/run_config_repository.dart';
 import 'package:flutter_code_agent/app_run/data/widget_picker_repository.dart';
 import 'package:flutter_code_agent/app_settings/widgets/app_settings_config_widget.dart';
 import 'package:flutter_code_agent/branch_push/data/branch_push_repository.dart';
+import 'package:flutter_code_agent/change_comments/data/agent_comments_repository.dart';
 import 'package:flutter_code_agent/chat/controller/chat_queue_controller.dart';
 import 'package:flutter_code_agent/chat/data/chat_repository.dart';
 import 'package:flutter_code_agent/chat_fork/data/chat_fork_repository.dart';
@@ -187,6 +188,7 @@ Dependencies testDependencies({
     ..agentOptionsCatalog = AgentOptionsCatalogImpl(database: database)
     ..agentHub = hub
     ..chatForkRepository = chatForkRepository ?? MemoryChatForkRepository(database)
+    ..agentCommentsRepository = AgentCommentsRepositoryImpl(hub: hub)
     ..agentSessionsRepository = MemoryAgentSessionsRepository(database, list: agentSessions)
     ..turnRestoreRepository = turnRestoreRepository ?? MemoryTurnRestoreRepository()
     ..gitChangesRepository = gitChangesRepository ?? MemoryGitChangesRepository()
