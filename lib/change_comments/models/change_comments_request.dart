@@ -1,5 +1,4 @@
-import 'dart:math' as math;
-
+import 'package:flutter_code_agent/_core/utils/code_fence.dart';
 import 'package:flutter_code_agent/change_comments/models/change_comment.dart';
 import 'package:path/path.dart' as p;
 
@@ -22,12 +21,5 @@ String changeCommentsRequest(List<ChangeComment> comments, {required String proj
   ].join('\n\n');
 }
 
-String _written(ChangeComment comment) {
-  final code = comment.excerpt.join('\n');
-  // Longer than any fence in the code, which would end the block.
-  final longest = RegExp('`+')
-      .allMatches(code)
-      .fold(2, (most, run) => math.max(most, run[0]!.length));
-  final fence = '`' * (longest + 1);
-  return '${fence}diff\n$code\n$fence\n${comment.text}';
-}
+String _written(ChangeComment comment) =>
+    '${fencedCode(comment.excerpt.join('\n'), language: 'diff')}\n${comment.text}';
