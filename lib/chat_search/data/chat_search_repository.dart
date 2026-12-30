@@ -28,11 +28,13 @@ final class ChatSearchRepositoryImpl implements IChatSearchRepository {
     final projects = _database.projectsTable;
     final rows =
         await (_database.select(sessions).join(<Join<HasResultSet, dynamic>>[
-              innerJoin(projects, projects.id.equalsExp(sessions.projectId)),
-            ])..orderBy(<OrderingTerm>[
-              OrderingTerm.desc(sessions.updatedAt),
-              OrderingTerm.desc(sessions.id),
-            ]))
+                innerJoin(projects, projects.id.equalsExp(sessions.projectId)),
+              ])
+              ..where(sessions.sideOf.isNull())
+              ..orderBy(<OrderingTerm>[
+                OrderingTerm.desc(sessions.updatedAt),
+                OrderingTerm.desc(sessions.id),
+              ]))
             .get();
     final results = <ChatSearchResult>[];
     for (final row in rows) {
@@ -45,6 +47,7 @@ final class ChatSearchRepositoryImpl implements IChatSearchRepository {
           title: session.title,
           projectName: row.readTable(projects).name,
           updatedAt: session.updatedAt,
+          isArchived: session.archivedAt != null,
         ),
       );
       if (results.length == limit) break;

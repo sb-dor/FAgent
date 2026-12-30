@@ -229,7 +229,11 @@ class _ResultRow extends StatelessWidget {
                   style: theme.textTheme.bodyMedium,
                 ),
                 Text(
-                  '${result.projectName} · $date',
+                  <String>[
+                    result.projectName,
+                    date,
+                    if (result.isArchived) Localization.of(context).chatArchived,
+                  ].join(' · '),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),

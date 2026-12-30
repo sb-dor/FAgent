@@ -12,6 +12,7 @@ final class ChatSearchResult {
     required this.title,
     required this.projectName,
     required this.updatedAt,
+    this.isArchived = false,
   });
 
   /// `sessions.id`.
@@ -29,6 +30,9 @@ final class ChatSearchResult {
   /// When the chat last changed.
   final DateTime updatedAt;
 
+  /// The user put the chat away.
+  final bool isArchived;
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -37,8 +41,9 @@ final class ChatSearchResult {
           other.projectId == projectId &&
           other.title == title &&
           other.projectName == projectName &&
-          other.updatedAt == updatedAt;
+          other.updatedAt == updatedAt &&
+          other.isArchived == isArchived;
 
   @override
-  int get hashCode => Object.hash(sessionId, projectId, title, projectName, updatedAt);
+  int get hashCode => Object.hash(sessionId, projectId, title, projectName, updatedAt, isArchived);
 }

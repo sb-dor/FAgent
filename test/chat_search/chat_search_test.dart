@@ -66,6 +66,25 @@ void main() {
 
     setUp(() => repository = ChatSearchRepositoryImpl(database: database));
 
+    test('finds archived chats and says so, but none beside another', () async {
+      final project = await addProject('shop');
+      final kept = await addChat(project, 'cart one', minutes: 1);
+      final away = await addChat(project, 'cart two');
+      await (database.update(database.sessionsTable)..where((s) => s.id.equals(away))).write(
+        SessionsTableCompanion(archivedAt: Value<DateTime>(DateTime(2026))),
+      );
+      final side = await addChat(project, 'cart aside');
+      await (database.update(
+        database.sessionsTable,
+      )..where((s) => s.id.equals(side))).write(SessionsTableCompanion(sideOf: Value<int>(kept)));
+
+      final results = await repository.search('cart');
+      expect(results.map((it) => (it.sessionId, it.isArchived)), <(int, bool)>[
+        (kept, false),
+        (away, true),
+      ]);
+    });
+
     test('search matches titles regardless of case', () async {
       final project = await addProject('shop');
       final chat = await addChat(project, 'Экран бронирования');
