@@ -1,22 +1,11 @@
+import 'package:flutter/painting.dart';
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
+import 'package:flutter_code_agent/_core/highlight/code_language.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_highlight.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 
 void main() {
-  test('the language map picks dart, yaml, Podfile ruby, unknown plaintext', () {
-    expect(codeLanguageOf('/p/lib/main.dart'), 'dart');
-    expect(codeLanguageOf('/p/pubspec.yaml'), 'yaml');
-    expect(codeLanguageOf('/p/analysis_options.yml'), 'yaml');
-    expect(codeLanguageOf('/p/lib/l10n/app_en.arb'), 'json');
-    expect(codeLanguageOf('/p/ios/Podfile'), 'ruby');
-    expect(codeLanguageOf('/p/android/app/build.gradle.kts'), 'kotlin');
-    expect(codeLanguageOf('/p/macos/Runner/AppDelegate.SWIFT'), 'swift');
-    expect(codeLanguageOf('/p/LICENSE'), 'plaintext');
-    expect(codeLanguageOf('/p/notes.unknown'), 'plaintext');
-  });
-
-  test('every language has a highlight mode', () {
+  test('every file gets the rules of its language', () {
     for (final path in <String>['a.dart', 'a.yaml', 'Podfile', 'a.toml', 'a.html', 'x']) {
       final theme = codeHighlightTheme(AppColors.light, path);
 
@@ -24,13 +13,19 @@ void main() {
     }
   });
 
-  test('the theme uses only syntax tokens in light and dark', () {
+  test('the theme uses only color tokens in light and dark', () {
     for (final colors in <AppColors>[AppColors.light, AppColors.dark]) {
-      final allowed = <Color>{
+      final allowed = <Color?>{
+        null,
         colors.text,
+        colors.muted,
+        colors.ok,
+        colors.danger,
         colors.syntaxKeyword,
+        colors.syntaxControl,
         colors.syntaxType,
         colors.syntaxFunction,
+        colors.syntaxVariable,
         colors.syntaxString,
         colors.syntaxNumber,
         colors.syntaxComment,
@@ -44,5 +39,12 @@ void main() {
       expect(styles['comment']?.color, colors.syntaxComment);
       expect(styles.values.map((style) => style.color), everyElement(isIn(allowed)));
     }
+  });
+
+  test('no scope of the theme has a dot, which the editor would cut off', () {
+    expect(
+      codeHighlightTheme(AppColors.dark, 'a.dart').theme.keys.where((key) => key.contains('.')),
+      isEmpty,
+    );
   });
 }
