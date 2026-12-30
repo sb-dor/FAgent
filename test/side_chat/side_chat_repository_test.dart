@@ -118,6 +118,8 @@ void main() {
     await repository.close(side);
     expect((await chats()).map((row) => row.id), <int>[chat]);
     expect(queues.discarded, <int>[side]);
+    // Nor does the hub keep its history.
+    expect(hub.opened(side), isNull);
   });
 
   test('closing stops the agent first', () async {
@@ -128,7 +130,8 @@ void main() {
 
     await repository.close(side);
     await turn;
-    expect(live.status.value, SessionStatus.idle);
+    expect(live.status.value, SessionStatus.disposed);
+    expect(hub.opened(side), isNull);
     expect((await chats()).map((row) => row.id), <int>[chat]);
   });
 
@@ -138,7 +141,7 @@ void main() {
     expect((await chats()).map((row) => row.id), <int>[chat]);
   });
 
-  test('a chat is not deleted while the agent works beside it', () async {
+  test('a chat is not deleted or put away while the agent works beside it', () async {
     final sessions = SessionsRepositoryImpl(database: database, hub: hub, queuedChats: queues);
     final side = await repository.open(chat, title: 'side');
     final live = await hub.session(side);
@@ -146,6 +149,7 @@ void main() {
     await until(() => live.status.value == SessionStatus.running && !live.preparingTurn.value);
 
     await expectLater(sessions.delete(chat), throwsA(isA<ChatBusyException>()));
+    await expectLater(sessions.archive(chat), throwsA(isA<ChatBusyException>()));
     await hub.cancel(side);
     await turn;
     await sessions.delete(chat);

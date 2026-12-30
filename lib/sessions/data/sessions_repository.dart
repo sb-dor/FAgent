@@ -35,7 +35,7 @@ abstract interface class ISessionsRepository {
 
   /// Puts chat [sessionId] away, without its pin: nothing is deleted, and a message sent in it brings it back.
   ///
-  /// Throws [ChatBusyException], and changes nothing, while its agent works.
+  /// Throws [ChatBusyException], and changes nothing, while its agent works, also beside it.
   Future<void> archive(int sessionId);
 
   /// Brings chat [sessionId] back.
@@ -85,7 +85,7 @@ final class SessionsRepositoryImpl implements ISessionsRepository {
 
   @override
   Future<void> archive(int sessionId) async {
-    if (_hub.opened(sessionId)?.status.value.isBusy ?? false) throw ChatBusyException(sessionId);
+    await _withThoseBeside(sessionId);
     await _setArchived(sessionId, DateTime.now());
   }
 
@@ -100,17 +100,23 @@ final class SessionsRepositoryImpl implements ISessionsRepository {
         ),
       );
 
-  // The foreign keys cascade (`PRAGMA foreign_keys = ON`): the chat's events go with it.
-  @override
-  Future<void> delete(int sessionId) async {
+  /// Chat [sessionId] and its side chats. Throws [ChatBusyException] while an agent works in one.
+  Future<List<int>> _withThoseBeside(int sessionId) async {
     final beside = await (_database.select(
       _database.sessionsTable,
     )..where((s) => s.sideOf.equals(sessionId))).get();
-    // The side chats go with it, and their agents would write about chats that are gone.
-    final going = <int>[sessionId, for (final side in beside) side.id];
-    if (going.any((id) => _hub.opened(id)?.status.value.isBusy ?? false)) {
+    final chats = <int>[sessionId, for (final side in beside) side.id];
+    if (chats.any((id) => _hub.opened(id)?.status.value.isBusy ?? false)) {
       throw ChatBusyException(sessionId);
     }
+    return chats;
+  }
+
+  // The foreign keys cascade (`PRAGMA foreign_keys = ON`): the chat's events go with it.
+  @override
+  Future<void> delete(int sessionId) async {
+    // The side chats go with it, and their agents would write about chats that are gone.
+    final going = await _withThoseBeside(sessionId);
     await (_database.delete(_database.sessionsTable)..where((s) => s.id.equals(sessionId))).go();
     // A paused queue would otherwise stay forever and keep the quit question asking.
     going.forEach(_queuedChats.discard);
