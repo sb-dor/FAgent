@@ -7,7 +7,7 @@ Date: 2026-12-31. The next small things from Claude Code Desktop, after
 
 While Flarness is in the background its icon in the Dock shows how many chats have news. News are those
 of the sidebar's green dot. In the background the user looks at no chat, so the open one counts too;
-its mark goes away when the window comes to the front again. No chats, no badge. The switch of the
+its mark goes away when the window comes to the front again, but not a mark the user made. No chats, no badge. The switch of the
 notifications in Settings turns the badge off as well.
 
 The badge is one more method of the native code of the notifications. Archived chats do not count.
@@ -18,12 +18,10 @@ The badge is one more method of the native code of the notifications. Archived c
 pinned last first, with a pin beside the title. An archived chat loses its pin. ⌃Tab follows the order
 on screen.
 
-## Stage 3. A name for the chat from the title
-
-A click on the title of the window renames the open chat with the same dialog as the menu.
-
 ## Not taken
 
+- A click on the title of the window to rename the chat: macOS moves and zooms the window there, and the
+  sidebar renames in place.
 - The usage of the context and the tokens: Flarness has the ring under the message field.
 - Editing `CLAUDE.md` from a menu: ⌘P opens it in the Code view.
 
