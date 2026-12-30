@@ -62,6 +62,7 @@ import 'package:flutter_code_agent/sessions/controller/chat_actions_controller.d
 import 'package:flutter_code_agent/sessions/controller/sessions_controller.dart';
 import 'package:flutter_code_agent/sessions/data/sessions_repository.dart';
 import 'package:flutter_code_agent/sessions/models/chat_session.dart';
+import 'package:flutter_code_agent/side_chat/controller/side_chat_controller.dart';
 import 'package:flutter_code_agent/skills/controller/skill_library_controller.dart';
 import 'package:flutter_code_agent/workspace/controller/project_files_controller.dart';
 import 'package:flutter_code_agent/workspace/models/workspace_layout.dart';
@@ -120,6 +121,9 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
 
   /// Copies a chat; the copy opens.
   late final ChatForkController chatForkController;
+
+  /// The side questions that are open over their chats.
+  late final SideChatController sideChatController;
 
   /// Offers the app's rules to projects without `docs/rules`.
   late final ProjectRulesController projectRulesController;
@@ -244,6 +248,8 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     )..addListener(_onChatAction);
     chatForkController = ChatForkController(repository: dependencies.chatForkRepository)
       ..addListener(_onChatFork);
+    sideChatController = SideChatController(repository: dependencies.sideChatRepository)
+      ..addListener(_onSideChat);
     projectRulesController = ProjectRulesController(repository: dependencies.projectRulesRepository)
       ..addListener(_onProjectRules);
     agentsController = AgentsController(repository: dependencies.agentsRepository)..watch();
@@ -400,6 +406,9 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
       ..dispose();
     chatForkController
       ..removeListener(_onChatFork)
+      ..dispose();
+    sideChatController
+      ..removeListener(_onSideChat)
       ..dispose();
     projectRulesController
       ..removeListener(_onProjectRules)
@@ -1146,6 +1155,45 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
       case ChatFork$ErrorState(:final error):
         _showMessage(errorText(Localization.of(context), error));
       default:
+        break;
+    }
+  }
+
+  /// Opens a side question over the open chat, or closes the one that is there.
+  void toggleSideChat() {
+    final chat = _chats.where((chat) => chat.id == dataController.sessionId).firstOrNull;
+    if (chat == null || dataController.view != WorkspaceView.chat) return;
+    if (!sideChatController.state.chats.containsKey(chat.id)) return openSideChat(chat);
+    closeSideChat(chat.id);
+  }
+
+  /// Opens [chat] with a side question over it: a copy that knows the chat and that no list shows.
+  void openSideChat(ChatSession chat) {
+    final localization = Localization.of(context);
+    if (!canFork(chat)) return _showMessage(localization.sideChatUnavailable);
+    openChat(chat.projectId, chat.id);
+    sideChatController.open(
+      chat.id,
+      title: localization.sideChatTitle(
+        chat.title.isEmpty ? localization.untitledChat : chat.title,
+      ),
+    );
+  }
+
+  /// Closes the side question over chat [sessionId]; the caret goes back to the chat.
+  void closeSideChat(int sessionId) {
+    sideChatController.close(sessionId);
+    dataController.chatHandle.value?.focusComposer();
+  }
+
+  void _onSideChat() {
+    switch (sideChatController.state) {
+      case SideChat$KeptState(:final of, :final sessionId):
+        final chat = _chats.where((chat) => chat.id == of).firstOrNull;
+        if (chat != null) openChat(chat.projectId, sessionId);
+      case SideChat$ErrorState(:final error):
+        _showMessage(errorText(Localization.of(context), error));
+      case SideChat$IdleState() || SideChat$OpeningState():
         break;
     }
   }

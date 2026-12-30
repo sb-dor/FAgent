@@ -2,12 +2,15 @@ import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
 import 'package:flutter_code_agent/_core/widget/pane_divider.dart';
 import 'package:flutter_code_agent/_core/widget/segmented_control.dart';
+import 'package:flutter_code_agent/chat/models/chat_handle.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_config_widget.dart';
 import 'package:flutter_code_agent/code_view/controller/code_workspace.dart';
 import 'package:flutter_code_agent/code_view/models/code_view_state.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_view.dart';
 import 'package:flutter_code_agent/projects/controller/projects_controller.dart';
 import 'package:flutter_code_agent/projects/models/project.dart';
+import 'package:flutter_code_agent/side_chat/controller/side_chat_controller.dart';
+import 'package:flutter_code_agent/side_chat/widgets/side_chat_panel.dart';
 import 'package:flutter_code_agent/skills/controller/skill_library_controller.dart';
 import 'package:flutter_code_agent/skills/models/chat_skills.dart';
 import 'package:flutter_code_agent/workspace/models/workspace_layout.dart';
@@ -263,6 +266,51 @@ class _WorkspaceChatAreaState extends State<WorkspaceChatArea> {
             : Localization.of(context).chatPlaceholder,
       );
     }
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        _buildOpenChat(project, sessionId),
+        ListenableBuilder(
+          listenable: _scope.sideChatController,
+          builder: (context, _) => _buildSideChat(project, sessionId),
+        ),
+      ],
+    );
+  }
+
+  /// The side question over chat [sessionId], if there is one.
+  Widget _buildSideChat(Project project, int sessionId) {
+    final state = _scope.sideChatController.state;
+    final sideId = state.chats[sessionId];
+    if (sideId == null && !(state is SideChat$OpeningState && state.of == sessionId)) {
+      return const SizedBox.shrink();
+    }
+    return SideChatPanel(
+      onKeep: () => _scope.sideChatController.keep(sessionId),
+      onClose: () => _scope.closeSideChat(sessionId),
+      chat: sideId == null
+          ? null
+          : ChatConfigWidget(
+              key: ValueKey<int>(sideId),
+              sessionId: sideId,
+              project: project,
+              onHandle: (handle) => _onSideHandle(sideId, handle),
+              onOpenChange: _scope.openChange,
+              runContext: _scope.runLink.mentions,
+            ),
+    );
+  }
+
+  /// The side chat that has had the caret.
+  int? _focusedSide;
+
+  void _onSideHandle(int sideId, ChatHandle handle) {
+    if (_focusedSide == sideId) return;
+    _focusedSide = sideId;
+    handle.focusComposer();
+  }
+
+  Widget _buildOpenChat(Project project, int sessionId) {
     return ListenableBuilder(
       // The devices too: what `/run` can do changes when the chosen emulator has booted without the
       // run changing.

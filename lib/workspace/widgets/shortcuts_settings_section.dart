@@ -19,6 +19,7 @@ class ShortcutsSettingsSection extends StatelessWidget {
       (localization.shortcutNewChat, '⌘N'),
       (localization.shortcutSearchChats, '⌘K'),
       (localization.shortcutNextChat, '⌃Tab / ⇧⌃Tab'),
+      (localization.sideChat, '⌘;'),
       (localization.codeViewChat, '⌘1'),
       (localization.codeViewBoth, '⌘2'),
       (localization.codeViewCode, '⌘3'),

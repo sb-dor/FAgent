@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 /// {@template workspace_shortcuts}
 /// Window shortcuts: ⌘N starts a chat, ⌘K searches the chats, ⌃Tab and ⇧⌃Tab open the next and the
 /// previous one of the sidebar, ⌘1, ⌘2 and ⌘3 show the chat, both or the code, ⌘P opens a file by name while the code is shown, ⌘\ toggles the sidebar, ⌘J the right
-/// pane, ⌘, opens Settings and ⌘/ its list of keys, ⇧⌘M and ⇧⌘I open the menus of the mode and the
+/// pane, ⌘; opens or closes a side question over the chat, ⌘, opens Settings and ⌘/ its list of keys, ⇧⌘M and ⇧⌘I open the menus of the mode and the
 /// model of the chat, ⌘R hot reloads and ⇧⌘R hot restarts the running app (they do nothing
 /// while it is not running), and Esc leaves Skills or Settings for the chat.
 ///
@@ -55,6 +55,7 @@ class WorkspaceShortcuts extends StatelessWidget {
               scope.dataController.chatHandle.value?.openModeMenu?.call(),
           const SingleActivator(LogicalKeyboardKey.keyI, meta: true, shift: true): () =>
               scope.dataController.chatHandle.value?.openModelMenu?.call(),
+          const SingleActivator(LogicalKeyboardKey.semicolon, meta: true): scope.toggleSideChat,
           if (scope.dataController.view != WorkspaceView.chat)
             const SingleActivator(LogicalKeyboardKey.escape): scope.dataController.backToChat,
         },
