@@ -119,6 +119,35 @@ void main() {
       });
     }
 
+    screenshot('review.png: comments on the lines of a change', (tester) async {
+      final dependencies = _dependencies();
+      final seeded = await _seedProjects(tester, dependencies, rightPaneWidth: 520);
+      await _seedChat(tester, dependencies, seeded.chat);
+      await _pumpWorkspace(tester, dependencies);
+      await _openChat(tester, seeded);
+      await _collapseToolCalls(tester);
+      final workspace = _workspace(tester)..openChange('$_shopRoot/$_screenFile');
+      await _settle(tester);
+      final mouse = await tester.createGesture(kind: ui.PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      Future<void> comment(String line, String text) async {
+        final target = find.textContaining(line).last;
+        await tester.ensureVisible(target);
+        await mouse.moveTo(tester.getCenter(target));
+        await tester.pump();
+        await tester.tap(find.byIcon(Icons.add_comment));
+        workspace.changeComments.of(seeded.chat).field.text = text;
+        await tester.pump();
+      }
+
+      await comment('onRefresh:', 'Name it reload, like the other controllers do.');
+      await comment('RefreshIndicator(', 'Give it the accent color of the app.');
+      workspace.changeComments.of(seeded.chat).submit();
+      await _settle(tester);
+      await _capture(tester, 'review');
+      await disposeTestApp(tester, dependencies);
+    });
+
     screenshot('run.png: the Run tab with a running app, its logs and a picked widget', (
       tester,
     ) async {
