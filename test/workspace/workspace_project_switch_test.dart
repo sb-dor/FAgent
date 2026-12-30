@@ -160,6 +160,22 @@ void main() {
     await disposeTestApp(tester, dependencies);
   });
 
+  testWidgets('a chat put away is not the newest one of its project', (tester) async {
+    final workspace = await pump(tester);
+    final sessions = dependencies.database.sessionsTable;
+    await tester.runAsync(
+      () => (dependencies.database.update(sessions)..where((s) => s.id.equals(secondNew))).write(
+        SessionsTableCompanion(archivedAt: Value<DateTime?>(DateTime(2026))),
+      ),
+    );
+    await settle(tester);
+
+    await tester.tap(find.text('beta'));
+    await settle(tester);
+    expect(workspace.dataController.sessionId, secondOld);
+    await disposeTestApp(tester, dependencies);
+  });
+
   testWidgets('clicking a project name in Code shows its files', (tester) async {
     final workspace = await pump(tester);
     await code(tester);

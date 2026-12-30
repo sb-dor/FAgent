@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_code_agent/_core/acp/agent_hub_types.dart';
 import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_config_widget.dart';
+import 'package:flutter_code_agent/code_view/models/code_view_state.dart';
 import 'package:flutter_code_agent/initialization/models/dependencies.dart';
 import 'package:flutter_code_agent/side_chat/widgets/side_chat_panel.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_chat_tile.dart';
@@ -99,6 +100,20 @@ void main() {
     await press(tester);
     expect(find.byType(SideChatPanel), findsNothing);
     expect(await rows(tester), hasLength(2));
+    await disposeTestApp(tester, dependencies);
+  });
+
+  testWidgets('⌘; over the code shows the chat with its side question again', (tester) async {
+    await pump(tester);
+    await press(tester);
+    final side = shownBeside(tester);
+    final tabs = scopeOf(tester).codeWorkspace!.tabs..setMode(CodeViewMode.code);
+    await settle(tester);
+
+    await press(tester);
+    expect(tabs.mode, isNot(CodeViewMode.code));
+    expect(shownBeside(tester), side);
+    expect(await rows(tester), hasLength(3));
     await disposeTestApp(tester, dependencies);
   });
 

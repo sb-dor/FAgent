@@ -729,7 +729,7 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
   }
 
   /// The sidebar's project name was pressed: its group opens and it is selected; unless only the
-  /// code is shown, its newest chat opens, which may work in a copy.
+  /// code is shown, its newest chat opens, which may work in a copy; one put away stays there.
   void selectProjectFromSidebar(int projectId) {
     if (dataController.collapsedProjects.contains(projectId)) {
       dataController.toggleCollapsed(projectId);
@@ -739,7 +739,12 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     dataController.selectProject(projectId);
     if (codeWorkspace?.tabs.mode == CodeViewMode.code) return;
     final newest =
-        (_chats.where((chat) => projectsController.projectOf(chat.projectId) == projectId).toList()
+        (_chats
+                .where(
+                  (chat) =>
+                      !chat.isArchived && projectsController.projectOf(chat.projectId) == projectId,
+                )
+                .toList()
               ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt)))
             .firstOrNull;
     if (newest != null) dataController.selectSession(newest.id);
@@ -967,6 +972,7 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
   /// Shows the feeds the next way ([FeedView]) and says which it is.
   void showNextFeedView() {
     if (dataController.view != WorkspaceView.chat || dataController.sessionId == null) return;
+    if (codeWorkspace?.tabs.mode == CodeViewMode.code) return;
     final localization = Localization.of(context);
     final view = settingsController.settings.feedView.next;
     settingsController.update((settings) => settings.copyWith(feedView: view));
@@ -1231,11 +1237,13 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     }
   }
 
-  /// Opens a side question over the open chat, or closes the one that is there.
+  /// Opens a side question over the open chat, or closes the one that is there. One the user does
+  /// not see, because only the code is shown, is shown first.
   void toggleSideChat() {
     final chat = _chats.where((chat) => chat.id == dataController.sessionId).firstOrNull;
     if (chat == null || dataController.view != WorkspaceView.chat) return;
     if (!sideChatController.state.chats.containsKey(chat.id)) return openSideChat(chat);
+    if (codeWorkspace?.tabs.mode == CodeViewMode.code) return openChat(chat.projectId, chat.id);
     closeSideChat(chat.id);
   }
 

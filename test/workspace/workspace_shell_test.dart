@@ -7,6 +7,7 @@ import 'package:flutter_code_agent/app_settings/controller/app_settings_controll
 import 'package:flutter_code_agent/app_settings/data/app_settings_repository.dart';
 import 'package:flutter_code_agent/app_settings/models/app_settings.dart';
 import 'package:flutter_code_agent/app_settings/widgets/app_settings_config_widget.dart';
+import 'package:flutter_code_agent/code_view/models/code_view_state.dart';
 import 'package:flutter_code_agent/initialization/models/dependencies.dart';
 import 'package:flutter_code_agent/prompt_sending/widgets/prompt_composer.dart';
 import 'package:flutter_code_agent/workspace/widgets/controllers/workspace_data_controller.dart';
@@ -271,6 +272,19 @@ void main() {
     await press();
     expect(settingsOf(tester).settings.feedView, FeedView.answers);
     expect(find.text('Feed: Only the answers'), findsOneWidget);
+
+    // There is no feed over the code either.
+    final tabs = tester
+        .state<WorkspaceConfigWidgetState>(find.byType(WorkspaceConfigWidget))
+        .codeWorkspace!
+        .tabs;
+    final mode = tabs.mode;
+    tabs.setMode(CodeViewMode.code);
+    await settle(tester);
+    await press();
+    expect(settingsOf(tester).settings.feedView, FeedView.answers);
+    tabs.setMode(mode);
+    await settle(tester);
 
     // There is no feed on Settings.
     await pressWithMeta(tester, LogicalKeyboardKey.comma);
