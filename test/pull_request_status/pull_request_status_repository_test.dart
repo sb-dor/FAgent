@@ -38,7 +38,7 @@ void main() {
     );
     repository = PullRequestStatusRepositoryImpl(operations: operations);
     gh(
-      r'''echo '{"number":12,"title":"Cart","url":"https://github.com/a/b/pull/12","state":"OPEN","headRefName":"feature","statusCheckRollup":[]}' ''',
+      '''echo '{"number":12,"title":"Cart","url":"https://github.com/a/b/pull/12","state":"OPEN","headRefName":"feature","statusCheckRollup":[]}' ''',
     );
   });
   tearDown(() async {
@@ -90,7 +90,7 @@ void main() {
   });
 
   test('no request is no error', () async {
-    gh('echo "no pull requests found for branch \\"feature\\"" >&2; exit 1');
+    gh(r'echo "no pull requests found for branch \"feature\"" >&2; exit 1');
     expect(await repository.find(changes()), isNull);
   });
 
