@@ -573,8 +573,12 @@ Dependencies _dependencies({
     projectCreationRepository: MemoryProjectCreationRepository(parent: '/Users/dev/StudioProjects'),
     flutterSdkRepository: FlutterSdkRepositoryImpl(
       which: (_) => '/Users/dev/development/flutter/bin/flutter',
-      runProcess: (executable, arguments, {environment}) async =>
-          io.ProcessResult(1, 0, '{"frameworkVersion":"3.47.9","channel":"stable"}', ''),
+      runProcess: (executable, arguments, {environment}) async => io.ProcessResult(
+        1,
+        0,
+        '{"frameworkVersion":"3.50.4","channel":"stable","dartSdkVersion":"3.14.4"}',
+        '',
+      ),
     ),
   );
 }
