@@ -109,8 +109,8 @@ Under the branch in Changes, once the branch has an open pull request:
 - ↑ in the empty field puts in the last message sent in this chat, ↑ again the one before; ↓ goes back, and
   after the newest the field is empty again. Once the text is edited, ↑ and ↓ move the caret as usual.
 - The list of suggestions and a waiting question keep their arrows.
-- ⇧⌘M, ⇧⌘I and ⇧⌘E open the menus of the mode, the model and the effort; a chat without such a setting
-  does nothing. ⌘/ opens the list of keys in Settings.
+- ⇧⌘M opens the menu of the mode, ⇧⌘I the one of the model, which has the effort in it; nothing happens in
+  a chat without such a setting. ⌘/ opens the list of keys in Settings.
 
 ## Stage 6. A review at the lines
 

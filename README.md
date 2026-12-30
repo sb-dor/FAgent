@@ -105,7 +105,8 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
   stopped. A click opens its chat.
 - Mention files with `@`, drop files and images into the chat, queue the next message with ⌘↵ while
   the agent is still working, stop a turn. **Send now** on a queued message puts it into the running
-  turn: the agent interrupts its answer for it (Claude Code and Codex).
+  turn: the agent interrupts its answer for it (Claude Code and Codex). ↑ in the empty field brings back the
+  messages sent before; ⇧⌘M and ⇧⌘I open the menus of the mode and the model, ⌘/ lists the keys.
 - **Subagents** of Claude Code take one row each, with their state and number of steps; a click shows what
   they did.
 - **The next message, suggested** by Claude Code after its answer: gray in the empty field, Tab takes it.
