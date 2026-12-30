@@ -15,6 +15,7 @@ class BranchBar extends StatelessWidget {
     required this.onRefresh,
     required this.onPush,
     required this.onPullRequest,
+    this.isProposed = false,
     super.key,
   });
 
@@ -30,8 +31,12 @@ class BranchBar extends StatelessWidget {
   /// Asks before the pull request; `null` while something else runs.
   final VoidCallback? onPullRequest;
 
+  /// The branch has an open pull request already: a push is all it needs.
+  final bool isProposed;
+
   @override
   Widget build(BuildContext context) {
+    final canPropose = changes.canPropose && !isProposed;
     final localization = Localization.of(context);
     final colors = context.colors;
     final small = Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.muted);
@@ -69,7 +74,7 @@ class BranchBar extends StatelessWidget {
             ),
           ],
         ),
-        if (remote != null && branch != null || changes.canPropose)
+        if (remote != null && branch != null || canPropose)
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Wrap(
@@ -87,7 +92,7 @@ class BranchBar extends StatelessWidget {
                       onPressed: changes.canPush ? onPush : null,
                     ),
                   ),
-                if (changes.canPropose)
+                if (canPropose)
                   CompactButton(
                     icon: Icons.call_merge,
                     label: localization.pullRequestAction,

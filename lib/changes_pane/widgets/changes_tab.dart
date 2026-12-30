@@ -15,10 +15,15 @@ import 'package:flutter_code_agent/commit_creation/widgets/controllers/commit_dr
 import 'package:flutter_code_agent/git_changes/controller/git_changes_controller.dart';
 import 'package:flutter_code_agent/git_changes/models/git_changes.dart';
 import 'package:flutter_code_agent/git_changes/models/git_file.dart';
+import 'package:flutter_code_agent/initialization/models/dependencies.dart';
 import 'package:flutter_code_agent/project_copy_merge/widgets/copy_merge_bar.dart';
 import 'package:flutter_code_agent/projects/models/project.dart';
 import 'package:flutter_code_agent/pull_request/widgets/pull_request_dialog.dart';
+import 'package:flutter_code_agent/pull_request_status/controller/check_fix_controller.dart';
+import 'package:flutter_code_agent/pull_request_status/models/pull_request_status.dart';
+import 'package:flutter_code_agent/pull_request_status/widgets/pull_request_card.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_config_widget.dart';
+import 'package:l/l.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
@@ -47,6 +52,8 @@ class _ChangesTabState extends State<ChangesTab> {
       _scope.dataController,
       _scope.gitChangesController,
       _scope.commitController,
+      _scope.pullRequestStatusController,
+      _scope.checkFixController,
     ]),
     builder: (context, _) {
       final project = _scope.selectedProject;
@@ -165,6 +172,7 @@ class _ChangesTabState extends State<ChangesTab> {
   }) {
     final commitState = _scope.gitLink.commitStateOf(draft);
     final isCommitting = commitState is Commit$InProgressState;
+    final request = _scope.pullRequestStatusController.status;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -181,12 +189,48 @@ class _ChangesTabState extends State<ChangesTab> {
         ],
         BranchBar(
           changes: changes,
-          onRefresh: _scope.gitLink.refresh,
+          onRefresh: _refresh,
+          isProposed: request?.state == PullRequestState.open,
           onPush: isCommitting ? null : () => _push(changes),
           onPullRequest: isCommitting ? null : () => _propose(changes),
         ),
+        if (request != null) ...<Widget>[const SizedBox(height: 8), _pullRequest(request, changes)],
       ],
     );
+  }
+
+  Widget _pullRequest(PullRequestStatus request, GitChanges changes) {
+    final chat = _scope.dataController.chatHandle.value;
+    return PullRequestCard(
+      key: ValueKey<Uri>(request.url),
+      status: request,
+      onOpen: (page) => _open(page).ignore(),
+      preparing: switch (_scope.checkFixController.state) {
+        CheckFix$InProgressState(:final check) => check,
+        _ => null,
+      },
+      onFix: chat == null
+          ? null
+          : (check) => _scope.checkFixController.prepare(
+              changes,
+              check,
+              number: request.number,
+              sessionId: chat.sessionId,
+            ),
+    );
+  }
+
+  Future<void> _open(Uri page) async {
+    try {
+      await Dependencies.of(context).openUrl(page);
+    } on Object catch (error, stackTrace) {
+      l.w('Could not open the page of the pull request: $error', stackTrace);
+    }
+  }
+
+  void _refresh() {
+    _scope.gitLink.refresh();
+    _scope.pullRequestLink.refresh();
   }
 
   Future<void> _push(GitChanges changes) async {
@@ -197,7 +241,7 @@ class _ChangesTabState extends State<ChangesTab> {
   Future<void> _propose(GitChanges changes) async {
     await PullRequestDialog.show(context, changes);
     // Even without a pull request the branch may be another one, or pushed.
-    if (mounted) _scope.gitLink.refresh();
+    if (mounted) _refresh();
   }
 
   Widget _commit(
