@@ -335,11 +335,8 @@ final Map<String, InitializationStep> _initializationSteps = <String, Initializa
   ),
   'Create chat fork repository': (dependencies) => dependencies.chatForkRepository =
       ChatForkRepositoryImpl(database: dependencies.database, hub: dependencies.agentHub),
-  'Create agent sessions repository': (dependencies) =>
-      dependencies.agentSessionsRepository = AgentSessionsRepositoryImpl(
-        database: dependencies.database,
-        hub: dependencies.agentHub,
-      ),
+  'Create agent sessions repository': (dependencies) => dependencies.agentSessionsRepository =
+      AgentSessionsRepositoryImpl(database: dependencies.database, hub: dependencies.agentHub),
   // After the code views: a project with unsaved files is left alone.
   'Create turn restore repository': (dependencies) =>
       dependencies.turnRestoreRepository = TurnRestoreRepositoryImpl(
