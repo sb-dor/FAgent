@@ -36,18 +36,22 @@ final class ShellCommandController extends StateController<ShellCommandState>
   bool _isStopped = false;
 
   /// Runs [command] in [folder].
-  void run(String command, {required String folder}) => handle(() async {
-    _isStopped = false;
-    setState(ShellCommandState.inProgress(command));
-    final run = _run = await _repository.start(command, folder: folder);
-    // Stopped, or the chat closed, while it was being started.
-    if (_isStopped || isDisposed) run.stop().ignore();
-    try {
-      setState(ShellCommandState.completed(await run.result));
-    } finally {
+  void run(String command, {required String folder}) => handle(
+    () async {
+      _isStopped = false;
+      setState(ShellCommandState.inProgress(command));
+      final run = _run = await _repository.start(command, folder: folder);
+      // Stopped, or the chat closed, while it was being started.
+      if (_isStopped || isDisposed) run.stop().ignore();
+      final result = await run.result;
       _run = null;
-    }
-  }, error: (error, stackTrace) async => setState(ShellCommandState.error(command, error)));
+      setState(ShellCommandState.completed(result));
+    },
+    error: (error, stackTrace) async {
+      _run = null;
+      setState(ShellCommandState.error(command, error));
+    },
+  );
 
   /// Ends the running command; what it printed so far is its result.
   void stop() {
