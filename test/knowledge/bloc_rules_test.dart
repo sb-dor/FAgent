@@ -3,8 +3,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
-/// The rules about where a bloc lives: a widget has the bloc in a field and passes it on, and no
-/// example teaches a provider.
+/// The rules about where a bloc lives: a widget has the bloc in a field and passes it on, and a
+/// provider only hands a screen's own blocs to the widgets below it.
 void main() {
   final rules = <String, String>{
     for (final file in Directory('assets/knowledge/rules').listSync().whereType<File>())
@@ -17,12 +17,21 @@ void main() {
         (name, match[1]!),
   ];
 
-  test('no example puts a bloc in a provider or reads one from it', () {
-    final provider = RegExp(r'BlocProvider|RepositoryProvider|context\.(?:read|watch|select)\b');
+  test('a provider of an example only passes on a bloc its widget created', () {
+    // `BlocProvider(create: ...)` and `BlocProvider<X>(...)`: a second owner of the bloc.
+    final owner = RegExp(
+      r'\bBlocProvider(?!\.value\()|RepositoryProvider|context\.(?:watch|select)\b',
+    );
     expect(<String>[
       for (final (name, block) in blocks)
-        for (final match in provider.allMatches(block)) '$name.md: ${match[0]}',
+        for (final match in owner.allMatches(block)) '$name.md: ${match[0]}',
     ], isEmpty);
+    for (final (name, block) in blocks.where((block) => block.$2.contains('BlocProvider'))) {
+      expect(block, isNot(contains('MaterialApp')), reason: '$name.md: $block');
+      for (final match in RegExp(r'BlocProvider\.value\(value: (\w+)').allMatches(block)) {
+        expect(block, contains('${match[1]}.close();'), reason: '$name.md: $block');
+      }
+    }
   });
 
   test('every bloc widget of an example names its types and its bloc', () {
@@ -40,6 +49,7 @@ void main() {
   test('bloc.md says where a bloc lives', () {
     final bloc = rules['bloc']!;
     expect(bloc, contains('## Where a bloc lives'));
+    expect(bloc, contains('## Several blocs in one screen'));
     expect(bloc, contains('late final _settingsBloc = Dependencies.of(context).settingsBloc;'));
     expect(bloc, contains('_productsBloc.close();'));
   });

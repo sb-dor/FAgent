@@ -1,6 +1,6 @@
 ---
 name: bloc
-description: "Blocs with package:bloc: one file per bloc, one sealed event and one on<> with a switch, the global sequential queue, the four states that all carry data, errors through addError and BlocObserver, where a bloc lives (Dependencies or a State, never a BlocProvider), coordination in widgets, and testing states."
+description: "Blocs with package:bloc: one file per bloc, one sealed event and one on<> with a switch, the global sequential queue, the four states that all carry data, errors through addError and BlocObserver, where a bloc lives (Dependencies or a State) and when a BlocProvider is fine, coordination in widgets, and testing states."
 ---
 
 # Bloc
@@ -61,10 +61,12 @@ below.
 - A bloc does not `add` events to itself to chain work: an added event goes to the end of the
   queue. Do both steps in one handler. The exception is a stream the bloc subscribed to: see
   "Streams in a bloc".
-- No `BlocProvider`, `MultiBlocProvider` or `RepositoryProvider`, not above `MaterialApp` and not
-  on a screen, and so no `context.read`, `context.watch` or `context.select` of a bloc. A widget
-  keeps the bloc in a field of its `State`, adds events through the field and passes it to the
-  bloc widgets: `BlocBuilder<XBloc, XState>(bloc: _xBloc, ...)`. See "Where a bloc lives".
+- A widget keeps the bloc in a field of its `State`, adds events through the field and passes it to
+  the bloc widgets: `BlocBuilder<XBloc, XState>(bloc: _xBloc, ...)`. See "Where a bloc lives".
+- No `BlocProvider` or `MultiBlocProvider` above `MaterialApp`: those blocs are in `Dependencies`
+  already. Inside a screen they are fine: the `StatefulWidget` that created the blocs gives them to
+  the widgets below with `BlocProvider.value`, or with one `MultiBlocProvider` when there are
+  several. Never `BlocProvider(create: ...)`. See "Several blocs in one screen".
 - A bloc that lives on every screen for as long as the app does (settings, authentication) is
   built at startup and kept in `Dependencies`. A widget takes it from there,
   `late final _settingsBloc = Dependencies.of(context).settingsBloc;`, and never closes it.
@@ -421,7 +423,7 @@ There are two places, and the question that picks one is: does it live on every 
 | The bloc | Created | A widget gets it | Closed |
 | --- | --- | --- | --- |
 | Lives on every screen, for as long as the app does (settings, authentication) | An initialization step, kept in `Dependencies` | `Dependencies.of(context).settingsBloc` | With the dependencies, never by a widget |
-| Everything else (a list, a form, a deletion) | `initState` of the `StatefulWidget` that needs it | Its own field; widgets below get it through the constructor or the config widget's scope | `dispose` of the same `State` |
+| Everything else (a list, a form, a deletion) | `initState` of the `StatefulWidget` that needs it | Its own field; widgets below get it through the constructor, or `BlocProvider.value` inside the screen | `dispose` of the same `State` |
 
 `Dependencies` is above `MaterialApp`, so every page and dialog reaches an app-wide bloc through
 it. A `MultiBlocProvider` there repeats the same list of objects and gives nothing new:
@@ -498,11 +500,66 @@ class _ProductsConfigWidgetState extends State<ProductsConfigWidget> {
 
 - The bloc is built synchronously and starts loading at once; the screen never waits for it.
 - Every bloc the widget created is closed in `dispose`, right away (no `Future.delayed`).
-- A widget one or two levels below gets the bloc through its constructor. When many widgets of the
-  feature need it, the config widget exposes itself with `ProductsConfigInhWidget.of(context)`, as
-  in "Feature level: config widgets" of `docs/rules/dependencies.md`; not with a `BlocProvider`.
+- A widget one or two levels below gets the bloc through its constructor. For more widgets, or more
+  blocs, see "Several blocs in one screen".
 - A modal route's bloc is built where the route opens and closed when it closes:
   `showSearch(...).whenComplete(bloc.close).ignore();`.
+
+## Several blocs in one screen
+
+A screen that creates several blocs does not pass each one through every constructor. It gives them
+to its subtree with one `MultiBlocProvider` (with one bloc, `BlocProvider.value`):
+
+```dart
+class _OrderConfigWidgetState extends State<OrderConfigWidget> {
+  late final OrderBloc _orderBloc;
+  late final CustomersBloc _customersBloc;
+
+  @override
+  void initState() {
+    super.initState();
+    final dependencies = Dependencies.of(context);
+    _orderBloc = OrderBloc(repository: dependencies.orderRepository);
+    _customersBloc = CustomersBloc(repository: dependencies.customersRepository)
+      ..add(const CustomersEvent.load());
+  }
+
+  @override
+  void dispose() {
+    _orderBloc.close();
+    _customersBloc.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => MultiBlocProvider(
+    providers: [
+      BlocProvider.value(value: _orderBloc),
+      BlocProvider.value(value: _customersBloc),
+    ],
+    child: const OrderScreen(),
+  );
+}
+```
+
+A widget below takes the bloc into a field once and goes on as with any other bloc:
+
+```dart
+late final _orderBloc = context.read<OrderBloc>();
+```
+
+- Only the blocs this widget created go into the providers. An app-wide one is read from
+  `Dependencies`, on this screen too.
+- Always `.value`, with the bloc built in `initState` and closed in `dispose`. `.value` closes
+  nothing. `BlocProvider(create: ...)` would build the bloc late, on its first read, and make a
+  second owner that closes it.
+- `context.read` in a `late final` field, not in `build`; no `context.watch`, it rebuilds the whole
+  widget on every state.
+- A dialog or a sheet opened from the screen does not see its providers: take the bloc before
+  `showDialog` and pass it to the dialog's constructor.
+- The config widget's own scope, `OrderConfigInhWidget.of(context)`, does the same and also carries
+  what is not a bloc (a `ChangeNotifier` data controller); see "Feature level: config widgets" in
+  `docs/rules/dependencies.md`. Use one of the two in a feature, not both.
 
 ## Consuming a bloc in widgets
 
@@ -528,8 +585,8 @@ BlocConsumer<ProductsBloc, ProductsState>(
 )
 ```
 
-- Never leave `bloc:` out: the widget then looks for a `BlocProvider`, there is none, and it throws
-  `ProviderNotFoundException` when the screen opens.
+- Never leave `bloc:` out: the widget then looks for a `BlocProvider`, and where there is none (an
+  app-wide bloc, a dialog) it throws `ProviderNotFoundException` when the screen opens.
 - Write both types, `<ProductsBloc, ProductsState>`. Dart takes only the bloc's type from `bloc:`;
   without them `state` is `Object?` or `dynamic`, and the code does not compile or loses its
   checks.

@@ -76,7 +76,8 @@ startup, in the steps of `initialize_dependencies.dart`, and handed down through
   static `of(context)` on the public widget. `of` reads with `getInheritedWidgetOfExactType` (no
   rebuild); offer `of(context, listen: true)` with `dependOnInheritedWidgetOfExactType` only for a
   value whose change must rebuild the reader, and then `updateShouldNotify` returns `true` when it
-  changed. The config widgets below are such scopes.
+  changed. The config widgets below are such scopes. The exception is a project on `flutter_bloc`,
+  where a screen may give its own blocs to its subtree with `BlocProvider.value`.
 - A scope whose readers must rebuild when a `Listenable` notifies is an `InheritedNotifier`: it is
   what `provider` does for a `ChangeNotifier`, without the package. Using a `ChangeNotifier` does
   not mean using `provider`.
