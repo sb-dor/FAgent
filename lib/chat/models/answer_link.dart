@@ -26,11 +26,12 @@ sealed class AnswerLink {
         if (url == null || url.host.isNotEmpty) return null;
         path = _decoded(url.path);
       case null:
-        path = _decoded(target);
+        // A heading of the file.
+        path = _decoded(target.split('#').first);
       default:
         return null;
     }
-    if (path.isEmpty || path.startsWith('#')) return null;
+    if (path.isEmpty) return null;
     final file = p.normalize(p.join(projectRoot, path));
     return p.isWithin(projectRoot, file) ? FileLink(file, line: line) : null;
   }

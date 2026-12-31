@@ -2,6 +2,12 @@ import 'package:flutter_code_agent/chat/models/answer_link.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('a heading of a file is the file', () {
+    final link = AnswerLink.parse('README.md#setup', projectRoot: '/p')! as FileLink;
+    expect((link.path, link.line), ('/p/README.md', null));
+    expect(AnswerLink.parse('#setup', projectRoot: '/p'), isNull);
+  });
+
   (String, int?)? file(String href) => switch (AnswerLink.parse(href, projectRoot: '/work/shop')) {
     FileLink(:final path, :final line) => (path, line),
     _ => null,
