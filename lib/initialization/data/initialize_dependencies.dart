@@ -70,6 +70,7 @@ import 'package:flutter_code_agent/prompt_sending/data/prompt_sending_repository
 import 'package:flutter_code_agent/pull_request/data/pull_request_repository.dart';
 import 'package:flutter_code_agent/pull_request_status/data/pull_request_status_repository.dart';
 import 'package:flutter_code_agent/session_context/data/session_context_repository.dart';
+import 'package:flutter_code_agent/shell_command/controller/shell_command_registry.dart';
 import 'package:flutter_code_agent/shell_command/data/shell_command_repository.dart';
 import 'package:flutter_code_agent/side_chat/data/side_chat_repository.dart';
 import 'package:flutter_code_agent/skills/data/builtin_knowledge.dart';
@@ -191,8 +192,12 @@ final Map<String, InitializationStep> _initializationSteps = <String, Initializa
       ),
   'Resolve shell environment': (dependencies) async =>
       dependencies.shellEnvironment = await ShellEnvironment.resolve(),
-  'Create shell command repository': (dependencies) => dependencies.shellCommandRepository =
-      ShellCommandRepositoryImpl(environment: dependencies.shellEnvironment),
+  'Create shell command repository': (dependencies) {
+    final repository = ShellCommandRepositoryImpl(environment: dependencies.shellEnvironment);
+    dependencies
+      ..shellCommandRepository = repository
+      ..shellCommands = ShellCommandRegistry(repository: repository);
+  },
   // The devices and the runs are real (`flutter daemon`, `flutter run --machine`); the widget
   // picker talks to the inspector of a debug run over its VM service.
   'Create app run repositories': (dependencies) {
@@ -282,6 +287,7 @@ final Map<String, InitializationStep> _initializationSteps = <String, Initializa
       repository: PromptSendingRepositoryImpl(hub: dependencies.agentHub),
       chat: ChatRepositoryImpl(hub: dependencies.agentHub),
     ),
+    onDiscard: dependencies.shellCommands.discard,
   ),
   // The built-in and the custom agents; the hub follows the custom ones in the next step.
   'Create agents repository': (dependencies) {

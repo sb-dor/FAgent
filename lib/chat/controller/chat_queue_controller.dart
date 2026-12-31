@@ -344,13 +344,16 @@ final class ChatQueueController extends StateController<ChatQueueState> {
 /// {@endtemplate}
 final class ChatQueueRegistry implements IQueuedChats {
   /// {@macro chat_queue_registry}
-  ChatQueueRegistry({required this._create});
+  ChatQueueRegistry({required this._create, this._onDiscard});
 
   /// The limit of a week is not a reason to keep the computer awake for days.
   static const Duration _longWait = Duration(hours: 6);
 
   /// Makes the queue of a chat.
   final ChatQueueController Function(int sessionId) _create;
+
+  /// Told of every chat that was deleted, with or without a queue.
+  final void Function(int sessionId)? _onDiscard;
   final Map<int, ChatQueueController> _queues = <int, ChatQueueController>{};
   final Map<int, int> _holders = <int, int>{};
 
@@ -409,6 +412,7 @@ final class ChatQueueRegistry implements IQueuedChats {
 
   @override
   void discard(int sessionId) {
+    _onDiscard?.call(sessionId);
     final queue = _queues[sessionId];
     if (queue == null) return;
     queue.clear();

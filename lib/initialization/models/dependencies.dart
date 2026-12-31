@@ -47,6 +47,7 @@ import 'package:flutter_code_agent/project_trust/data/project_trust_repository.d
 import 'package:flutter_code_agent/pull_request/data/pull_request_repository.dart';
 import 'package:flutter_code_agent/pull_request_status/data/pull_request_status_repository.dart';
 import 'package:flutter_code_agent/session_context/data/session_context_repository.dart';
+import 'package:flutter_code_agent/shell_command/controller/shell_command_registry.dart';
 import 'package:flutter_code_agent/shell_command/data/shell_command_repository.dart';
 import 'package:flutter_code_agent/side_chat/data/side_chat_repository.dart';
 import 'package:flutter_code_agent/skills/data/chat_skills_repository.dart';
@@ -116,6 +117,9 @@ class Dependencies {
 
   /// Runs the commands the user starts from a message field.
   late final IShellCommandRepository shellCommandRepository;
+
+  /// The commands of the chats; one that runs outlives its chat's widget.
+  late final ShellCommandRegistry shellCommands;
 
   /// Login-shell environment for every child process (agents, `flutter`, `git`).
   late final ShellEnvironment shellEnvironment;

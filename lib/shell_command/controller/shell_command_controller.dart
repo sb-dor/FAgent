@@ -60,6 +60,14 @@ final class ShellCommandController extends StateController<ShellCommandState>
     _run?.stop().ignore();
   }
 
+  /// How the last command ended, for the one who shows it: the state is as before a command then.
+  /// While one runs nothing changes.
+  ShellCommandState take() {
+    final ended = state;
+    if (ended is! ShellCommand$InProgressState) setState(const ShellCommandState.initial());
+    return ended;
+  }
+
   @override
   void dispose() {
     _run?.stop().ignore();

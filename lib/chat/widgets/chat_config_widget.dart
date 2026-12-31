@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
@@ -57,6 +58,7 @@ import 'package:flutter_code_agent/session_config/models/config_roles.dart';
 import 'package:flutter_code_agent/sessions/controller/session_agent_controller.dart';
 import 'package:flutter_code_agent/sessions/data/sessions_repository.dart';
 import 'package:flutter_code_agent/shell_command/controller/shell_command_controller.dart';
+import 'package:flutter_code_agent/shell_command/controller/shell_command_registry.dart';
 import 'package:flutter_code_agent/shell_command/models/shell_command.dart';
 import 'package:flutter_code_agent/skills/controller/chat_skill_actions_controller.dart';
 import 'package:flutter_code_agent/skills/controller/chat_skills_controller.dart';
@@ -194,6 +196,7 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
 
   /// Runs the commands of the message field.
   late final ShellCommandController commandController;
+  late final ShellCommandRegistry _commands;
   late final PermissionAnswerController permissionController;
   late final QuestionAnswerController questionController;
   late final SessionConfigController configController;
@@ -308,8 +311,10 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
     loginMethodsController = ChatLoginMethodsController(repository: dependencies.agentsRepository)
       ..watch();
     promptController = PromptSendingController(repository: PromptSendingRepositoryImpl(hub: hub));
-    commandController = ShellCommandController(repository: dependencies.shellCommandRepository)
-      ..addListener(_onCommand);
+    _commands = dependencies.shellCommands;
+    commandController = _commands.acquire(sessionId)..addListener(_takeCommandResult);
+    // Not within the change itself: the field is still busy with it.
+    textController.addListener(() => scheduleMicrotask(_takeCommandResult));
     permissionController = PermissionAnswerController(
       repository: PermissionAnswerRepositoryImpl(hub: hub),
     );
@@ -356,9 +361,9 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
       ..dispose();
     loginMethodsController.dispose();
     promptController.dispose();
-    commandController
-      ..removeListener(_onCommand)
-      ..dispose();
+    commandController.removeListener(_takeCommandResult);
+    // A command that runs goes on.
+    _commands.release(sessionId);
     permissionController.dispose();
     questionController.dispose();
     for (final draft in _questionDrafts.values) {
@@ -406,6 +411,7 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
       if (files.value.isEmpty) files.value = draft.files;
       Listenable.merge(<Listenable>[textController, images, files]).addListener(_keepDraft);
       _keepDraft();
+      _takeCommandResult();
     }
   }
 
@@ -648,6 +654,7 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
       feed.currentState?.goToEnd();
     } finally {
       _sending = false;
+      _takeCommandResult();
     }
   }
 
@@ -662,13 +669,26 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
   /// field.
   void runCommand(String command) {
     if (_isMoving || commandController.state is ShellCommand$InProgressState) return;
-    commandController.run(command, folder: widget.project.path);
     textController.clear();
+    // The result of the one before may have waited for this one to leave the field.
+    _takeCommandResult();
+    commandController.run(command, folder: widget.project.path);
   }
 
-  /// What a command printed goes above the text that was written meanwhile.
-  void _onCommand() {
-    switch (commandController.state) {
+  /// What a command printed goes above the text that was written meanwhile. It waits while the
+  /// field is about to be cleared for a message, and while the next command stands there: under an
+  /// output it would be a message.
+  void _takeCommandResult() {
+    if (!mounted ||
+        _sending ||
+        _queueing ||
+        _draftController.state is! ChatDraft$LoadedState ||
+        commandController.state is ShellCommand$InProgressState ||
+        commandController.state is ShellCommand$InitialState ||
+        shellCommandOf(textController.text) != null) {
+      return;
+    }
+    switch (commandController.take()) {
       case ShellCommand$CompletedState(:final result):
         final block = '${result.forMessage()}\n\n';
         final value = textController.value;
@@ -734,6 +754,7 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
       );
     } finally {
       _queueing = false;
+      _takeCommandResult();
     }
   }
 

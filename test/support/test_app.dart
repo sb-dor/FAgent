@@ -54,6 +54,7 @@ import 'package:flutter_code_agent/project_trust/data/project_trust_repository.d
 import 'package:flutter_code_agent/prompt_sending/data/prompt_sending_repository.dart';
 import 'package:flutter_code_agent/pull_request/data/pull_request_repository.dart';
 import 'package:flutter_code_agent/pull_request_status/data/pull_request_status_repository.dart';
+import 'package:flutter_code_agent/shell_command/controller/shell_command_registry.dart';
 import 'package:flutter_code_agent/shell_command/data/shell_command_repository.dart';
 import 'package:flutter_code_agent/side_chat/data/side_chat_repository.dart';
 import 'package:flutter_code_agent/skills/data/chat_skills_repository.dart';
@@ -188,6 +189,8 @@ Dependencies testDependencies({
   final codeFiles = codeFilesRepository ?? CodeFilesRepositoryImpl(environment: environment);
   final codeState = codeViewStateRepository ?? MemoryCodeViewStateRepository();
   final snippets = snippetsRepository ?? MemorySnippetsRepository();
+  final commands = shellCommandRepository ?? MemoryShellCommandRepository();
+  final shellCommands = ShellCommandRegistry(repository: commands);
   final dependencies = Dependencies()
     ..database = database
     // No DSN and no log database: Settings shows "no crash reporting" and nothing is sent.
@@ -195,7 +198,8 @@ Dependencies testDependencies({
     ..dropZone = dropZone ?? DropZone.fromStream(const Stream<DropZoneEvent>.empty())
     ..systemNotifications = systemNotifications ?? MemorySystemNotifications()
     ..systemPower = systemPower ?? MemorySystemPower()
-    ..shellCommandRepository = shellCommandRepository ?? MemoryShellCommandRepository()
+    ..shellCommandRepository = commands
+    ..shellCommands = shellCommands
     ..externalEditorsRepository = externalEditorsRepository ?? MemoryExternalEditorsRepository()
     ..shellEnvironment = environment
     // A test never opens the browser: a link it taps goes to the test's own [openUrl].
@@ -222,6 +226,7 @@ Dependencies testDependencies({
         repository: PromptSendingRepositoryImpl(hub: hub),
         chat: ChatRepositoryImpl(hub: hub),
       ),
+      onDiscard: shellCommands.discard,
     )
     ..chatDraftsRepository = ChatDraftsRepositoryImpl(database: database)
     ..chatExportRepository = ChatExportRepositoryImpl(database: database, hub: hub, home: null)

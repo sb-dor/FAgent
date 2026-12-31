@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_config_widget.dart';
 import 'package:flutter_code_agent/initialization/models/dependencies.dart';
@@ -29,10 +32,39 @@ void main() {
     }
   }
 
-  Future<void> pump(WidgetTester tester) async {
+  late int projectId;
+
+  Future<void> show(WidgetTester tester, {Future<void> Function(String text)? naming}) async {
+    await tester.pumpWidget(
+      testApp(
+        dependencies: dependencies,
+        withSettings: true,
+        ChatConfigWidget(
+          sessionId: chatId,
+          project: Project(
+            id: projectId,
+            path: '/tmp',
+            name: 'p',
+            isFlutter: false,
+            trustedAt: DateTime(2026),
+          ),
+          beforeFirstMessage: naming,
+        ),
+      ),
+    );
+    await settle(tester);
+    state = tester.state<ChatConfigWidgetState>(find.byType(ChatConfigWidget));
+    state.composerFocus.requestFocus();
+    await settle(tester);
+  }
+
+  Future<void> pump(
+    WidgetTester tester, {
+    Future<void> Function(String text)? beforeFirstMessage,
+  }) async {
     useDesktopView(tester);
     final database = dependencies.database;
-    final projectId = (await tester.runAsync(() async {
+    projectId = (await tester.runAsync(() async {
       final projectId = await database
           .into(database.projectsTable)
           .insert(ProjectsTableCompanion.insert(path: '/tmp', name: 'p'));
@@ -41,20 +73,7 @@ void main() {
           .insert(SessionsTableCompanion.insert(projectId: projectId, agentId: 'claude'));
       return projectId;
     }))!;
-    await tester.pumpWidget(
-      testApp(
-        dependencies: dependencies,
-        withSettings: true,
-        ChatConfigWidget(
-          sessionId: chatId,
-          project: Project(id: projectId, path: '/tmp', name: 'p', isFlutter: false),
-        ),
-      ),
-    );
-    await settle(tester);
-    state = tester.state<ChatConfigWidgetState>(find.byType(ChatConfigWidget));
-    state.composerFocus.requestFocus();
-    await settle(tester);
+    await show(tester, naming: beforeFirstMessage);
   }
 
   Future<int> events(WidgetTester tester) async => (await tester.runAsync(
@@ -106,17 +125,74 @@ void main() {
     await tester.tap(find.byTooltip('Stop the command'));
     await settle(tester);
     expect(commands.runs.single.isStopped, isTrue);
+    // Under an output it would be a message to the agent.
+    expect(state.textController.text, '!ls');
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(tester);
+    expect(commands.commands.last, ('ls', '/tmp'));
     expect(state.textController.text, contains('[stopped by the user]'));
-    expect(state.textController.text, endsWith('\n\n!ls'));
+    expect(await events(tester), 0);
+    commands.runs.last.finish('a.txt');
+    await settle(tester);
+    expect(state.textController.text, startsWith('```console\n\$ ls\na.txt'));
+    expect(state.textController.text, contains('\$ serve\n'));
     await disposeTestApp(tester, dependencies);
-    expect(commands.runs, hasLength(1));
   });
 
-  testWidgets('ends with the chat', (tester) async {
+  testWidgets('a result waits until the next command is given up', (tester) async {
     await pump(tester);
     await enter(tester, '!serve');
+    await enter(tester, '!ls');
+    commands.runs.single.finish('up');
+    await settle(tester);
+    expect(state.textController.text, '!ls');
+    state.textController.text = 'ls';
+    await settle(tester);
+    expect(state.textController.text, startsWith('```console\n\$ serve\nup'));
+    expect(state.textController.text, endsWith('\n\nls'));
     await disposeTestApp(tester, dependencies);
+  });
+
+  testWidgets('what comes while a message is being sent is not lost with it', (tester) async {
+    final naming = Completer<void>();
+    await pump(tester, beforeFirstMessage: (_) => naming.future);
+    await enter(tester, '!serve');
+    await enter(tester, 'look at this');
+    commands.runs.single.finish('up');
+    await settle(tester);
+    expect(state.textController.text, 'look at this');
+    naming.complete();
+    await settle(tester);
+    expect(state.textController.text, startsWith('```console\n\$ serve\nup'));
+    expect(state.textController.text, isNot(contains('look at this')));
+    await disposeTestApp(tester, dependencies);
+  });
+
+  testWidgets('goes on while another chat is shown; its output waits for this one', (tester) async {
+    await pump(tester);
+    await enter(tester, '!serve');
+    state.textController.text = 'why?';
+    await settle(tester);
+    await tester.pumpWidget(const SizedBox());
+    await settle(tester);
+    expect(commands.runs.single.isStopped, isFalse);
+    commands.runs.single.finish('up');
+    await settle(tester);
+
+    await show(tester);
+    expect(state.textController.text, startsWith('```console\n\$ serve\nup'));
+    expect(state.textController.text, endsWith('\n\nwhy?'));
+    await disposeTestApp(tester, dependencies);
+  });
+
+  testWidgets('ends when its chat is deleted', (tester) async {
+    await pump(tester);
+    await enter(tester, '!serve');
+    dependencies.chatQueues.discard(chatId);
+    await settle(tester);
     expect(commands.runs.single.isStopped, isTrue);
+    await disposeTestApp(tester, dependencies);
   });
 
   testWidgets('one that cannot be started comes back into the field', (tester) async {
