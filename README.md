@@ -129,6 +129,9 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
 - **What is new.** A green dot marks a chat whose agent has finished, waits for you or stopped while you were
   in another one. "Mark as unread" puts the dot back. While another app is in front, the icon in the Dock
   shows how many chats have news.
+- **Names by the agent.** A chat gets the short name Claude Code or Codex gives it; a name of your own stays.
+- **What you sent before** (⌃R in the message field): finds a message by its words in all chats of the project and
+  puts it into the field.
 - **Pinned chats** stand above the others of their project.
 - **A chat as Markdown**, copied or saved from its menu: the messages, one line for each tool call, the plan
   and the questions. Without thoughts, outputs and diffs; paths are relative to the project, and the home
@@ -139,7 +142,7 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
   gives `cd <folder> && claude --resume <id>` (or `codex resume <id>`).
 - **A command of your own**: a message that starts with `!` (`!flutter test`) runs in the folder of the chat
   with your shell. The agent hears nothing; the end of the output comes back into the message field, for you
-  to send or delete. A command that takes more than ten minutes is ended.
+  to send or delete. You can look at another chat meanwhile. A command that takes more than ten minutes is ended.
 - **The limit of your plan.** When Claude Code or Codex stops because of it, one click lets the chat go on by
   itself once it ends: the message waits in the queue, where you can change it, drop it or send it now. Flarness
   has to stay open. The details of the usage show how much of the five hours and of the week is used (Claude Code).
