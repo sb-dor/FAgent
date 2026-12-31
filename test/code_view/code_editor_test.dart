@@ -106,7 +106,10 @@ void main() {
   testCode('a tab shows the file name and the editor its text', (tester) async {
     await pump(tester);
 
-    expect(find.text('main.dart'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(CodeTabBar), matching: find.text('main.dart')),
+      findsOneWidget,
+    );
     expect(find.byType(CodeEditor), findsOneWidget);
     expect(find.byTooltip('lib/main.dart'), findsOneWidget);
   });
@@ -193,7 +196,9 @@ void main() {
   testCode('clicking a tab activates it', (tester) async {
     await pump(tester, open: <String>[main, pubspec]);
 
-    await tester.tap(find.text('main.dart'));
+    await tester.tap(
+      find.descendant(of: find.byType(CodeTabBar), matching: find.text('main.dart')),
+    );
     await settle(tester);
 
     expect(workspace.tabs.active?.path, main);

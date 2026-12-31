@@ -37,14 +37,28 @@ final class FileTreeRow {
   int get hashCode => Object.hash(node, depth, expanded);
 }
 
+/// {@template file_tree_reveal}
+/// A request to bring the row of [path] into view. Each one is its own: asked for twice, the row is
+/// brought into view twice.
+/// {@endtemplate}
+final class FileTreeReveal {
+  /// {@macro file_tree_reveal}
+  FileTreeReveal(this.path);
+
+  /// Absolute path of the file or folder.
+  final String path;
+}
+
 /// What the explorer shows.
 @freezed
 sealed class FileTreeState with _$FileTreeState {
   /// The project's folder is being read.
   const factory FileTreeState.loading() = FileTree$LoadingState;
 
-  /// The visible [rows], depth first.
-  const factory FileTreeState.loaded({required List<FileTreeRow> rows}) = FileTree$LoadedState;
+  /// The visible [rows], depth first, and the last [reveal] asked for. Its row can be missing: the
+  /// file is new and not listed yet, or its folder was closed since.
+  const factory FileTreeState.loaded({required List<FileTreeRow> rows, FileTreeReveal? reveal}) =
+      FileTree$LoadedState;
 
   /// The project's folder is gone.
   const factory FileTreeState.missing() = FileTree$MissingState;
@@ -75,6 +89,8 @@ final class FileTreeController extends StateController<FileTreeState>
   /// Open folders; a folder closed under an open one keeps its own open folders, as in VS Code.
   final Set<String> _expanded = <String>{};
 
+  FileTreeReveal? _reveal;
+
   /// Reads the project's folder and follows its changes.
   void load() => handle(() async {
     // A failed watch (the folder went away) only stops updates; reading the folder tells the rest.
@@ -97,7 +113,8 @@ final class FileTreeController extends StateController<FileTreeState>
     _publish();
   });
 
-  /// Opens every folder between the project's folder and [path].
+  /// Opens every folder between the project's folder and [path], and asks for its row to be brought
+  /// into view.
   void reveal(String path) => handle(() async {
     if (!p.isWithin(_root, path)) return;
     final ancestors = <String>[];
@@ -109,6 +126,7 @@ final class FileTreeController extends StateController<FileTreeState>
       if (!_children.containsKey(dir) && !await _list(dir)) break;
       _expanded.add(dir);
     }
+    _reveal = FileTreeReveal(path);
     _publish();
   });
 
@@ -165,7 +183,7 @@ final class FileTreeController extends StateController<FileTreeState>
     }
 
     add(_root, 0);
-    setState(FileTreeState.loaded(rows: List<FileTreeRow>.unmodifiable(rows)));
+    setState(FileTreeState.loaded(rows: List<FileTreeRow>.unmodifiable(rows), reveal: _reveal));
   }
 
   @override

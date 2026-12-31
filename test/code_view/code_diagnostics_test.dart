@@ -265,8 +265,8 @@ void main() {
     testCode('the explorer shows a file with errors in danger, and not once they are gone', (
       tester,
     ) async {
+      // The explorer shows the folder of the open file.
       await pump(tester);
-      workspace.tree.toggle('$root/lib');
       await settle(tester);
       Color? colorOf(String name) => tester
           .widget<Text>(find.descendant(of: find.byType(CodeExplorer), matching: find.text(name)))
@@ -287,8 +287,8 @@ void main() {
     });
 
     testCode('errors a new server does not report leave the tab and the explorer', (tester) async {
+      // The explorer shows the folder of the open file.
       await pump(tester);
-      workspace.tree.toggle('$root/lib');
       publish(main, <DartDiagnostic>[_diagnostic(DartSeverity.error, start: 0, end: 1)]);
       publish('$root/lib/other.dart', <DartDiagnostic>[
         _diagnostic(DartSeverity.error, start: 0, end: 1),

@@ -275,6 +275,7 @@ class _CodeViewState extends State<CodeView> {
                 width: _workspace.tabs.explorerWidth,
                 child: CodeExplorer(
                   tree: _workspace.tree,
+                  active: _workspace.tabs.active?.path,
                   onOpenFile: (path) => _open(path).ignore(),
                   onOpenExternally: widget.onOpenExternally,
                   onReveal: widget.onReveal,

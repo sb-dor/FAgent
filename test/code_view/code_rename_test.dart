@@ -12,6 +12,7 @@ import 'package:flutter_code_agent/code_view/models/rename_message.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_editor_view.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_message.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_rename_notice.dart';
+import 'package:flutter_code_agent/code_view/widgets/code_tab_bar.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:re_editor/re_editor.dart';
@@ -669,7 +670,10 @@ void main() {
         await bench.settle(tester);
         await clickChat(tester);
 
-        await tester.tap(find.text('crate.dart'), kind: PointerDeviceKind.mouse);
+        await tester.tap(
+          find.descendant(of: find.byType(CodeTabBar), matching: find.text('crate.dart')),
+          kind: PointerDeviceKind.mouse,
+        );
         await bench.settle(tester);
         expect(bench.workspace.tabs.active!.path, crate);
         expect(bench.codeHasFocus, isTrue);

@@ -89,6 +89,7 @@ final class CodeWorkspace {
       ..addListener(_dropClosedViews)
       ..addListener(_syncAnalysis)
       ..addListener(_followShown)
+      ..addListener(_revealActive)
       ..restore().ignore();
   }
 
@@ -285,6 +286,18 @@ final class CodeWorkspace {
 
   /// The explorer.
   late final FileTreeController tree;
+
+  /// The file the explorer was last brought to.
+  String? _revealed;
+
+  /// Brings the explorer to the file on screen, however the user got there. Only when it is another
+  /// one: the tabs also tell about edits, and a folder the user closed stays closed.
+  void _revealActive() {
+    final path = tabs.active?.path;
+    if (path == _revealed) return;
+    _revealed = path;
+    if (path != null) tree.reveal(path);
+  }
 
   /// The open files.
   late final CodeTabsController tabs;
@@ -486,7 +499,8 @@ final class CodeWorkspace {
     tabs
       ..removeListener(_dropClosedViews)
       ..removeListener(_syncAnalysis)
-      ..removeListener(_followShown);
+      ..removeListener(_followShown)
+      ..removeListener(_revealActive);
     for (final MapEntry(key: document, value: (_, listener)) in _analyzed.entries) {
       document.editing.removeListener(listener);
     }
