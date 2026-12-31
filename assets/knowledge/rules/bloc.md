@@ -387,6 +387,55 @@ BlocListener<ProductCreationBloc, ProductCreationState>(
 - App-wide blocs (authentication, settings) are read by widgets; a feature bloc that needs the
   user gets it as an event argument from the widget.
 
+### Connecting two app-wide blocs
+
+Two blocs from `Dependencies` (authentication and the cart) have no screen in common to connect
+them. A small widget placed once above the screens does it, and returns its child unchanged:
+
+```dart
+/// Loads the cart when the user signs in, and clears it when they sign out.
+class AuthCartSync extends StatefulWidget {
+  const AuthCartSync({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<AuthCartSync> createState() => _AuthCartSyncState();
+}
+
+class _AuthCartSyncState extends State<AuthCartSync> {
+  late final _authBloc = Dependencies.of(context).authBloc;
+  late final _cartBloc = Dependencies.of(context).cartBloc;
+
+  @override
+  void initState() {
+    super.initState();
+    // The session was restored before the first frame: there is no change to listen to.
+    if (_authBloc.state.data.isAuthenticated) _cartBloc.add(const CartEvent.load());
+  }
+
+  @override
+  Widget build(BuildContext context) => BlocListener<AuthBloc, AuthState>(
+    bloc: _authBloc,
+    listenWhen: (previous, current) =>
+        previous.data.isAuthenticated != current.data.isAuthenticated,
+    listener: (context, state) => _cartBloc.add(
+      state.data.isAuthenticated ? const CartEvent.load() : const CartEvent.clear(),
+    ),
+    child: widget.child,
+  );
+}
+```
+
+Put it in `MaterialApp.builder`: `builder: (context, child) => AuthCartSync(child: child!)`.
+
+- `BlocListener` hears changes only, never the state the bloc already has. Handle that one in
+  `initState`, or a user who was signed in when the app started has an empty cart.
+- `listenWhen` compares the value, not the state's class: a token refresh passes `processing`,
+  `successful` and `idle` while the user stays signed in, and must not load the cart again.
+- One widget per link, named after what it connects. The cart bloc knows nothing of authentication:
+  it has `load` and `clear`, and the widget decides when.
+
 ## Streams in a bloc
 
 A bloc that follows a stream (location, a socket, a database watch) subscribes in a handler, turns

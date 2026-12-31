@@ -50,6 +50,7 @@ void main() {
     final bloc = rules['bloc']!;
     expect(bloc, contains('## Where a bloc lives'));
     expect(bloc, contains('## Several blocs in one screen'));
+    expect(bloc, contains('### Connecting two app-wide blocs'));
     expect(bloc, contains('late final _settingsBloc = Dependencies.of(context).settingsBloc;'));
     expect(bloc, contains('_productsBloc.close();'));
   });
