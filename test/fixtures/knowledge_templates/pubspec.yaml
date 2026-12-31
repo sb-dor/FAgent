@@ -1,5 +1,5 @@
 # Compiles the `// file:` code examples of assets/knowledge/rules/*.md. The test in
-# test/feature/skills/builtin_knowledge_content_test.dart writes them into lib/ (flat), runs
+# test/skills/builtin_knowledge_content_test.dart writes them into lib/ (flat), runs
 # build_runner and `dart analyze` here.
 name: knowledge_templates
 description: Analysis fixture for the built-in skill templates.
@@ -16,6 +16,9 @@ dependencies:
     git:
       url: https://github.com/PlugFox/control.git
       ref: 685a9bc6ef60c987b99b5526e125813adba54e2a
+  # The HTTP client the rules build on, as a new project gets it.
+  api_client:
+    path: ../../../assets/project_template/architecture/packages/api_client
   freezed_annotation: ^3.1.0
   shared_preferences: ^2.5.6
   clock: ^1.1.3

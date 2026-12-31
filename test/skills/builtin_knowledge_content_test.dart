@@ -236,10 +236,8 @@ void main() {
         File(p.join(lib.path, fileName)).writeAsStringSync(code);
       }
       expect(seen, isNotEmpty);
-      // The rules build on the HTTP client a new project gets; their examples import it by name.
+      // The rules build on the HTTP client package a new project gets; the fixture depends on it.
       expect(seen, isNot(contains('api_client.dart')));
-      File('assets/project_template/architecture/lib/_core/api_client/api_client.dart')
-          .copySync(p.join(lib.path, 'api_client.dart'));
 
       Future<void> run(String executable, List<String> arguments) async {
         final result = await Process.run(executable, arguments, workingDirectory: fixture.path);
