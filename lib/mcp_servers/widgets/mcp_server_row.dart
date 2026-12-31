@@ -3,6 +3,7 @@ import 'package:flutter_code_agent/_core/design/app_text.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
 import 'package:flutter_code_agent/_core/localization/generated/generated_localization.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
+import 'package:flutter_code_agent/_core/utils/global_rect.dart';
 import 'package:flutter_code_agent/_core/widget/app_menu.dart';
 import 'package:flutter_code_agent/_core/widget/compact_button.dart';
 import 'package:flutter_code_agent/_core/widget/preview_badge.dart';
@@ -244,7 +245,7 @@ class _ProjectsButton extends StatelessWidget {
     final scope = McpServersConfigInhWidget.of(context);
     final localization = Localization.of(context);
     final box = context.findRenderObject()! as RenderBox;
-    final anchor = box.localToGlobal(Offset.zero) & box.size;
+    final anchor = box.globalRect;
     final projects = scope.projects;
     final picked = await showAppMenu<int>(
       context: context,

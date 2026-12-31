@@ -1,6 +1,7 @@
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
 import 'package:flutter_code_agent/_core/localization/generated/generated_localization.dart';
+import 'package:flutter_code_agent/_core/utils/global_rect.dart';
 import 'package:flutter_code_agent/_core/widget/app_menu.dart';
 import 'package:flutter_code_agent/app_run/models/launch_config.dart';
 import 'package:flutter_code_agent/app_run/widgets/launch_config_texts.dart';
@@ -101,7 +102,7 @@ class _RunSplitButtonState extends State<RunSplitButton> {
       final box = context.findRenderObject()! as RenderBox;
       final picked = await showAppMenu<String?>(
         context: context,
-        anchor: box.localToGlobal(Offset.zero) & box.size,
+        anchor: box.globalRect,
         sections: widget.menu,
         width: 300,
       );

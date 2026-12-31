@@ -1,6 +1,7 @@
 import 'dart:io' as io;
 import 'dart:ui' as ui;
 
+import 'package:flutter_code_agent/_core/constant/window_constants.dart';
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
@@ -10,7 +11,7 @@ Future<void> $platformInitialization() async {
   final platform = ui.PlatformDispatcher.instance;
   await windowManager.ensureInitialized();
   final windowOptions = WindowOptions(
-    minimumSize: const Size(900, 600),
+    minimumSize: kMinWindowSize,
     size: const Size(1280, 800),
     center: true,
     windowButtonVisibility: true,

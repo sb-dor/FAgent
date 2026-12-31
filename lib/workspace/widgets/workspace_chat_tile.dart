@@ -5,6 +5,7 @@ import 'package:flutter_code_agent/_core/acp/session_status.dart';
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
+import 'package:flutter_code_agent/_core/utils/global_rect.dart';
 import 'package:flutter_code_agent/_core/widget/status.dart';
 import 'package:flutter_code_agent/sessions/models/chat_session.dart';
 import 'package:material_ui/material_ui.dart';
@@ -270,7 +271,7 @@ class _WorkspaceChatTileState extends State<WorkspaceChatTile> {
                             ),
                             onPressed: () {
                               final box = buttonContext.findRenderObject()! as RenderBox;
-                              _menuAt(box.localToGlobal(Offset.zero) & box.size);
+                              _menuAt(box.globalRect);
                             },
                           ),
                         ),

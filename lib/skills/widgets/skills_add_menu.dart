@@ -1,4 +1,5 @@
 import 'package:flutter_code_agent/_core/localization/localization.dart';
+import 'package:flutter_code_agent/_core/utils/global_rect.dart';
 import 'package:flutter_code_agent/_core/widget/app_menu.dart';
 import 'package:flutter_code_agent/_core/widget/preview_badge.dart';
 import 'package:flutter_code_agent/skills/models/knowledge_item.dart';
@@ -19,7 +20,7 @@ class SkillsAddMenu extends StatelessWidget {
     final scope = SkillsConfigInhWidget.of(context);
     final localization = Localization.of(context);
     final box = context.findRenderObject()! as RenderBox;
-    final anchor = box.localToGlobal(Offset.zero) & box.size;
+    final anchor = box.globalRect;
     final skills = scope.view.kind == KnowledgeKind.skill;
     final action = await showAppMenu<_AddAction>(
       context: context,

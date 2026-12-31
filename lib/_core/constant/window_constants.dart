@@ -1,3 +1,8 @@
+import 'dart:ui' show Size;
+
+/// The smallest window, in which everything still has room.
+const Size kMinWindowSize = Size(900, 600);
+
 /// Height of the window's own title bar (it replaces the hidden native one).
 const double kWindowTitleBarHeight = 38;
 

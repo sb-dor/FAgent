@@ -1,5 +1,6 @@
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
+import 'package:flutter_code_agent/_core/utils/global_rect.dart';
 import 'package:flutter_code_agent/_core/widget/app_menu.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -92,7 +93,7 @@ class SelectorChipState<T> extends State<SelectorChip<T>> {
     _isOpen = true;
     final picked = await showAppMenu<T>(
       context: context,
-      anchor: box.localToGlobal(Offset.zero) & box.size,
+      anchor: box.globalRect,
       sections: sections,
       width: widget.menuWidth,
       searchable: widget.searchable,
