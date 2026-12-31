@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_code_agent/_core/constant/chat_constants.dart';
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
+import 'package:flutter_code_agent/_core/widget/steady_sliver_list.dart';
 import 'package:flutter_code_agent/app_settings/models/app_settings.dart';
 import 'package:flutter_code_agent/app_settings/widgets/app_settings_config_widget.dart';
 import 'package:flutter_code_agent/chat/models/chat_item.dart';
@@ -173,43 +174,51 @@ class _ChatFeedState extends State<ChatFeed> {
 
   Widget _buildFeed(BuildContext context, AppSettings settings) {
     final view = settings.feedView;
-    final expanded = view == FeedView.everything;
     final rowPadding = settings.feedDensity == FeedDensity.compact ? 2.0 : 6.0;
     final entries = groupFeed(widget.items, view: view);
     _indexBySeq = <int, int>{
       for (var i = 0; i < entries.length; i++) entries[i].seq: entries.length - 1 - i,
     };
-    return ListView.builder(
+    return CustomScrollView(
       controller: _scroll,
       reverse: true,
-      padding: const EdgeInsets.symmetric(vertical: 16),
-      itemCount: entries.length,
-      // New items shift every index of the reversed list; map keys to their
-      // new index so rows keep their state (an expanded group stays open).
-      findChildIndexCallback: (key) => key is ValueKey<int> ? _indexBySeq[key.value] : null,
-      itemBuilder: (context, index) {
-        final entry = entries[entries.length - 1 - index];
-        // The same outer padding as the composer, so both columns line up.
-        return Padding(
-          key: ValueKey<int>(entry.seq),
-          padding: EdgeInsets.symmetric(horizontal: 24, vertical: rowPadding),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: kChatColumnWidth),
-              child: _FeedRow(
-                seq: entry.seq,
-                rows: _rows,
-                marked: entry.seq == widget.marked?.seq,
-                // Another view opens and closes the rows anew.
-                child: KeyedSubtree(
-                  key: ValueKey<FeedView>(view),
-                  child: _buildEntry(entry, expanded: expanded),
-                ),
-              ),
+      slivers: <Widget>[
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          sliver: SteadySliverList(
+            delegate: SliverChildBuilderDelegate(
+              (context, index) => _buildRow(entries[entries.length - 1 - index], view, rowPadding),
+              childCount: entries.length,
+              // New items shift every index of the reversed list; map keys to their
+              // new index so rows keep their state (an expanded group stays open).
+              findChildIndexCallback: (key) => key is ValueKey<int> ? _indexBySeq[key.value] : null,
             ),
           ),
-        );
-      },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRow(FeedEntry entry, FeedView view, double rowPadding) {
+    // The same outer padding as the composer, so both columns line up.
+    return Padding(
+      key: ValueKey<int>(entry.seq),
+      padding: EdgeInsets.symmetric(horizontal: 24, vertical: rowPadding),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: kChatColumnWidth),
+          child: _FeedRow(
+            seq: entry.seq,
+            rows: _rows,
+            marked: entry.seq == widget.marked?.seq,
+            // Another view opens and closes the rows anew.
+            child: KeyedSubtree(
+              key: ValueKey<FeedView>(view),
+              child: _buildEntry(entry, expanded: view == FeedView.everything),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
