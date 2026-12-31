@@ -267,6 +267,9 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
   /// What the user put aside with ⌃S; it comes back once another message has gone.
   final ValueNotifier<ChatDraft?> aside = ValueNotifier<ChatDraft?>(null);
 
+  /// The field holds the words ⌃R looks for, not a message.
+  final ValueNotifier<bool> isSearchingEarlier = ValueNotifier<bool>(false);
+
   /// [ChatConfigWidget.runContext], as something the composer can listen to.
   late final ValueNotifier<RunMentions?> runContext = ValueNotifier<RunMentions?>(
     widget.runContext,
@@ -322,7 +325,9 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
     _commands = dependencies.shellCommands;
     commandController = _commands.acquire(sessionId)..addListener(_takeCommandResult);
     // Not within the change itself: the field is still busy with it.
-    textController.addListener(() => scheduleMicrotask(_takeCommandResult));
+    void takeLater() => scheduleMicrotask(_takeCommandResult);
+    textController.addListener(takeLater);
+    isSearchingEarlier.addListener(takeLater);
     permissionController = PermissionAnswerController(
       repository: PermissionAnswerRepositoryImpl(hub: hub),
     );
@@ -396,6 +401,7 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
     images.dispose();
     files.dispose();
     aside.dispose();
+    isSearchingEarlier.dispose();
     _returnTimer?.cancel();
     runContext.dispose();
     chatSkills.dispose();
@@ -635,6 +641,7 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
   /// Takes the message [typed] out of the composer, with its images and cards; what the user added
   /// while it was prepared stays. `null` when the chat is gone by then.
   Future<QueuedPrompt?> _takeMessage(String typed) async {
+    isSearchingEarlier.value = false;
     final attached = images.value;
     final cards = files.value;
     // The images and cards are kept as such; their blocks are built when the message goes.
@@ -754,12 +761,13 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
   }
 
   /// What a command printed goes above the text that was written meanwhile. It waits while the
-  /// field is about to be cleared for a message, and while the next command stands there: under an
+  /// field is about to be cleared for a message or holds the words of a search, and while the next command stands there: under an
   /// output it would be a message.
   void _takeCommandResult() {
     if (!mounted ||
         _sending ||
         _queueing ||
+        isSearchingEarlier.value ||
         _draftController.state is! ChatDraft$LoadedState ||
         commandController.state is ShellCommand$InProgressState ||
         commandController.state is ShellCommand$InitialState ||

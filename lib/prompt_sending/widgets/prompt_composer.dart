@@ -74,6 +74,7 @@ class PromptComposer extends StatefulWidget {
     this.onCommand,
     this.earlierMessages,
     this.onSearchEarlier,
+    this.isSearching,
     this.onPutAside,
     super.key,
   });
@@ -177,6 +178,10 @@ class PromptComposer extends StatefulWidget {
   /// ⌃R was pressed (time to read [earlierMessages] again); `null` turns it off.
   final VoidCallback? onSearchEarlier;
 
+  /// The list of ⌃R is open, so the field holds what is searched for. Set to `false` from outside it
+  /// closes the list.
+  final ValueNotifier<bool>? isSearching;
+
   /// ⌃S: another message goes first, or what was put aside comes back.
   final VoidCallback? onPutAside;
 
@@ -214,6 +219,11 @@ class _PromptComposerState extends State<PromptComposer> {
   void initState() {
     super.initState();
     widget.controller.addListener(_onText);
+    widget.isSearching?.addListener(_onSearching);
+  }
+
+  void _onSearching() {
+    if (!widget.isSearching!.value && _trigger == _Trigger.history) setState(_close);
   }
 
   @override
@@ -222,6 +232,10 @@ class _PromptComposerState extends State<PromptComposer> {
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.removeListener(_onText);
       widget.controller.addListener(_onText);
+    }
+    if (oldWidget.isSearching != widget.isSearching) {
+      oldWidget.isSearching?.removeListener(_onSearching);
+      widget.isSearching?.addListener(_onSearching);
     }
     // The file and command lists load after the trigger is typed.
     if (_trigger != null &&
@@ -237,6 +251,9 @@ class _PromptComposerState extends State<PromptComposer> {
   @override
   void dispose() {
     widget.controller.removeListener(_onText);
+    widget.isSearching
+      ?..removeListener(_onSearching)
+      ..value = false;
     super.dispose();
   }
 
@@ -375,6 +392,7 @@ class _PromptComposerState extends State<PromptComposer> {
     _commands = const <SlashCommand>[];
     _found = null;
     _highlighted = 0;
+    widget.isSearching?.value = false;
   }
 
   /// Opens the list of the messages sent before, or closes it.
@@ -387,6 +405,7 @@ class _PromptComposerState extends State<PromptComposer> {
       _query = widget.controller.text;
       _search();
     });
+    widget.isSearching?.value = true;
   }
 
   /// Puts [message] into the field instead of what it holds.

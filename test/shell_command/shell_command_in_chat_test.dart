@@ -7,6 +7,7 @@ import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_config_widget.dart';
 import 'package:flutter_code_agent/initialization/models/dependencies.dart';
 import 'package:flutter_code_agent/projects/models/project.dart';
+import 'package:flutter_code_agent/prompt_history/widgets/history_suggestions.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/memory_shell_command_repository.dart';
@@ -183,6 +184,54 @@ void main() {
     await show(tester);
     expect(state.textController.text, startsWith('```console\n\$ serve\nup'));
     expect(state.textController.text, endsWith('\n\nwhy?'));
+    await disposeTestApp(tester, dependencies);
+  });
+
+  Future<void> searchEarlier(WidgetTester tester, String words) async {
+    final database = dependencies.database;
+    await tester.runAsync(
+      () => database
+          .into(database.sessionEventsTable)
+          .insert(
+            SessionEventsTableCompanion.insert(
+              sessionId: chatId,
+              seq: 1,
+              origin: 'user',
+              kind: 'prompt',
+              payload: '{"prompt":[{"type":"text","text":"ask why"}]}',
+            ),
+          ),
+    );
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
+    await settle(tester);
+    state.textController.text = words;
+    await settle(tester);
+    expect(find.byType(HistorySuggestions), findsOneWidget);
+  }
+
+  testWidgets('its output waits while the messages sent before are searched', (tester) async {
+    await pump(tester);
+    await enter(tester, '!serve');
+    await searchEarlier(tester, 'ask');
+    commands.runs.single.finish('up');
+    await settle(tester);
+    expect(state.textController.text, 'ask');
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(tester);
+    expect(state.textController.text, startsWith('```console\n\$ serve\nup'));
+    expect(state.textController.text, endsWith('\n\nask why'));
+    await disposeTestApp(tester, dependencies);
+  });
+
+  testWidgets('the search closes when the message is sent', (tester) async {
+    await pump(tester);
+    await searchEarlier(tester, 'ask');
+    await tester.runAsync(state.send);
+    await settle(tester);
+    expect(find.byType(HistorySuggestions), findsNothing);
     await disposeTestApp(tester, dependencies);
   });
 

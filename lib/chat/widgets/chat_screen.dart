@@ -333,6 +333,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                           onMentionStart: _scope.refreshFiles,
                                           earlierMessages: _scope.promptHistoryController.messages,
                                           onSearchEarlier: _scope.loadPromptHistory,
+                                          isSearching: _scope.isSearchingEarlier,
                                           onPutAside: _scope.swapAside,
                                           commands: view.commands,
                                           onAcceptPending: _answerPending(
