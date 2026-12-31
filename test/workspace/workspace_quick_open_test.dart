@@ -129,7 +129,15 @@ void main() {
       find.descendant(of: find.byType(Dialog), matching: find.byType(TextField)),
       name,
     );
-    await settle(tester);
+    // The files come from the disk: that takes its time while other tests run.
+    final found = find.descendant(
+      of: find.byType(Dialog),
+      matching: find.textContaining('$name.dart', findRichText: true),
+    );
+    for (var i = 0; i < 25 && found.evaluate().isEmpty; i++) {
+      await settle(tester);
+    }
+    expect(found, findsWidgets);
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await settle(tester);
   }
