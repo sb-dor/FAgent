@@ -12,11 +12,12 @@ typedef UrlOpener = Future<void> Function(Uri url);
     switch (operatingSystem) {
       'macos' => ('open', <String>[url.toString()]),
       'linux' => ('xdg-open', <String>[url.toString()]),
-      'windows' => ('cmd', <String>['/c', 'start', '', url.toString()]),
+      // Not `cmd /c start`: an `&` in the address would begin a command.
+      'windows' => ('rundll32', <String>['url.dll,FileProtocolHandler', url.toString()]),
       _ => throw UnsupportedError('Cannot open a URL on $operatingSystem'),
     };
 
-/// The [UrlOpener] of the system: `open` (macOS), `xdg-open` (Linux) or `cmd /c start` (Windows).
+/// The [UrlOpener] of the system: `open` (macOS), `xdg-open` (Linux) or `rundll32` (Windows).
 /// Throws when the command cannot be run or fails.
 Future<void> openUrl(Uri url) async {
   final (executable, arguments) = openCommand(url, operatingSystem: io.Platform.operatingSystem);

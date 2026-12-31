@@ -18,10 +18,10 @@ void main() {
       expect(arguments, <String>[text]);
     });
 
-    test('Windows uses cmd /c start with an empty window title', () {
+    test('Windows starts no shell, to which an & would be the end of a command', () {
       final (executable, arguments) = openCommand(url, operatingSystem: 'windows');
-      expect(executable, 'cmd');
-      expect(arguments, <String>['/c', 'start', '', text]);
+      expect(executable, 'rundll32');
+      expect(arguments, <String>['url.dll,FileProtocolHandler', text]);
     });
 
     test('an unknown system has no command', () {
