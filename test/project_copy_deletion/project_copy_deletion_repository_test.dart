@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_code_agent/_core/acp/agent_hub.dart';
 import 'package:flutter_code_agent/_core/acp/session_status.dart';
 import 'package:flutter_code_agent/_core/chat_queue/queued_chats.dart';
@@ -373,6 +374,9 @@ void main() {
 }
 
 final class _Queues implements IQueuedChats {
+  @override
+  final ValueNotifier<bool> isWaiting = ValueNotifier<bool>(false);
+
   final List<int> discarded = <int>[];
 
   @override

@@ -140,6 +140,9 @@ void main() {
 
 final class _NoQueues implements IQueuedChats {
   @override
+  final ValueNotifier<bool> isWaiting = ValueNotifier<bool>(false);
+
+  @override
   Set<int> get sessionIds => const <int>{};
 
   @override

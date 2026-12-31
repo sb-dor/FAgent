@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:control/control.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_code_agent/_core/acp/agent_exceptions.dart';
 import 'package:flutter_code_agent/_core/acp/agent_hub_types.dart';
 import 'package:flutter_code_agent/_core/acp/session_status.dart';
@@ -25,6 +26,9 @@ abstract class ChatQueueState with _$ChatQueueState {
 
     /// A message is on its way and its turn has not ended: a refused one may still come back.
     @Default(false) bool sending,
+
+    /// The [paused] queue goes on by itself then: a limit of the user's plan is over.
+    DateTime? resumesAt,
   }) = _ChatQueueState;
 }
 
@@ -41,20 +45,36 @@ const Set<SessionStatus> _turn = <SessionStatus>{
 /// It follows the chat's status ([follow]): when a turn ends `idle` the first message goes
 /// ([IPromptSendingRepository.send]), the next one after that message's turn. A turn that ends
 /// with `error`, `needsAuth` or another failure, or one the user stopped ([pauseAfterStop]),
-/// pauses the queue until [sendNext]. It only ever sends into its own chat.
+/// pauses the queue until [sendNext], or until a limit of the plan ends ([continueAfter]). It only
+/// ever sends into its own chat.
 final class ChatQueueController extends StateController<ChatQueueState> {
   ChatQueueController({
     required this.sessionId,
     required this._repository,
     required this._chat,
+    this._now = DateTime.now,
+    this._lookEvery = const Duration(seconds: 15),
     super.initialState = const ChatQueueState(),
   });
+
+  /// The agent gets this long after the end of a limit: its clock is not ours.
+  static const Duration afterLimit = Duration(minutes: 1);
 
   /// `sessions.id` of the chat.
   final int sessionId;
 
   final IPromptSendingRepository _repository;
   final IChatRepository _chat;
+  final DateTime Function() _now;
+
+  /// How often the clock is looked at while a limit lasts. One timer for the whole time would
+  /// stand still while the computer sleeps.
+  final Duration _lookEvery;
+  Timer? _clock;
+
+  /// The message [continueAfter] put in front.
+  QueuedPrompt? _continuation;
+
   StreamSubscription<SessionStatus>? _statuses;
 
   /// The chat's live status; `null` until it is followed.
@@ -103,6 +123,46 @@ final class ChatQueueController extends StateController<ChatQueueState> {
     _places[prompt] = _nextPlace++;
     setState(state.copyWith(items: <QueuedPrompt>[...state.items, prompt]));
     _goIfTurnIsOver();
+  }
+
+  /// Puts [prompt] in front and sends it a minute after [limitEnd], when the agent works again; the
+  /// rest of the queue follows it. Only one try: a turn that fails pauses the queue as always.
+  void continueAfter(DateTime limitEnd, QueuedPrompt prompt) {
+    if (isDisposed) return;
+    final others = _withoutContinuation();
+    _continuation = prompt;
+    // Before every other message, also one that comes back ([sendNow]).
+    _places[prompt] = -1;
+    setState(
+      state.copyWith(
+        items: <QueuedPrompt>[prompt, ...others],
+        paused: true,
+        resumesAt: limitEnd.add(afterLimit),
+      ),
+    );
+    _clock?.cancel();
+    _clock = Timer.periodic(_lookEvery, (_) => _look());
+  }
+
+  List<QueuedPrompt> _withoutContinuation() => <QueuedPrompt>[
+    for (final item in state.items)
+      if (!identical(item, _continuation)) item,
+  ];
+
+  void _look() {
+    final time = state.resumesAt;
+    if (time == null || _now().isBefore(time)) return;
+    sendNext();
+  }
+
+  @override
+  void setState(ChatQueueState state) {
+    // Whatever ends the pause or empties the queue ends the wait too.
+    final waits = state.paused && state.items.isNotEmpty;
+    super.setState(waits ? state : state.copyWith(resumesAt: null));
+    if (state.resumesAt != null && waits) return;
+    _clock?.cancel();
+    _clock = null;
   }
 
   /// Sends the first message when no turn is left to wait for, or pauses when the last one failed.
@@ -222,6 +282,10 @@ final class ChatQueueController extends StateController<ChatQueueState> {
     final stopped = _stopped;
     _stopped = false;
     _lastEndedNormally = current == SessionStatus.idle && !stopped;
+    if (state.resumesAt != null && _lastEndedNormally) {
+      // The user went on themselves: there is nothing left to continue.
+      setState(state.copyWith(items: _withoutContinuation(), resumesAt: null));
+    }
     if (state.items.isEmpty) return;
     if (!_lastEndedNormally) {
       setState(state.copyWith(paused: true));
@@ -264,6 +328,7 @@ final class ChatQueueController extends StateController<ChatQueueState> {
 
   @override
   void dispose() {
+    _clock?.cancel();
     _statuses?.cancel().ignore();
     _statuses = null;
     super.dispose();
@@ -281,6 +346,9 @@ final class ChatQueueRegistry implements IQueuedChats {
   /// {@macro chat_queue_registry}
   ChatQueueRegistry({required this._create});
 
+  /// The limit of a week is not a reason to keep the computer awake for days.
+  static const Duration _longWait = Duration(hours: 6);
+
   /// Makes the queue of a chat.
   final ChatQueueController Function(int sessionId) _create;
   final Map<int, ChatQueueController> _queues = <int, ChatQueueController>{};
@@ -290,7 +358,22 @@ final class ChatQueueRegistry implements IQueuedChats {
   ChatQueueController acquire(int sessionId) {
     _holders.update(sessionId, (count) => count + 1, ifAbsent: () => 1);
     return _queues[sessionId] ??= _create(sessionId)
-      ..addListener(() => scheduleMicrotask(() => _disposeIfUnused(sessionId)));
+      ..addListener(() {
+        _updateWaiting();
+        scheduleMicrotask(() => _disposeIfUnused(sessionId));
+      });
+  }
+
+  final ValueNotifier<bool> _isWaiting = ValueNotifier<bool>(false);
+
+  @override
+  ValueListenable<bool> get isWaiting => _isWaiting;
+
+  void _updateWaiting() {
+    final latest = DateTime.now().add(_longWait);
+    _isWaiting.value = _queues.values.any(
+      (queue) => queue.state.resumesAt?.isBefore(latest) ?? false,
+    );
   }
 
   /// The chat [sessionId] no longer shows its queue.
@@ -339,5 +422,6 @@ final class ChatQueueRegistry implements IQueuedChats {
     }
     _queues.clear();
     _holders.clear();
+    _isWaiting.value = false;
   }
 }

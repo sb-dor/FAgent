@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_code_agent/_core/acp/agent_connection.dart';
 import 'package:flutter_code_agent/_core/acp/agent_definition.dart';
 import 'package:flutter_code_agent/_core/acp/agent_hub.dart';
@@ -371,6 +372,9 @@ Future<void> _untilStatus(LiveSession live, SessionStatus status) async {
 
 /// [IQueuedChats] that records the chats whose queues were dropped.
 final class _RecordingQueuedChats implements IQueuedChats {
+  @override
+  final ValueNotifier<bool> isWaiting = ValueNotifier<bool>(false);
+
   final List<int> discarded = <int>[];
 
   @override

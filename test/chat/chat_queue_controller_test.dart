@@ -608,6 +608,117 @@ void main() {
     expect(sending.sent.single.text, 'for A');
   });
 
+  group('a limit of the plan', () {
+    final end = DateTime(2026, 12, 31, 5);
+    late DateTime now;
+    late ChatQueueController waiting;
+
+    // The clock of the test, looked at often.
+    setUp(() {
+      now = DateTime(2026, 12, 31, 3);
+      status.value = SessionStatus.error;
+      waiting = ChatQueueController(
+        sessionId: 1,
+        repository: sending,
+        chat: StatusChatRepository((_) => status),
+        now: () => now,
+        lookEvery: const Duration(milliseconds: 5),
+      )..follow();
+      addTearDown(waiting.dispose);
+    });
+
+    Future<void> goOnTo(DateTime time) async {
+      now = time;
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+    }
+
+    test('goes on by itself a minute after it ends, once', () async {
+      waiting.continueAfter(end, _prompt('go on'));
+      expect(waiting.state.items.map((p) => p.text), <String>['go on']);
+      expect(waiting.state.paused, isTrue);
+      expect(waiting.state.resumesAt, DateTime(2026, 12, 31, 5, 1));
+
+      await goOnTo(DateTime(2026, 12, 31, 5));
+      expect(sending.sent, isEmpty);
+      await goOnTo(DateTime(2026, 12, 31, 5, 1));
+      expect(sending.sent.map((s) => s.text), <String>['go on']);
+      expect(waiting.state.resumesAt, isNull);
+
+      // The limit is still there: the user decides again.
+      status
+        ..value = SessionStatus.running
+        ..value = SessionStatus.error;
+      await goOnTo(DateTime(2027));
+      expect(sending.sent, hasLength(1));
+    });
+
+    test('goes before what was queued, which follows it', () async {
+      waiting
+        ..add(_prompt('later'))
+        ..continueAfter(end, _prompt('go on'));
+      expect(waiting.state.items.map((p) => p.text), <String>['go on', 'later']);
+      await goOnTo(DateTime(2026, 12, 31, 5, 2));
+      status
+        ..value = SessionStatus.running
+        ..value = SessionStatus.idle;
+      await settle();
+      expect(sending.sent.map((s) => s.text), <String>['go on', 'later']);
+    });
+
+    test('asked twice, it waits for the new time with one message', () {
+      waiting
+        ..continueAfter(end, _prompt('go on'))
+        ..continueAfter(end.add(const Duration(hours: 1)), _prompt('go on'));
+      expect(waiting.state.items, hasLength(1));
+      expect(waiting.state.resumesAt, DateTime(2026, 12, 31, 6, 1));
+    });
+
+    test('the user can send it now or drop it', () async {
+      waiting
+        ..continueAfter(end, _prompt('go on'))
+        ..sendNext();
+      await settle();
+      expect(sending.sent, hasLength(1));
+      expect(waiting.state.resumesAt, isNull);
+
+      status.value = SessionStatus.error;
+      waiting
+        ..continueAfter(end, _prompt('go on'))
+        ..remove(0);
+      expect(waiting.state, const ChatQueueState());
+      waiting
+        ..continueAfter(end, _prompt('go on'))
+        ..clear();
+      expect(waiting.state, const ChatQueueState());
+      await goOnTo(DateTime(2027));
+      expect(sending.sent, hasLength(1));
+    });
+
+    test('a turn of the user that ended well leaves nothing to continue', () async {
+      waiting
+        ..add(_prompt('later'))
+        ..continueAfter(end, _prompt('go on'));
+      status
+        ..value = SessionStatus.running
+        ..value = SessionStatus.idle;
+      expect(waiting.state.items.map((p) => p.text), <String>['later']);
+      expect(waiting.state.resumesAt, isNull);
+      expect(waiting.state.paused, isTrue);
+      await goOnTo(DateTime(2027));
+      expect(sending.sent, isEmpty);
+    });
+
+    test('goes after the turn that runs at that time', () async {
+      waiting.continueAfter(end, _prompt('go on'));
+      status.value = SessionStatus.running;
+      await goOnTo(DateTime(2026, 12, 31, 5, 2));
+      expect(sending.sent, isEmpty);
+      status.value = SessionStatus.idle;
+      await settle();
+      expect(sending.sent, hasLength(1));
+    });
+  });
+
   group('ChatQueueRegistry', () {
     late ChatQueueRegistry registry;
     late Map<int, ValueNotifier<SessionStatus>> statuses;
@@ -661,6 +772,18 @@ void main() {
 
       expect(sending.sent.map((s) => (s.sessionId, s.text)), <(int, String)>[(1, 'for A')]);
       expect(registry.sessionIds, isEmpty);
+    });
+
+    test('says while a chat waits for a limit that ends within hours', () async {
+      final said = <bool>[];
+      registry.isWaiting.addListener(() => said.add(registry.isWaiting.value));
+      final now = DateTime.now();
+
+      open(1).continueAfter(now.add(const Duration(hours: 4)), _prompt('go on'));
+      open(2).continueAfter(now.add(const Duration(days: 3)), _prompt('go on'));
+      expect(said, <bool>[true]);
+      registry.discard(1);
+      expect(said, <bool>[true, false]);
     });
 
     test('an empty queue nobody shows is disposed; a held one is kept', () async {

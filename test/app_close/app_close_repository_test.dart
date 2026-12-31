@@ -1,4 +1,5 @@
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_code_agent/_core/acp/agent_definition.dart';
 import 'package:flutter_code_agent/_core/acp/agent_hub.dart';
 import 'package:flutter_code_agent/_core/app_mcp/app_mcp_server.dart';
@@ -423,6 +424,9 @@ void main() {
 /// The chats whose queue holds messages, as the test sets them; records when it is disposed
 /// into [events] once a test sets them.
 final class _FixedQueuedChats implements IQueuedChats {
+  @override
+  final ValueNotifier<bool> isWaiting = ValueNotifier<bool>(false);
+
   @override
   Set<int> sessionIds = const <int>{};
 
