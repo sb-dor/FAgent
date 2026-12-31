@@ -140,6 +140,9 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
 - **A command of your own**: a message that starts with `!` (`!flutter test`) runs in the folder of the chat
   with your shell. The agent hears nothing; the end of the output comes back into the message field, for you
   to send or delete. A command that takes more than ten minutes is ended.
+- **The limit of your plan.** When Claude Code or Codex stops because of it, one click lets the chat go on by
+  itself once it ends: the message waits in the queue, where you can change it, drop it or send it now. Flarness
+  has to stay open. The details of the usage show how much of the five hours and of the week is used (Claude Code).
 - **A long chat**: what you read stays in place while an answer grows below; a button leads back to the end,
   ⌥↑ and ⌥↓ go from one message of yours to the next.
 - **Open in…** VS Code, Cursor, Windsurf, Zed, Android Studio, IntelliJ IDEA or Xcode: in the menu of a
