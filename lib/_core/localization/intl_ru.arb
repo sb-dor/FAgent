@@ -980,6 +980,8 @@
   "chatUnpin": "Открепить",
   "chatPinned": "Закреплён",
   "chatArchive": "В архив",
+  "feedToEnd": "В конец",
+  "shortcutOwnMessages": "Предыдущее или следующее ваше сообщение",
   "chatFind": "Найти в чате",
   "chatFindOlder": "Предыдущее по времени",
   "chatFindNewer": "Следующее по времени",

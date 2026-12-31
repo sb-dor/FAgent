@@ -25,6 +25,7 @@ import 'package:flutter_code_agent/chat/models/drop_classification.dart';
 import 'package:flutter_code_agent/chat/models/feed_grouping.dart';
 import 'package:flutter_code_agent/chat/models/queued_prompt.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_drop_target.dart';
+import 'package:flutter_code_agent/chat/widgets/chat_feed.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_screen.dart';
 import 'package:flutter_code_agent/chat/widgets/controllers/chat_find_data_controller.dart';
 import 'package:flutter_code_agent/chat_draft/controller/chat_draft_controller.dart';
@@ -220,6 +221,7 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
   final FocusNode findFocus = FocusNode();
 
   /// The chips whose menus the window's shortcuts open.
+  final GlobalKey<ChatFeedState> feed = GlobalKey<ChatFeedState>();
   final GlobalKey<SelectorChipState<String>> modeChip = GlobalKey<SelectorChipState<String>>();
   final GlobalKey<SelectorChipState<String>> modelChip = GlobalKey<SelectorChipState<String>>();
 
@@ -632,6 +634,8 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
       _clearImages(attached);
       _clearFiles(cards);
       promptController.send(sessionId, prompt.text, attachments: prompt.attachments);
+      // The user wants to see what comes of it.
+      feed.currentState?.goToEnd();
     } finally {
       _sending = false;
     }

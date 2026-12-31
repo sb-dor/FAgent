@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_code_agent/_core/constant/chat_constants.dart';
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
+import 'package:flutter_code_agent/_core/localization/localization.dart';
 import 'package:flutter_code_agent/_core/widget/steady_sliver_list.dart';
 import 'package:flutter_code_agent/app_settings/models/app_settings.dart';
 import 'package:flutter_code_agent/app_settings/widgets/app_settings_config_widget.dart';
@@ -91,11 +92,27 @@ class ChatFeed extends StatefulWidget {
   final int jump;
 
   @override
-  State<ChatFeed> createState() => _ChatFeedState();
+  State<ChatFeed> createState() => ChatFeedState();
 }
 
-class _ChatFeedState extends State<ChatFeed> {
+/// The state of [ChatFeed]: the owner of the chat moves the feed with it.
+class ChatFeedState extends State<ChatFeed> {
   final ScrollController _scroll = ScrollController();
+
+  /// How far from the end the feed may be to count as being there.
+  static const double _nearEnd = 120;
+
+  /// What is left above a message the feed goes to.
+  static const double _topMargin = 12;
+
+  /// The `seq` of the last item there was while the end was in sight; `null` while it is.
+  int? _seenUntil;
+
+  /// The `seq` of the messages of the user, the oldest first.
+  List<int> _prompts = const <int>[];
+
+  /// Counts the ways the feed was sent: a new one ends the one before.
+  int _way = 0;
 
   /// The rows that exist now, by the `seq` of their entry: the list builds only what is near.
   final Map<int, BuildContext> _rows = <int, BuildContext>{};
@@ -117,17 +134,20 @@ class _ChatFeedState extends State<ChatFeed> {
 
   /// Scrolls to the marked row. How high the rows on the way are is not known before they are
   /// built, so it goes there in steps.
-  Future<void> _goToMarked() async {
-    final jump = widget.jump;
+  Future<void> _goToMarked() =>
+      _goTo(widget.marked!.seq, () => widget.marked == null ? null : _offsetOf(widget.marked!));
+
+  /// Scrolls to the row of [seq], to where [place] says once it is built.
+  Future<void> _goTo(int seq, double? Function() place) async {
+    final way = ++_way;
     // More steps than any chat needs: a list that changes on the way must not hold it forever.
     for (var step = 0; step < 100; step++) {
       await WidgetsBinding.instance.endOfFrame;
-      final marked = widget.marked;
-      if (!mounted || widget.jump != jump || marked == null || !_scroll.hasClients) return;
-      final index = _indexBySeq[marked.seq];
+      if (!mounted || way != _way || !_scroll.hasClients) return;
+      final index = _indexBySeq[seq];
       if (index == null) return;
       final position = _scroll.position;
-      final to = (_offsetOf(marked) ?? position.pixels + _wayTo(index)).clamp(
+      final to = (place() ?? position.pixels + _wayTo(index)).clamp(
         position.minScrollExtent,
         position.maxScrollExtent,
       );
@@ -148,6 +168,65 @@ class _ChatFeedState extends State<ChatFeed> {
           rect: Rect.fromLTWH(0, row.size.height * marked.position, row.size.width, 0),
         )
         .offset;
+  }
+
+  /// Shows the end of the feed.
+  void goToEnd() {
+    _way++;
+    if (!_scroll.hasClients) return;
+    final position = _scroll.position;
+    // The last piece of the way is seen, however long it is.
+    if (position.pixels > position.viewportDimension) position.jumpTo(position.viewportDimension);
+    position
+        .animateTo(0, duration: const Duration(milliseconds: 200), curve: Curves.easeOut)
+        .ignore();
+  }
+
+  /// Goes to the message of the user above the one at the top of the window ([step] -1) or below it
+  /// (1); from the last one down to the end.
+  void goToPrompt(int step) {
+    final feed = context.findRenderObject();
+    if (feed is! RenderBox) return;
+    // The first row in sight, and whether its beginning is cut off.
+    int? first;
+    var isCut = false;
+    for (final MapEntry(key: seq, value: row) in _rows.entries) {
+      final box = row.findRenderObject();
+      if (box is! RenderBox || !box.hasSize || (first != null && seq > first)) continue;
+      final top = box.localToGlobal(Offset.zero, ancestor: feed).dy;
+      if (top + box.size.height <= _topMargin) continue;
+      first = seq;
+      isCut = top < _topMargin - 1;
+    }
+    if (first == null) return;
+    final at = first;
+    final to = step < 0
+        ? _prompts.where((seq) => seq < at || (isCut && seq == at)).lastOrNull
+        : _prompts.where((seq) => seq > at).firstOrNull;
+    if (to != null) {
+      _goTo(to, () => _topOffsetOf(to)).ignore();
+    } else if (step > 0) {
+      goToEnd();
+    }
+  }
+
+  /// Where the feed shows the beginning of the row of [seq] at its top; `null` while the row is not
+  /// built.
+  double? _topOffsetOf(int seq) {
+    final row = _rows[seq]?.findRenderObject();
+    if (row is! RenderBox || !row.hasSize) return null;
+    // Reversed: the far edge of the window is its top.
+    return RenderAbstractViewport.of(row).getOffsetToReveal(row, 1).offset + _topMargin;
+  }
+
+  bool _onMoved(Notification notification) {
+    if (notification is ScrollNotification || notification is ScrollMetricsNotification) {
+      final isAway = _scroll.hasClients && _scroll.position.pixels > _nearEnd;
+      if (isAway != (_seenUntil != null)) {
+        setState(() => _seenUntil = isAway ? widget.items.lastOrNull?.seq ?? 0 : null);
+      }
+    }
+    return false;
   }
 
   /// About how far it is to the row at [index] from the built ones; at least half a window.
@@ -179,25 +258,51 @@ class _ChatFeedState extends State<ChatFeed> {
     _indexBySeq = <int, int>{
       for (var i = 0; i < entries.length; i++) entries[i].seq: entries.length - 1 - i,
     };
-    return CustomScrollView(
-      controller: _scroll,
-      reverse: true,
-      slivers: <Widget>[
-        SliverPadding(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          sliver: SteadySliverList(
-            delegate: SliverChildBuilderDelegate(
-              (context, index) => _buildRow(entries[entries.length - 1 - index], view, rowPadding),
-              childCount: entries.length,
-              // New items shift every index of the reversed list; map keys to their
-              // new index so rows keep their state (an expanded group stays open).
-              findChildIndexCallback: (key) => key is ValueKey<int> ? _indexBySeq[key.value] : null,
+    _prompts = <int>[
+      for (final entry in entries)
+        if (entry case SingleEntry(item: UserMessageItem())) entry.seq,
+    ];
+    final seenUntil = _seenUntil;
+    return NotificationListener<Notification>(
+      onNotification: _onMoved,
+      child: Stack(
+        children: <Widget>[
+          Positioned.fill(child: _buildList(entries, view, rowPadding)),
+          if (seenUntil != null)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 8,
+              child: Center(
+                child: _ToEndButton(
+                  hasNews: (widget.items.lastOrNull?.seq ?? 0) > seenUntil,
+                  onPressed: goToEnd,
+                ),
+              ),
             ),
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
+
+  Widget _buildList(List<FeedEntry> entries, FeedView view, double rowPadding) => CustomScrollView(
+    controller: _scroll,
+    reverse: true,
+    slivers: <Widget>[
+      SliverPadding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        sliver: SteadySliverList(
+          delegate: SliverChildBuilderDelegate(
+            (context, index) => _buildRow(entries[entries.length - 1 - index], view, rowPadding),
+            childCount: entries.length,
+            // New items shift every index of the reversed list; map keys to their
+            // new index so rows keep their state (an expanded group stays open).
+            findChildIndexCallback: (key) => key is ValueKey<int> ? _indexBySeq[key.value] : null,
+          ),
+        ),
+      ),
+    ],
+  );
 
   Widget _buildRow(FeedEntry entry, FeedView view, double rowPadding) {
     // The same outer padding as the composer, so both columns line up.
@@ -312,4 +417,47 @@ class _FeedRowState extends State<_FeedRow> {
         ),
     ],
   );
+}
+
+/// Back to the end of the feed; a dot says that something came there.
+class _ToEndButton extends StatelessWidget {
+  const _ToEndButton({required this.hasNews, required this.onPressed});
+
+  final bool hasNews;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Tooltip(
+      message: Localization.of(context).feedToEnd,
+      child: Material(
+        color: colors.surface,
+        shape: CircleBorder(side: BorderSide(color: colors.border)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onPressed,
+          child: SizedBox.square(
+            dimension: 32,
+            child: Stack(
+              alignment: Alignment.center,
+              children: <Widget>[
+                Icon(Icons.arrow_downward, size: 16, color: colors.text),
+                if (hasNews)
+                  Positioned(
+                    key: const ValueKey<String>('feed-news'),
+                    top: 6,
+                    right: 6,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(color: colors.accent, shape: BoxShape.circle),
+                      child: const SizedBox.square(dimension: 6),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

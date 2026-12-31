@@ -98,13 +98,40 @@ class _ChatScreenState extends State<ChatScreen> {
       bindings: <ShortcutActivator, VoidCallback>{
         const SingleActivator(LogicalKeyboardKey.keyF, meta: true): _scope.openFind,
       },
-      child: StateConsumer<ChatController, ChatState>(
-        controller: _scope.chatController,
-        // The same instance again: its subtree is neither built nor laid out.
-        builder: (context, state, _) =>
-            shown ? _built = _buildChat(context, state) : _built ??= _buildChat(context, state),
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: _onKey,
+        child: StateConsumer<ChatController, ChatState>(
+          controller: _scope.chatController,
+          // The same instance again: its subtree is neither built nor laid out.
+          builder: (context, state, _) =>
+              shown ? _built = _buildChat(context, state) : _built ??= _buildChat(context, state),
+        ),
       ),
     );
+  }
+
+  /// ⌥↑ and ⌥↓ go to the messages of the user. In a message that is being written they move the
+  /// caret, as in any text.
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    final step = switch (event.logicalKey) {
+      LogicalKeyboardKey.arrowUp => -1,
+      LogicalKeyboardKey.arrowDown => 1,
+      _ => 0,
+    };
+    final keyboard = HardwareKeyboard.instance;
+    if (step == 0 ||
+        event is KeyUpEvent ||
+        !keyboard.isAltPressed ||
+        keyboard.isShiftPressed ||
+        keyboard.isMetaPressed ||
+        keyboard.isControlPressed ||
+        (_scope.composerFocus.hasFocus && _scope.textController.text.isNotEmpty)) {
+      return KeyEventResult.ignored;
+    }
+    _scope.feed.currentState?.goToPrompt(step);
+    return KeyEventResult.handled;
   }
 
   Widget _buildChat(BuildContext context, ChatState state) => switch (state) {
@@ -125,6 +152,7 @@ class _ChatScreenState extends State<ChatScreen> {
           child: ListenableBuilder(
             listenable: Listenable.merge(<Listenable>[_scope.chatSkills, _scope.findController]),
             builder: (context, _) => ChatFeed(
+              key: _scope.feed,
               items: view.items,
               onAnswerPermission: _scope.answerPermission,
               onRejectAndSay: _scope.rejectAndSay,
