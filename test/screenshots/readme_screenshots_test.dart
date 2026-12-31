@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io' as io;
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
@@ -465,6 +467,18 @@ void main() {
       await _capture(tester, 'settings');
       await disposeTestApp(tester, dependencies);
     });
+
+    screenshot('usage.png: the tokens by day', (tester) async {
+      final dependencies = _dependencies();
+      final seeded = await _seedProjects(tester, dependencies);
+      await tester.runAsync(() => _seedUsage(dependencies.database));
+      await _pumpWorkspace(tester, dependencies);
+      await _openChat(tester, seeded);
+      _workspace(tester).dataController.openView(WorkspaceView.settings, section: 'usage');
+      await _settle(tester);
+      await _capture(tester, 'usage');
+      await disposeTestApp(tester, dependencies);
+    });
   });
 }
 
@@ -722,6 +736,42 @@ Future<_Seeded> _seedProjects(
   await chat(weather, 'Home screen widget for iOS', 60 * 50);
   return (shop: shop, chat: main);
 }))!;
+
+/// A month of turns in every chat, less on weekends.
+Future<void> _seedUsage(AppDatabase database) async {
+  final random = math.Random(7);
+  final now = DateTime.now();
+  final chats = await database.select(database.sessionsTable).get();
+  for (var i = 1; i < 30; i++) {
+    final day = DateTime(now.year, now.month, now.day - i, 12);
+    final turns = day.weekday >= DateTime.saturday ? random.nextInt(2) : 3 + random.nextInt(9);
+    for (var turn = 0; turn < turns; turn++) {
+      final input = 2000 + random.nextInt(9000);
+      final cached = 30000 + random.nextInt(120000);
+      final output = 800 + random.nextInt(6000);
+      await database
+          .into(database.sessionEventsTable)
+          .insert(
+            SessionEventsTableCompanion.insert(
+              sessionId: chats[random.nextInt(chats.length)].id,
+              seq: 1000 + i * 100 + turn,
+              origin: SessionEventOrigin.app.name,
+              kind: SessionEventKind.system,
+              payload: jsonEncode(<String, Object?>{
+                'type': 'turn_end',
+                'usage': <String, Object?>{
+                  'inputTokens': input,
+                  'outputTokens': output,
+                  'cachedReadTokens': cached,
+                  'totalTokens': input + output + cached,
+                },
+              }),
+              createdAt: Value<DateTime>(day.add(Duration(minutes: turn))),
+            ),
+          );
+    }
+  }
+}
 
 Future<void> _openChat(WidgetTester tester, _Seeded seeded) async {
   _workspace(tester).dataController

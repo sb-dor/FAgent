@@ -294,6 +294,10 @@ Agents with their sign-in status and the default one, MCP servers (passed to eve
 on per project), permission rules, the Flutter SDK, snippets, notifications, appearance (theme, density), the
 language (English, Russian), keyboard shortcuts and the open-source licences.
 
+**Usage** shows the tokens of the last 7, 30 or 90 days, by day and by project, as the agents reported them.
+
+![Settings: the tokens of the last 30 days, a bar for each day, and the projects](docs/images/usage.png)
+
 Environment variables, HTTP headers and `--dart-define` values you type for custom agents, MCP
 servers and runs can be hidden with a toggle, and are kept unencrypted in the app's database on this
 Mac.
