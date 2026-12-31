@@ -420,6 +420,7 @@ final Map<String, InitializationStep> _initializationSteps = <String, Initializa
         worktrees: worktrees,
         stopApp: dependencies.appRunRepository.stop,
         queuedChats: dependencies.chatQueues,
+        runningCommands: () => dependencies.shellCommands.running,
       )
       ..projectCopyMergeRepository = ProjectCopyMergeRepositoryImpl(
         database: dependencies.database,

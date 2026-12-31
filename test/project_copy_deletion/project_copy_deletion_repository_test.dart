@@ -13,6 +13,7 @@ import 'package:flutter_code_agent/_core/git/git_worktrees.dart';
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
 import 'package:flutter_code_agent/project_copy_deletion/data/project_copy_deletion_repository.dart';
 import 'package:flutter_code_agent/project_copy_deletion/models/copy_contents.dart';
+import 'package:flutter_code_agent/shell_command/models/command_running_exception.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/test_repository.dart';
@@ -30,6 +31,7 @@ void main() {
   late List<int> stopped;
   late void Function() onStop;
   late _Queues queues;
+  late Set<int> running;
   late ProjectCopyDeletionRepositoryImpl repository;
   late int projectId;
   late int copyId;
@@ -64,6 +66,7 @@ void main() {
     stopped = <int>[];
     onStop = () {};
     queues = _Queues();
+    running = <int>{};
     repository = ProjectCopyDeletionRepositoryImpl(
       database: database,
       hub: hub,
@@ -75,6 +78,7 @@ void main() {
         onStop();
       },
       queuedChats: queues,
+      runningCommands: () => running,
     );
     projectId = await database
         .into(database.projectsTable)
@@ -281,6 +285,13 @@ void main() {
     await expectLater(repository.delete(copyId, seen), throwsA(isA<CopyChangedException>()));
 
     expect(copy.read('new.txt'), 'new');
+    expect(await rows(), <int>[projectId, copyId]);
+    expect(stopped, isEmpty);
+  });
+
+  test('nothing is deleted while a command of its chat runs', () async {
+    running.add(chat);
+    await expectLater(delete(), throwsA(isA<CommandRunningException>()));
     expect(await rows(), <int>[projectId, copyId]);
     expect(stopped, isEmpty);
   });

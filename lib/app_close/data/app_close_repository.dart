@@ -24,7 +24,8 @@ abstract interface class IAppCloseRepository {
   /// that.
   Stream<void> closeRequests();
 
-  /// Chats with a turn or setup in flight or with queued messages, plus a running login.
+  /// Chats with a turn or setup in flight, with queued messages or with a command of the user that
+  /// runs, plus a running login.
   Future<int> busyChats();
 
   /// Whether quitting while agents work asks the user first (a setting).
@@ -64,6 +65,7 @@ final class AppCloseRepositoryImpl implements IAppCloseRepository {
     required this._agentProbe,
     required this._projectCreation,
     required this._queuedChats,
+    this._runningCommands,
     this._unsavedFiles,
     this._writeDrafts,
     this._stopAgentList,
@@ -84,6 +86,9 @@ final class AppCloseRepositoryImpl implements IAppCloseRepository {
   final IAgentProbe _agentProbe;
   final IProjectCreationRepository _projectCreation;
   final IQueuedChats _queuedChats;
+
+  /// The chats with a command of the user that still runs.
+  final Set<int> Function()? _runningCommands;
 
   /// The Code view's unsaved files; none without it.
   final IUnsavedFiles? _unsavedFiles;
@@ -130,10 +135,11 @@ final class AppCloseRepositoryImpl implements IAppCloseRepository {
 
   @override
   Future<int> busyChats() async {
-    // A busy chat with queued messages is one chat.
+    // A busy chat with queued messages and a command is one chat.
     final chats = <int>{
       for (final session in await _hub.busySessions()) session.id,
       ..._queuedChats.sessionIds,
+      ...?_runningCommands?.call(),
     };
     return chats.length + (_hub.auth.isRunning ? 1 : 0);
   }

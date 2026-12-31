@@ -160,6 +160,7 @@ void main() {
   late AgentHub hub;
   late List<String> creationEvents;
   late _FixedQueuedChats queued;
+  late Set<int> running;
 
   setUp(() {
     queued = _FixedQueuedChats();
@@ -173,6 +174,7 @@ void main() {
       database: database,
       environment: const ShellEnvironment(<String, String>{'PATH': '/usr/bin:/bin'}),
     );
+    running = <int>{};
     repository = AppCloseRepositoryImpl(
       hub: hub,
       database: database,
@@ -185,6 +187,7 @@ void main() {
       agentProbe: _RecordingAgentProbe(events, database),
       projectCreation: _RecordingCreation(creationEvents),
       queuedChats: queued,
+      runningCommands: () => running,
     );
   });
 
@@ -204,6 +207,13 @@ void main() {
 
     test('queued messages count as busy', () async {
       queued.sessionIds = <int>{3, 8};
+
+      expect(await repository.busyChats(), 2);
+    });
+
+    test('a command that runs counts, once with the queue of its chat', () async {
+      queued.sessionIds = <int>{3};
+      running = <int>{3, 5};
 
       expect(await repository.busyChats(), 2);
     });

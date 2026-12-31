@@ -26,6 +26,18 @@ void main() {
     expect(again.take(), const ShellCommandState.initial());
   });
 
+  test('tells which chats have a command that runs', () async {
+    expect(registry.running, isEmpty);
+    registry.acquire(1).run('serve', folder: '/p');
+    registry.acquire(2);
+    await pumpEventQueue();
+    registry.release(1);
+    expect(registry.running, <int>{1});
+    repository.runs.single.finish('up');
+    await pumpEventQueue();
+    expect(registry.running, isEmpty);
+  });
+
   test('without anything to keep it goes with its last holder', () async {
     final first = registry.acquire(1);
     expect(registry.acquire(1), same(first));

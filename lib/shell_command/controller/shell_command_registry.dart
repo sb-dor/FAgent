@@ -15,6 +15,12 @@ final class ShellCommandRegistry {
   final Map<int, ShellCommandController> _commands = <int, ShellCommandController>{};
   final Map<int, int> _holders = <int, int>{};
 
+  /// The chats whose command still runs.
+  Set<int> get running => <int>{
+    for (final MapEntry(:key, :value) in _commands.entries)
+      if (value.state is ShellCommand$InProgressState) key,
+  };
+
   /// The command of chat [sessionId]; [release] it when the chat is no longer shown.
   ShellCommandController acquire(int sessionId) {
     _holders.update(sessionId, (count) => count + 1, ifAbsent: () => 1);

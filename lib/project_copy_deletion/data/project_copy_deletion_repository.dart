@@ -10,6 +10,7 @@ import 'package:flutter_code_agent/_core/git/git_operations.dart';
 import 'package:flutter_code_agent/_core/git/git_worktrees.dart';
 import 'package:flutter_code_agent/project_copy/data/unlisted_work.dart';
 import 'package:flutter_code_agent/project_copy_deletion/models/copy_contents.dart';
+import 'package:flutter_code_agent/shell_command/models/command_running_exception.dart';
 
 /// Deletes copies of projects with the chats in them.
 abstract interface class IProjectCopyDeletionRepository {
@@ -21,6 +22,7 @@ abstract interface class IProjectCopyDeletionRepository {
   /// them. Commits that are nowhere else stay on a branch. The project itself is left alone.
   ///
   /// Throws a [CopyChangedException] when they are not as [seen] any more, and a
+  /// [CommandRunningException] while a command of the user runs in one of them,
   /// [FilesInUseException] while an agent works in one of them or in the project they are of:
   /// nothing is deleted then. A copy that changes while others are being deleted stays, with those
   /// after it.
@@ -38,6 +40,7 @@ final class ProjectCopyDeletionRepositoryImpl implements IProjectCopyDeletionRep
     required this._worktrees,
     required this._stopApp,
     required this._queuedChats,
+    required this._runningCommands,
   });
 
   final AppDatabase _database;
@@ -49,6 +52,9 @@ final class ProjectCopyDeletionRepositoryImpl implements IProjectCopyDeletionRep
   /// Stops the app that runs from a project.
   final Future<void> Function(int projectId) _stopApp;
   final IQueuedChats _queuedChats;
+
+  /// The chats with a command of the user that still runs, in the folder of their project.
+  final Set<int> Function() _runningCommands;
 
   @override
   Future<Map<int, CopyContents>> look(int projectId) async {
@@ -114,6 +120,10 @@ final class ProjectCopyDeletionRepositoryImpl implements IProjectCopyDeletionRep
     // All of them first: deleting one and then stopping would be a surprise.
     for (final copy in copies) {
       if (await _isBusy(copy.id)) throw const FilesInUseException();
+      final running = _runningCommands();
+      if ((await _chats(copy.id)).any((chat) => running.contains(chat.id))) {
+        throw const CommandRunningException();
+      }
     }
     if (!const MapEquality<int, CopyContents>().equals(await look(projectId), seen)) {
       throw const CopyChangedException();

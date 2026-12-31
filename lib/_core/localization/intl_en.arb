@@ -279,6 +279,7 @@
   "restoreLimits": "Files in .gitignore, databases and what commands did outside the project do not come back. What you edited yourself while the agent was working counts as its change.",
   "undo": "Undo",
   "errorFilesInUse": "An agent is working in this project. Stop it or wait until it is done.",
+  "errorCommandRunning": "A command you started from a chat still runs here. Stop it first.",
   "errorUnsavedFiles": "This project has unsaved files. Save them first.",
   "errorSnapshotsGone": "The earlier versions of these files are no longer kept.",
   "restoreAction": "{count, plural, =0{Restore} =1{Restore 1 file} other{Restore {count} files}}",
@@ -309,8 +310,8 @@
   "bypassAllow": "Allow for this chat",
   "bypassInherited": "This chat starts in \"bypass permissions\" mode (from your Claude settings): the agent will not ask before acting. Allow it for this chat to continue, or pick another mode.",
   "flutterToolsUnavailable": "Flutter tools are unavailable: the app's MCP server could not start. Chats work without them.",
-  "quitWhileBusyTitle": "Quit while agents work?",
-  "quitWhileBusyBody": "{count, plural, =1{An agent is still working in 1 chat.} other{Agents are still working in {count} chats.}} Quitting stops their turns; the chats stay and can be continued later.",
+  "quitWhileBusyTitle": "Quit while work goes on?",
+  "quitWhileBusyBody": "{count, plural, =1{Work still goes on in 1 chat.} other{Work still goes on in {count} chats.}} Quitting stops the agents and your commands; the chats stay and can be continued later.",
   "@quitWhileBusyBody": {
     "placeholders": {
       "count": {

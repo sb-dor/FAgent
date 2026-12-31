@@ -22,6 +22,7 @@ import 'package:flutter_code_agent/project_copy/models/project_copy_exception.da
 import 'package:flutter_code_agent/project_copy_deletion/models/copy_contents.dart';
 import 'package:flutter_code_agent/projects/data/projects_repository.dart';
 import 'package:flutter_code_agent/sessions/data/sessions_repository.dart';
+import 'package:flutter_code_agent/shell_command/models/command_running_exception.dart';
 import 'package:flutter_code_agent/skills/models/knowledge_exceptions.dart';
 import 'package:flutter_code_agent/turn_restore/models/turn_restore_exceptions.dart';
 
@@ -46,6 +47,7 @@ String errorText(GeneratedLocalization lcl, Object? error, {bool debug = kDebugM
       ChatBusyException() || AgentBusyException() => lcl.errorChatBusy,
       ForkNotSupportedException() => lcl.errorForkNotSupported,
       FilesInUseException() => lcl.errorFilesInUse,
+      CommandRunningException() => lcl.errorCommandRunning,
       BranchMovedException() => lcl.errorBranchMoved,
       UnsavedFilesException() => lcl.errorUnsavedFiles,
       FilesChangedException(:final paths) => lcl.errorFilesChanged(paths.length),

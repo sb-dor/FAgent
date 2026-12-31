@@ -126,6 +126,7 @@ void main() {
         worktrees: worktrees,
         stopApp: (_) async {},
         queuedChats: _NoQueues(),
+        runningCommands: () => const <int>{},
       );
       final seen = await deletion.look(made.projectId);
       expect(seen[made.projectId]!.ownCommits, 0);

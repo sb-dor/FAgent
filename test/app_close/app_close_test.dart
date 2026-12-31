@@ -177,7 +177,7 @@ void main() {
 
       await answer(tester, 'Save all');
 
-      expect(find.textContaining('Agents are still working in 2 chats.'), findsOneWidget);
+      expect(find.textContaining('Work still goes on in 2 chats.'), findsOneWidget);
       await disposeTestApp(tester, dependencies);
     });
   });
@@ -223,7 +223,7 @@ void main() {
     repository.close();
     await tester.pump();
     await tester.pump();
-    expect(find.textContaining('Agents are still working in 2 chats.'), findsOneWidget);
+    expect(find.textContaining('Work still goes on in 2 chats.'), findsOneWidget);
 
     await tester.tap(find.text('Cancel'));
     await tester.pump();
@@ -244,7 +244,7 @@ void main() {
       ..close();
     await tester.pump();
     await tester.pump();
-    expect(find.textContaining('An agent is still working in 1 chat.'), findsOneWidget);
+    expect(find.textContaining('Work still goes on in 1 chat.'), findsOneWidget);
     await tester.tap(find.text('Quit'));
     await tester.pump();
     await tester.pump();

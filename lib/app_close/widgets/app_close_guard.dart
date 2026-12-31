@@ -47,6 +47,7 @@ class _AppCloseGuardState extends State<AppCloseGuard> {
             agentProbe: dependencies.agentProbe,
             projectCreation: dependencies.projectCreationRepository,
             queuedChats: dependencies.chatQueues,
+            runningCommands: () => dependencies.shellCommands.running,
             unsavedFiles: dependencies.codeViews,
             writeDrafts: dependencies.chatDraftsRepository.close,
             stopCodeViews: dependencies.codeViews.close,
