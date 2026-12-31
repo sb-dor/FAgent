@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_code_agent/_core/acp/plan_limit.dart';
 import 'package:flutter_code_agent/_core/acp/replayed_history.dart';
 import 'package:flutter_code_agent/_core/acp/session_event_store.dart';
 import 'package:flutter_code_agent/_core/acp/session_problem.dart';
@@ -68,6 +69,9 @@ final class LiveSession {
   /// Raw `configOptions` (mode, model, …) as last reported by the agent.
   final ValueNotifier<List<Map<String, Object?>>> configOptions =
       ValueNotifier<List<Map<String, Object?>>>(const <Map<String, Object?>>[]);
+
+  /// The limits of the user's plan as the agent last reported them in this run.
+  List<PlanLimit> planLimits = const <PlanLimit>[];
 
   /// The user allowed `bypassPermissions` for this chat (stored with the
   /// chat). Until then a chat whose mode is bypass does not accept prompts.

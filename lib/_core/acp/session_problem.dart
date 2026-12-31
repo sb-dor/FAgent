@@ -33,7 +33,13 @@ enum SessionProblemKind {
 @immutable
 final class SessionProblem {
   /// {@macro session_problem}
-  const SessionProblem(this.kind, this.message, {this.hint, this.details = const <String>[]});
+  const SessionProblem(
+    this.kind,
+    this.message, {
+    this.hint,
+    this.details = const <String>[],
+    this.limitEndsAt,
+  });
 
   /// Category, decides which actions the UI offers.
   final SessionProblemKind kind;
@@ -46,6 +52,9 @@ final class SessionProblem {
 
   /// Diagnostic lines (agent stderr tail).
   final List<String> details;
+
+  /// The turn failed because a limit of the user's plan was reached; it ends then.
+  final DateTime? limitEndsAt;
 
   @override
   String toString() => 'SessionProblem(${kind.name}: $message)';

@@ -704,6 +704,32 @@ void main() {
     expect(_agentText(live).join(), 'back');
   });
 
+  test('a turn that failed because of a limit says when it ends', () async {
+    final hub = newHub();
+    final chat = await newChat();
+    final live = await hub.session(chat);
+    // Whole seconds, as the agent reports it.
+    final end = DateTime.fromMillisecondsSinceEpoch(
+      (DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600) * 1000,
+    );
+
+    await hub.prompt(chat, 'limit ${end.millisecondsSinceEpoch ~/ 1000}');
+    expect(live.status.value, SessionStatus.error);
+    expect(live.problem.value?.kind, SessionProblemKind.transient);
+    expect(live.problem.value?.limitEndsAt, end);
+
+    // Without a report the text says it.
+    final other = await newChat();
+    final otherLive = await hub.session(other);
+    await hub.prompt(other, 'limit text');
+    expect(otherLive.problem.value?.limitEndsAt?.hour, 5);
+
+    // The next turn is not about the limit.
+    await hub.prompt(chat, 'echo back');
+    expect(live.status.value, SessionStatus.idle);
+    expect(live.problem.value, isNull);
+  });
+
   test('a prompt during a running turn is rejected', () async {
     final hub = newHub();
     final chat = await newChat();

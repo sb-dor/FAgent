@@ -16,6 +16,7 @@ import 'package:flutter_code_agent/_core/acp/agent_slot_registry.dart';
 import 'package:flutter_code_agent/_core/acp/app_tool_permission.dart';
 import 'package:flutter_code_agent/_core/acp/live_session.dart';
 import 'package:flutter_code_agent/_core/acp/permission_broker.dart';
+import 'package:flutter_code_agent/_core/acp/plan_limit.dart';
 import 'package:flutter_code_agent/_core/acp/prompt_images.dart';
 import 'package:flutter_code_agent/_core/acp/question_form.dart';
 import 'package:flutter_code_agent/_core/acp/raw_acp_message.dart';
@@ -746,7 +747,19 @@ final class AgentHub {
           ..problem.value = SessionProblem(SessionProblemKind.auth, error.error.message);
         _move(live, SessionStatus.needsAuth);
       } else {
-        await _failOnce(live, SessionProblem(SessionProblemKind.transient, error.error.message));
+        await _failOnce(
+          live,
+          SessionProblem(
+            SessionProblemKind.transient,
+            error.error.message,
+            limitEndsAt: planLimitEnd(
+              error.error.message,
+              error.error.data,
+              reported: live.planLimits,
+              now: DateTime.now(),
+            ),
+          ),
+        );
       }
     } on Object catch (error) {
       await _failOnce(live, SessionProblem(SessionProblemKind.transient, '$error'));
@@ -1331,6 +1344,10 @@ final class AgentHub {
         return;
       case 'config_option_update':
         live.configOptions.value = _objects(update?['configOptions']);
+      case 'usage_update':
+        if (planLimitsOf(update) case final limits when limits.isNotEmpty) {
+          live.planLimits = limits;
+        }
       case '_claude/sdkMessage':
         // The messages of the SDK the session asked for (`emitRawSDKMessages`): only suggestions.
         if (_object(message.params?['message'])

@@ -43,6 +43,9 @@
 //   crash         exit the process with code 3
 //   say-crash <t> reply with <t>, then exit with code 3
 //   garbage       write a line that is not JSON to stdout, then reply `ok`
+//   limit <seconds>
+//                 report a used up five-hour limit that ends at <seconds> since the epoch, then
+//                 fail the way the Claude adapter does; `limit text` fails without the report
 //   usage <in> <out>
 //                 reply `ok`; the session/prompt result carries `usage` with <in> input and
 //                 <out> output tokens, as the Claude, Codex and Gemini adapters send it (an
@@ -233,6 +236,28 @@ Future<void> main(List<String> arguments) async {
       'params': <String, Object?>{
         'sessionId': session.value,
         'message': <String, Object?>{'type': 'prompt_suggestion', 'suggestion': text},
+      },
+    }),
+  );
+
+  void reportLimit(SessionId session, int endsAt) => stdout.writeln(
+    jsonEncode(<String, Object?>{
+      'jsonrpc': '2.0',
+      'method': 'session/update',
+      'params': <String, Object?>{
+        'sessionId': session.value,
+        'update': <String, Object?>{
+          'sessionUpdate': 'usage_update',
+          'used': 1000,
+          'size': 200000,
+          '_meta': <String, Object?>{
+            '_claude/rateLimit': <String, Object?>{
+              'status': 'rejected',
+              'resetsAt': endsAt,
+              'rateLimitType': 'five_hour',
+            },
+          },
+        },
       },
     }),
   );
@@ -649,6 +674,16 @@ Future<void> main(List<String> arguments) async {
                 // Let the frame reach the client before dying.
                 await Future<void>.delayed(const Duration(milliseconds: 200));
                 exit(3);
+              case 'limit':
+                if (int.tryParse(rest) case final seconds?) reportLimit(session, seconds);
+                throw JsonRpcRequestException(
+                  JsonRpcErrorObject(
+                    code: -32603,
+                    message: "Internal error: You've hit your limit · resets 5am",
+                    data: const <String, Object?>{'errorKind': 'rate_limit'},
+                    hasData: true,
+                  ),
+                );
               case 'usage':
                 await say(context.client, session, 'ok');
               case 'garbage':
