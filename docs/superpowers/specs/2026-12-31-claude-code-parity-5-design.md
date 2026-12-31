@@ -23,10 +23,14 @@ A switch in Settings, on by default: while at least one agent works, the Mac doe
 The display may. It is `caffeinate -i -w <pid of Flarness>`, so nothing is left behind when the app
 ends. An agent that waits for the user keeps nothing awake. macOS only.
 
-## Stage 4. The size of the text
+## Stage 4. The size of the window's contents
 
-⌘+ and ⌘− make the text of the app larger and smaller, ⌘0 gives the usual size back; also in Settings →
-Appearance. From 80 % to 150 %, in steps of 10. It is kept.
+⌘+ and ⌘− draw everything in the window larger and smaller, ⌘0 gives the usual size back; also in Settings →
+Appearance. From 80 % to 150 %, in steps of 10, and never so large that the window has less room than the
+smallest window has. It is kept.
+
+The whole window is scaled, as Claude Desktop does it, not only the text: rows and buttons have fixed
+heights, and larger text alone would be cut off.
 
 ## Stage 5. The way back to the terminal
 
