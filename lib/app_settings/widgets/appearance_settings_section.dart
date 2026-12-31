@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_code_agent/_core/localization/localization.dart';
 import 'package:flutter_code_agent/_core/widget/app_zoom.dart';
 import 'package:flutter_code_agent/_core/widget/segmented_control.dart';
@@ -102,7 +104,7 @@ class _ZoomControl extends StatelessWidget {
         step(Icons.remove, localization.settingsZoomOut, -1),
         TextButton(
           onPressed: settings.zoom == 1 ? null : () => onChanged(1),
-          child: Text('${(settings.zoom * 100).round()} %'),
+          child: Text('${(math.min(settings.zoom, limit) * 100).round()} %'),
         ),
         step(Icons.add, localization.settingsZoomIn, 1),
       ],

@@ -284,10 +284,12 @@ final class AppSettings {
   /// How many times larger than usual the window is drawn, [minZoom] to [maxZoom].
   final double zoom;
 
-  /// The next zoom, [steps] of [zoomStep] away, in a window that has room for [limit].
+  /// The next zoom, [steps] of [zoomStep] away from what is seen in a window that has room for
+  /// [limit]. A larger one that is kept for a larger window stays when there is no room to grow.
   double zoomBy(int steps, {double limit = maxZoom}) {
     // The rounding keeps 1.1 from becoming 1 when it is a little less.
     final largest = (limit * 10 + 1e-6).floor() / 10;
+    if (steps > 0 && zoom >= largest) return zoom;
     return _stepOf(math.min(math.min(zoom, largest) + steps * zoomStep, largest));
   }
 

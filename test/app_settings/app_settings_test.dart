@@ -359,7 +359,9 @@ void main() {
 
   test('zoom goes no further than the window has room for', () {
     final large = const AppSettings().copyWith(zoom: 1.5);
-    expect(large.zoomBy(1, limit: 1.33), 1.3);
+    // It is kept for a larger window.
+    expect(large.zoomBy(1, limit: 1.33), 1.5);
+    expect(large.zoomBy(1, limit: 1), 1.5);
     // From what is seen, not from what is stored.
     expect(large.zoomBy(-1, limit: 1.33), 1.2);
     expect(const AppSettings().zoomBy(1, limit: 1.1), 1.1);
