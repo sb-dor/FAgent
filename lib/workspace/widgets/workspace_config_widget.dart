@@ -9,6 +9,7 @@ import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
 import 'package:flutter_code_agent/_core/localization/error_text.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
+import 'package:flutter_code_agent/_core/widget/app_zoom.dart';
 import 'package:flutter_code_agent/agent_sessions/widgets/session_continuation_dialog.dart';
 import 'package:flutter_code_agent/agents/controller/agents_controller.dart';
 import 'package:flutter_code_agent/agents/models/agent_info.dart';
@@ -835,6 +836,17 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
       return false;
     }
   }
+
+  /// Draws everything in the window larger by [steps], smaller when negative.
+  void zoomBy(int steps) {
+    final limit = AppZoom.limitOf(context);
+    settingsController.update(
+      (settings) => settings.copyWith(zoom: settings.zoomBy(steps, limit: limit)),
+    );
+  }
+
+  /// Draws the window in its usual size.
+  void resetZoom() => settingsController.update((settings) => settings.copyWith(zoom: 1));
 
   /// Shows or hides the sidebar and remembers the choice.
   void toggleSidebar() => settingsController.update(

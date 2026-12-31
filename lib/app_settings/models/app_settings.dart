@@ -76,6 +76,7 @@ final class AppSettings {
     this.flutterSnippets = true,
     this.promptSuggestions = true,
     this.keepAwake = true,
+    this.zoom = 1,
     this.crashReports = false,
     this.crashReportsSince,
   });
@@ -99,6 +100,7 @@ final class AppSettings {
     final flutterSnippets = json['flutterSnippets'];
     final promptSuggestions = json['promptSuggestions'];
     final keepAwake = json['keepAwake'];
+    final zoom = json['zoom'];
     final crashReports = json['crashReports'];
     final crashReportsSince = json['crashReportsSince'];
     return AppSettings(
@@ -148,6 +150,7 @@ final class AppSettings {
       flutterSnippets: flutterSnippets is! bool || flutterSnippets,
       promptSuggestions: promptSuggestions is! bool || promptSuggestions,
       keepAwake: keepAwake is! bool || keepAwake,
+      zoom: zoom is num && zoom.isFinite ? _stepOf(zoom.toDouble()) : 1,
       crashReports: crashReports is bool && crashReports,
       crashReportsSince: crashReportsSince is String
           ? DateTime.tryParse(crashReportsSince)?.toUtc()
@@ -183,6 +186,18 @@ final class AppSettings {
 
   /// The organization of a new project until the user changes it.
   static const String defaultProjectOrg = 'com.example';
+
+  /// The smallest the window is drawn.
+  static const double minZoom = 0.8;
+
+  /// The largest the window is drawn.
+  static const double maxZoom = 1.5;
+
+  /// One step of the zoom.
+  static const double zoomStep = 0.1;
+
+  /// The step nearest to [zoom], without what adding tenths leaves behind.
+  static double _stepOf(double zoom) => (zoom.clamp(minZoom, maxZoom) * 10).round() / 10;
 
   /// Narrowest right pane.
   static const double minRightPaneWidth = 340;
@@ -266,6 +281,16 @@ final class AppSettings {
   /// Whether the computer stays awake while an agent works.
   final bool keepAwake;
 
+  /// How many times larger than usual the window is drawn, [minZoom] to [maxZoom].
+  final double zoom;
+
+  /// The next zoom, [steps] of [zoomStep] away, in a window that has room for [limit].
+  double zoomBy(int steps, {double limit = maxZoom}) {
+    // The rounding keeps 1.1 from becoming 1 when it is a little less.
+    final largest = (limit * 10 + 1e-6).floor() / 10;
+    return _stepOf(math.min(math.min(zoom, largest) + steps * zoomStep, largest));
+  }
+
   /// Whether unexpected errors may be sent to the crash reporter. Off until the user turns it on.
   final bool crashReports;
 
@@ -296,6 +321,7 @@ final class AppSettings {
     'flutterSnippets': flutterSnippets,
     'promptSuggestions': promptSuggestions,
     'keepAwake': keepAwake,
+    'zoom': zoom,
     'crashReports': crashReports,
     'crashReportsSince': crashReportsSince?.toUtc().toIso8601String(),
   };
@@ -327,6 +353,7 @@ final class AppSettings {
     bool? flutterSnippets,
     bool? promptSuggestions,
     bool? keepAwake,
+    double? zoom,
     bool? crashReports,
     DateTime? crashReportsSince,
   }) => AppSettings(
@@ -355,6 +382,7 @@ final class AppSettings {
     flutterSnippets: flutterSnippets ?? this.flutterSnippets,
     promptSuggestions: promptSuggestions ?? this.promptSuggestions,
     keepAwake: keepAwake ?? this.keepAwake,
+    zoom: zoom ?? this.zoom,
     crashReports: crashReports ?? this.crashReports,
     crashReportsSince: crashReportsSince ?? this.crashReportsSince,
   );
@@ -383,6 +411,7 @@ final class AppSettings {
           other.flutterSnippets == flutterSnippets &&
           other.promptSuggestions == promptSuggestions &&
           other.keepAwake == keepAwake &&
+          other.zoom == zoom &&
           other.crashReports == crashReports &&
           other.crashReportsSince == crashReportsSince &&
           const DeepCollectionEquality().equals(other.sessionDefaults, sessionDefaults);
@@ -410,6 +439,7 @@ final class AppSettings {
     flutterSnippets,
     promptSuggestions,
     keepAwake,
+    zoom,
     crashReports,
     crashReportsSince,
   ]);

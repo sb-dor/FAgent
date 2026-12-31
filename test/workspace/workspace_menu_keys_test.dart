@@ -104,6 +104,23 @@ void main() {
     await disposeTestApp(tester, dependencies);
   });
 
+  testWidgets('⌘+, ⌘− and ⌘0 change the size of the window', (tester) async {
+    await pump(tester, options);
+    double zoom() => tester
+        .state<WorkspaceConfigWidgetState>(find.byType(WorkspaceConfigWidget))
+        .settingsController
+        .settings
+        .zoom;
+    await press(tester, LogicalKeyboardKey.equal);
+    await press(tester, LogicalKeyboardKey.equal, shift: true);
+    expect(zoom(), 1.2);
+    await press(tester, LogicalKeyboardKey.minus);
+    expect(zoom(), 1.1);
+    await press(tester, LogicalKeyboardKey.digit0);
+    expect(zoom(), 1);
+    await disposeTestApp(tester, dependencies);
+  });
+
   testWidgets('⌘/ shows the list of keys', (tester) async {
     await pump(tester, options);
     await press(tester, LogicalKeyboardKey.slash);

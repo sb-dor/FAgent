@@ -1,4 +1,5 @@
 import 'package:flutter_code_agent/_core/localization/localization.dart';
+import 'package:flutter_code_agent/_core/widget/app_zoom.dart';
 import 'package:flutter_code_agent/_core/widget/segmented_control.dart';
 import 'package:flutter_code_agent/app_settings/models/app_settings.dart';
 import 'package:flutter_code_agent/app_settings/widgets/app_settings_config_widget.dart';
@@ -6,7 +7,7 @@ import 'package:flutter_code_agent/app_settings/widgets/settings_row.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// {@template appearance_settings_section}
-/// The "Appearance" section of Settings: the theme, and the density of the chat feed and how
+/// The "Appearance" section of Settings: the theme, the size, and the density of the chat feed and how
 /// much of the agent's work it shows.
 /// {@endtemplate}
 class AppearanceSettingsSection extends StatelessWidget {
@@ -33,6 +34,14 @@ class AppearanceSettingsSection extends StatelessWidget {
                 ],
                 selected: settings.themeMode,
                 onChanged: (mode) => controller.update((s) => s.copyWith(themeMode: mode)),
+              ),
+            ),
+            SettingsRow(
+              label: localization.settingsZoom,
+              hint: localization.settingsZoomHint,
+              control: _ZoomControl(
+                settings: settings,
+                onChanged: (zoom) => controller.update((s) => s.copyWith(zoom: zoom)),
               ),
             ),
             SettingsRow(
@@ -63,6 +72,40 @@ class AppearanceSettingsSection extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// `− 110 % +`; a click on the number brings the usual size back.
+class _ZoomControl extends StatelessWidget {
+  const _ZoomControl({required this.settings, required this.onChanged});
+
+  final AppSettings settings;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final localization = Localization.of(context);
+    final limit = AppZoom.limitOf(context);
+    Widget step(IconData icon, String tooltip, int steps) {
+      final next = settings.zoomBy(steps, limit: limit);
+      return IconButton(
+        icon: Icon(icon, size: 16),
+        tooltip: tooltip,
+        onPressed: next == settings.zoom ? null : () => onChanged(next),
+      );
+    }
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        step(Icons.remove, localization.settingsZoomOut, -1),
+        TextButton(
+          onPressed: settings.zoom == 1 ? null : () => onChanged(1),
+          child: Text('${(settings.zoom * 100).round()} %'),
+        ),
+        step(Icons.add, localization.settingsZoomIn, 1),
+      ],
     );
   }
 }

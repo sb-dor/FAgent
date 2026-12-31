@@ -8,7 +8,7 @@ import 'package:material_ui/material_ui.dart';
 /// Window shortcuts: ⌘N starts a chat, ⌘K searches the chats, ⌘F finds in the open one, ⌃Tab and ⇧⌃Tab open the next and the
 /// previous one of the sidebar, ⌘1, ⌘2 and ⌘3 show the chat, both or the code, ⌘P opens a file by name while the code is shown, ⌘\ toggles the sidebar, ⌘J the right
 /// pane, ⌘; opens or closes a side question over the chat, ⌘, opens Settings and ⌘/ its list of keys, ⇧⌘M and ⇧⌘I open the menus of the mode and the
-/// model of the chat, ⌘R hot reloads and ⇧⌘R hot restarts the running app (they do nothing
+/// model of the chat, ⌘+ and ⌘− change the size of the window's contents and ⌘0 brings the usual one back, ⌘R hot reloads and ⇧⌘R hot restarts the running app (they do nothing
 /// while it is not running), and Esc leaves Skills or Settings for the chat.
 ///
 /// They are bound above the whole window, so they work while a text field has focus. Esc is bound
@@ -58,6 +58,19 @@ class WorkspaceShortcuts extends StatelessWidget {
           const SingleActivator(LogicalKeyboardKey.keyI, meta: true, shift: true): () =>
               scope.dataController.chatHandle.value?.openModelMenu?.call(),
           const SingleActivator(LogicalKeyboardKey.semicolon, meta: true): scope.toggleSideChat,
+          // With and without ⇧: + is above = on most keyboards.
+          const SingleActivator(LogicalKeyboardKey.equal, meta: true): () => scope.zoomBy(1),
+          const SingleActivator(LogicalKeyboardKey.equal, meta: true, shift: true): () =>
+              scope.zoomBy(1),
+          const SingleActivator(LogicalKeyboardKey.add, meta: true): () => scope.zoomBy(1),
+          const SingleActivator(LogicalKeyboardKey.add, meta: true, shift: true): () =>
+              scope.zoomBy(1),
+          const SingleActivator(LogicalKeyboardKey.numpadAdd, meta: true): () => scope.zoomBy(1),
+          const SingleActivator(LogicalKeyboardKey.minus, meta: true): () => scope.zoomBy(-1),
+          const SingleActivator(LogicalKeyboardKey.numpadSubtract, meta: true): () =>
+              scope.zoomBy(-1),
+          const SingleActivator(LogicalKeyboardKey.digit0, meta: true): scope.resetZoom,
+          const SingleActivator(LogicalKeyboardKey.numpad0, meta: true): scope.resetZoom,
           if (scope.dataController.view != WorkspaceView.chat)
             const SingleActivator(LogicalKeyboardKey.escape): scope.dataController.backToChat,
         },

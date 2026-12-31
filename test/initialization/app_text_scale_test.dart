@@ -37,6 +37,24 @@ void main() {
     return scale;
   }
 
+  testWidgets('the size of the settings zooms the whole window', (tester) async {
+    final dependencies = testDependencies();
+    useDesktopView(tester);
+    await tester.pumpWidget(
+      dependencies.inject(child: const AppSettingsConfigWidget(child: App())),
+    );
+    await tester.pumpAndSettle();
+    final inside = tester.element(find.byType(AppCloseGuard));
+    expect(MediaQuery.sizeOf(inside), const Size(1280, 800));
+
+    AppSettingsConfigInhWidget.of(inside).controller.update((s) => s.copyWith(zoom: 0.8));
+    await tester.pumpAndSettle();
+    expect(MediaQuery.sizeOf(inside), const Size(1600, 1000));
+    // Not built anew: the state of the window outlives it.
+    expect(inside.mounted, isTrue);
+    await disposeTestApp(tester, dependencies);
+  });
+
   testWidgets('a large system text size is clamped to 1.5x', (tester) async {
     expect(await scaledTen(tester, 2), 15);
   });

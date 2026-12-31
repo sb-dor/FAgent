@@ -1,5 +1,6 @@
 import 'package:flutter_code_agent/_core/constant/window_constants.dart';
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
+import 'package:flutter_code_agent/_core/widget/app_zoom.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -50,7 +51,8 @@ class AppTitleBar extends StatelessWidget {
           ),
           Row(
             children: <Widget>[
-              const SizedBox(width: kWindowButtonsInset),
+              // The buttons of macOS keep their size.
+              SizedBox(width: kWindowButtonsInset / AppZoom.of(context)),
               ...leading,
               const SizedBox(width: 8),
               Expanded(

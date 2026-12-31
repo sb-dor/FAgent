@@ -337,6 +337,36 @@ void main() {
     expect(off.hashCode, isNot(const AppSettings().hashCode));
   });
 
+  test('zoom goes in tenths between its ends and is kept', () {
+    expect(const AppSettings().zoom, 1);
+    var settings = const AppSettings();
+    final up = <double>[
+      for (var i = 0; i < 6; i++) (settings = settings.copyWith(zoom: settings.zoomBy(1))).zoom,
+    ];
+    expect(up, <double>[1.1, 1.2, 1.3, 1.4, 1.5, 1.5]);
+    expect(settings, isNot(const AppSettings()));
+    expect(AppSettings.fromJson(settings.toJson()).zoom, 1.5);
+    expect(settings.copyWith(zoom: 0.8).zoomBy(-1), 0.8);
+    for (final (stored, zoom) in <(Object?, double)>[
+      (9, 1.5),
+      (0, 0.8),
+      ('x', 1),
+      (double.nan, 1),
+    ]) {
+      expect(AppSettings.fromJson(<String, Object?>{'zoom': stored}).zoom, zoom);
+    }
+  });
+
+  test('zoom goes no further than the window has room for', () {
+    final large = const AppSettings().copyWith(zoom: 1.5);
+    expect(large.zoomBy(1, limit: 1.33), 1.3);
+    // From what is seen, not from what is stored.
+    expect(large.zoomBy(-1, limit: 1.33), 1.2);
+    expect(const AppSettings().zoomBy(1, limit: 1.1), 1.1);
+    expect(const AppSettings().zoomBy(1, limit: 1), 1);
+    expect(const AppSettings().zoomBy(-1, limit: 1), 0.9);
+  });
+
   test('keepAwake defaults to true, round-trips, and a non-bool is true', () {
     expect(const AppSettings().keepAwake, isTrue);
     final off = const AppSettings().copyWith(keepAwake: false);

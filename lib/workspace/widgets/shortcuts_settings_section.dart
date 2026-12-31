@@ -27,6 +27,7 @@ class ShortcutsSettingsSection extends StatelessWidget {
       (localization.codeViewCode, '⌘3'),
       (localization.shortcutSidebar, r'⌘\'),
       (localization.shortcutRightPane, '⌘J'),
+      (localization.shortcutZoom, '⌘+ / ⌘− / ⌘0'),
       (localization.shortcutSettings, '⌘,'),
       (localization.shortcutList, '⌘/'),
       (localization.shortcutHotReload, '⌘R'),

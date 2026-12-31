@@ -2,6 +2,7 @@ import 'package:control/control.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show GlobalCupertinoLocalizations;
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
+import 'package:flutter_code_agent/_core/widget/app_zoom.dart';
 import 'package:flutter_code_agent/app_close/widgets/app_close_guard.dart';
 import 'package:flutter_code_agent/app_settings/controller/app_settings_controller.dart';
 import 'package:flutter_code_agent/app_settings/widgets/app_settings_config_widget.dart';
@@ -62,7 +63,11 @@ class _AppState extends State<App> {
     builder: (context, child) => MediaQuery.withClampedTextScaling(
       minScaleFactor: 1,
       maxScaleFactor: 1.5,
-      child: child ?? const SizedBox.shrink(),
+      child: ListenableBuilder(
+        listenable: _settings,
+        builder: (context, child) => AppZoom(zoom: _settings.settings.zoom, child: child!),
+        child: child ?? const SizedBox.shrink(),
+      ),
     ),
   );
 }
