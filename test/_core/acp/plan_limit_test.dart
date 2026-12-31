@@ -46,12 +46,47 @@ void main() {
         }),
       ),
       <PlanLimit>[
-        PlanLimit(window: 'seven_day_opus', endsAt: DateTime(2026, 12, 31, 5), isReached: true),
+        PlanLimit(
+          window: 'seven_day_opus',
+          endsAt: DateTime(2026, 12, 31, 5),
+          isReached: true,
+          stopsAgent: true,
+        ),
       ],
     );
     expect(planLimitsOf(update(<String, Object?>{'status': 'allowed'})), isEmpty);
     expect(planLimitsOf(update(<String, Object?>{'unifiedWindows': 3, 'resetsAt': 'x'})), isEmpty);
     expect(planLimitsOf(<String, Object?>{'sessionUpdate': 'usage_update'}), isEmpty);
+  });
+
+  test('the window that stops the agent now is marked', () {
+    final limits = planLimitsOf(
+      update(<String, Object?>{
+        'status': 'rejected',
+        'resetsAt': seconds(DateTime(2026, 12, 31, 5)),
+        'rateLimitType': 'five_hour',
+        'unifiedWindows': <String, Object?>{
+          'five_hour': <String, Object?>{'resetsAt': seconds(DateTime(2026, 12, 31, 5))},
+          'seven_day_overage_included': <String, Object?>{
+            'resetsAt': seconds(DateTime(2027, 1, 3)),
+            'status': 'rejected',
+          },
+        },
+      }),
+    );
+    expect(limits.map((l) => (l.isReached, l.stopsAgent)), <(bool, bool)>[
+      (true, true),
+      (true, false),
+    ]);
+    expect(
+      planLimitEnd(
+        "You've hit your limit",
+        const <String, Object?>{'errorKind': 'rate_limit'},
+        reported: limits,
+        now: now,
+      ),
+      DateTime(2026, 12, 31, 5),
+    );
   });
 
   group('the end of the limit that stopped a turn', () {
@@ -91,6 +126,23 @@ void main() {
       expect(end("You've hit your limit · resets 2am"), DateTime(2027, 1, 1, 2));
       expect(end("You've hit your weekly limit · resets Jan 3, 5pm"), DateTime(2027, 1, 3, 17));
       expect(end("You've hit your weekly limit · resets Jan 3 at 5pm"), DateTime(2027, 1, 3, 17));
+    });
+
+    test('a time that has just passed is the one that is meant', () {
+      DateTime? endAt(String text, DateTime now, [List<PlanLimit> reported = const []]) =>
+          planLimitEnd(text, claude, reported: reported, now: now);
+      final five = DateTime(2026, 12, 31, 5);
+      expect(endAt('resets 5am', five.add(const Duration(seconds: 10))), five);
+      expect(endAt('resets 5am', five.add(const Duration(hours: 1))), DateTime(2027, 1, 1, 5));
+      expect(endAt('resets 11:58pm', DateTime(2027, 1, 1, 0, 1)), DateTime(2026, 12, 31, 23, 58));
+      final third = DateTime(2027, 1, 3, 17);
+      expect(endAt('resets Jan 3, 5pm', third.add(const Duration(seconds: 10))), third);
+      expect(
+        endAt('hit your limit', five.add(const Duration(minutes: 2)), <PlanLimit>[
+          PlanLimit(window: 'five_hour', endsAt: five, isReached: true),
+        ]),
+        five,
+      );
     });
 
     test('of Codex too, which says it in the data', () {
