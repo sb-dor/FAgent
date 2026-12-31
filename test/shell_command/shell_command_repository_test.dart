@@ -58,6 +58,25 @@ void main() {
     expect(wide.output, endsWith('39'));
   });
 
+  test('keeps the end of a long line too', () async {
+    final result = await run("echo first; printf '%09000d' 7; printf '%020000d end' 8");
+    expect(result.isCut, isTrue);
+    expect(result.output.length, lessThanOrEqualTo(16 * 1024));
+    expect(result.output, endsWith('008 end'));
+
+    final short = await run(r"echo first; printf '%09000d\n' 7");
+    expect((short.isCut, short.output.length), (false, 9006));
+  });
+
+  test('a line that is drawn over counts as it is at last, however often', () async {
+    final result = await run(
+      r'echo first; i=0; while [ $i -lt 3000 ]; do printf "\r+$i: running"; i=$((i+1)); done; '
+      r'printf "\r+60: All passed!\r\033[K"; echo; printf "a\r\nb\r\n"',
+    );
+    expect(result.output, 'first\n+60: All passed!\na\nb');
+    expect(result.isCut, isFalse);
+  });
+
   test('colours are left out, of a line drawn over itself its last state stays', () async {
     final result = await run(r"printf '\033[31mred\033[0m\n10%%\r50%%\r100%%\r\nend\n'");
     expect(result.output, 'red\n100%\nend');
