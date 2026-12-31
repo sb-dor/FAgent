@@ -39,6 +39,7 @@ class ShortcutsSettingsSection extends StatelessWidget {
       (localization.shortcutModel, '⇧⌘I'),
       (localization.shortcutSentMessages, '↑ / ↓'),
       (localization.shortcutSearchMessages, '⌃R'),
+      (localization.shortcutPutAside, '⌃S'),
       (localization.shortcutPermissionCard, '↵ / Esc'),
       (localization.shortcutClose, 'Esc'),
     ];

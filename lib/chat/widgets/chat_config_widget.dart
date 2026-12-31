@@ -263,6 +263,9 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
     const <ComposerFile>[],
   );
 
+  /// What the user put aside with ⌃S; it comes back once another message has gone.
+  final ValueNotifier<ChatDraft?> aside = ValueNotifier<ChatDraft?>(null);
+
   /// [ChatConfigWidget.runContext], as something the composer can listen to.
   late final ValueNotifier<RunMentions?> runContext = ValueNotifier<RunMentions?>(
     widget.runContext,
@@ -388,6 +391,7 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
     findFocus.dispose();
     images.dispose();
     files.dispose();
+    aside.dispose();
     runContext.dispose();
     chatSkills.dispose();
     place.dispose();
@@ -416,15 +420,43 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
       }
       if (images.value.isEmpty) images.value = draft.images;
       if (files.value.isEmpty) files.value = draft.files;
-      Listenable.merge(<Listenable>[textController, images, files]).addListener(_keepDraft);
+      aside.value = draft.aside;
+      Listenable.merge(<Listenable>[textController, images, files, aside]).addListener(_keepDraft);
       _keepDraft();
       _takeCommandResult();
     }
   }
 
   void _keepDraft() => _draftController.save(
-    ChatDraft(text: textController.text, images: images.value, files: files.value),
+    ChatDraft(
+      text: textController.text,
+      images: images.value,
+      files: files.value,
+      aside: aside.value,
+    ),
   );
+
+  /// Puts what stands in the field aside and what was put aside into the field.
+  void swapAside() {
+    if (_sending || _queueing || _draftController.state is! ChatDraft$LoadedState) return;
+    final current = ChatDraft(text: textController.text, images: images.value, files: files.value);
+    final back = aside.value ?? ChatDraft.empty;
+    if (current.isEmpty && back.isEmpty) return;
+    textController.value = TextEditingValue(
+      text: back.text,
+      selection: TextSelection.collapsed(offset: back.text.length),
+    );
+    images.value = back.images;
+    files.value = back.files;
+    aside.value = current.isEmpty ? null : current;
+    composerFocus.requestFocus();
+  }
+
+  /// A message has gone, or was refused and still stands in the field.
+  void _bringAsideBack() {
+    if (!mounted || aside.value == null) return;
+    if (textController.text.isEmpty && images.value.isEmpty && files.value.isEmpty) swapAside();
+  }
 
   /// The chat's agent was changed: the hub forgot the chat's runtime state, so it is loaded again;
   /// a refused change is told to the user.
@@ -664,6 +696,7 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
       feed.currentState?.goToEnd();
     } finally {
       _sending = false;
+      _bringAsideBack();
       _takeCommandResult();
     }
   }
@@ -764,6 +797,7 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
       );
     } finally {
       _queueing = false;
+      _bringAsideBack();
       _takeCommandResult();
     }
   }

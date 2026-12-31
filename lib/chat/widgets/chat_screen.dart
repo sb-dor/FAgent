@@ -22,6 +22,8 @@ import 'package:flutter_code_agent/chat/widgets/chat_queue_view.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_status_line.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_unsaved_files_bar.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_usage_meter.dart';
+import 'package:flutter_code_agent/chat_draft/models/chat_draft.dart';
+import 'package:flutter_code_agent/chat_draft/widgets/aside_bar.dart';
 import 'package:flutter_code_agent/file_mention/controller/file_mention_controller.dart';
 import 'package:flutter_code_agent/project_copy/models/chat_place.dart';
 import 'package:flutter_code_agent/project_copy/widgets/project_copy_chip.dart';
@@ -268,6 +270,12 @@ class _ChatScreenState extends State<ChatScreen> {
                   onDismiss: () => _scope.widget.onPlaceNoteClosed?.call(),
                 ),
         ),
+        ValueListenableBuilder<ChatDraft?>(
+          valueListenable: _scope.aside,
+          builder: (context, aside, _) => aside == null
+              ? const SizedBox.shrink()
+              : AsideBar(draft: aside, onBringBack: _scope.swapAside),
+        ),
         // The switch in Settings hides the suggestion of an open chat at once.
         ListenableBuilder(
           listenable: Listenable.merge(<Listenable?>[
@@ -325,6 +333,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                           onMentionStart: _scope.refreshFiles,
                                           earlierMessages: _scope.promptHistoryController.messages,
                                           onSearchEarlier: _scope.loadPromptHistory,
+                                          onPutAside: _scope.swapAside,
                                           commands: view.commands,
                                           onAcceptPending: _answerPending(
                                             view.pendingRequest,

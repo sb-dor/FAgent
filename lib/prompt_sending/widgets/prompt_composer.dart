@@ -74,6 +74,7 @@ class PromptComposer extends StatefulWidget {
     this.onCommand,
     this.earlierMessages,
     this.onSearchEarlier,
+    this.onPutAside,
     super.key,
   });
 
@@ -175,6 +176,9 @@ class PromptComposer extends StatefulWidget {
 
   /// ⌃R was pressed (time to read [earlierMessages] again); `null` turns it off.
   final VoidCallback? onSearchEarlier;
+
+  /// ⌃S: another message goes first, or what was put aside comes back.
+  final VoidCallback? onPutAside;
 
   @override
   State<PromptComposer> createState() => _PromptComposerState();
@@ -453,14 +457,21 @@ class _PromptComposerState extends State<PromptComposer> {
     if (key == LogicalKeyboardKey.tab && HardwareKeyboard.instance.isControlPressed) {
       return KeyEventResult.ignored;
     }
-    if (key == LogicalKeyboardKey.keyR &&
-        widget.onSearchEarlier != null &&
-        HardwareKeyboard.instance.isControlPressed &&
+    if (HardwareKeyboard.instance.isControlPressed &&
         !HardwareKeyboard.instance.isMetaPressed &&
         !HardwareKeyboard.instance.isAltPressed &&
         !HardwareKeyboard.instance.isShiftPressed) {
-      if (event is KeyDownEvent) _toggleHistory();
-      return KeyEventResult.handled;
+      if (key == LogicalKeyboardKey.keyR && widget.onSearchEarlier != null) {
+        if (event is KeyDownEvent) _toggleHistory();
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.keyS && widget.onPutAside != null) {
+        if (event is KeyDownEvent) {
+          setState(_close);
+          widget.onPutAside!();
+        }
+        return KeyEventResult.handled;
+      }
     }
     // While ⌃R finds nothing the keys are its own too: half a word is not a message.
     if (_count > 0 || _trigger == _Trigger.history) {
