@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_code_agent/_core/acp/agent_hub_types.dart';
 import 'package:flutter_code_agent/_core/localization/error_text.dart';
 import 'package:flutter_code_agent/_core/localization/generated/generated_localization.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
@@ -316,7 +317,8 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
     );
     loginMethodsController = ChatLoginMethodsController(repository: dependencies.agentsRepository)
       ..watch();
-    promptController = PromptSendingController(repository: PromptSendingRepositoryImpl(hub: hub));
+    promptController = PromptSendingController(repository: PromptSendingRepositoryImpl(hub: hub))
+      ..addListener(_onPromptState);
     _commands = dependencies.shellCommands;
     commandController = _commands.acquire(sessionId)..addListener(_takeCommandResult);
     // Not within the change itself: the field is still busy with it.
@@ -369,7 +371,9 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
       ..removeListener(_onAgentChanged)
       ..dispose();
     loginMethodsController.dispose();
-    promptController.dispose();
+    promptController
+      ..removeListener(_onPromptState)
+      ..dispose();
     commandController.removeListener(_takeCommandResult);
     // A command that runs goes on.
     _commands.release(sessionId);
@@ -608,19 +612,9 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
   /// text (or `Use the <name> skill.`) with `SKILL.md` embedded: the agent does not find those
   /// skills on disk. The project's own skills (`.claude/skills`) and every other text go as typed,
   /// as does a command whose `SKILL.md` cannot be read. Links to the mentioned files follow
-  /// ([resourcesFor]), then, [withImages], the composer's [files] as links and its [images].
-  Future<({String text, List<PromptAttachment> attachments})> promptFor(
-    String text, {
-    bool withImages = true,
-  }) async {
-    // Taken now: the caller clears the images it sent.
-    final attached = <PromptAttachment>[
-      if (withImages) ...<PromptAttachment>[
-        for (final file in files.value) file.toAttachment(),
-        for (final image in images.value) image.toAttachment(),
-      ],
-    ];
-    final attachments = <PromptAttachment>[...await resourcesFor(text), ...attached];
+  /// ([resourcesFor]). The composer's [files] and [images] are not in it.
+  Future<({String text, List<PromptAttachment> attachments})> promptFor(String text) async {
+    final attachments = await resourcesFor(text);
     final command = leadingCommand(text);
     final skill = command == null ? null : skillsOfChat.runnable(command.name);
     if (command == null || skill == null || skill.source == SkillSource.project) {
@@ -635,6 +629,32 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
     return (
       text: skillPromptText(skill.name, command.rest),
       attachments: <PromptAttachment>[PromptSkill(skill.name, markdown), ...attachments],
+    );
+  }
+
+  /// Takes the message [typed] out of the composer, with its images and cards; what the user added
+  /// while it was prepared stays. `null` when the chat is gone by then.
+  Future<QueuedPrompt?> _takeMessage(String typed) async {
+    final attached = images.value;
+    final cards = files.value;
+    // The images and cards are kept as such; their blocks are built when the message goes.
+    final prompt = await promptFor(typed);
+    if (!mounted) return null;
+    final text = textController.text;
+    final at = text.indexOf(typed);
+    final rest = at < 0 ? text : text.replaceRange(at, at + typed.length, '').trim();
+    textController.value = TextEditingValue(
+      text: rest,
+      selection: TextSelection.collapsed(offset: rest.length),
+    );
+    _clearImages(attached);
+    _clearFiles(cards);
+    return QueuedPrompt(
+      text: prompt.text,
+      resources: prompt.attachments,
+      draft: prompt.text == typed ? null : typed,
+      images: attached,
+      files: cards,
     );
   }
 
@@ -701,14 +721,10 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
       }
       await _beforeFirstMessage(text);
       if (!mounted) return;
-      final attached = images.value;
-      final cards = files.value;
-      final prompt = await promptFor(text);
-      if (!mounted) return;
-      textController.clear();
-      _clearImages(attached);
-      _clearFiles(cards);
-      promptController.send(sessionId, prompt.text, attachments: prompt.attachments);
+      final sent = await _takeMessage(text);
+      if (sent == null) return;
+      _sent = sent;
+      promptController.send(sessionId, sent.text, attachments: sent.attachments);
       // The user wants to see what comes of it.
       feed.currentState?.goToEnd();
     } finally {
@@ -777,6 +793,31 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
     }
   }
 
+  /// The message [send] gave to the agent, until its turn is over.
+  QueuedPrompt? _sent;
+
+  /// A message the agent never got (it did not start, it needs the user to sign in) comes back: into
+  /// the field, or in front of the queue when the field is taken.
+  void _onPromptState() {
+    final state = promptController.state;
+    final sent = _sent;
+    if (state is PromptSending$InProgressState || sent == null) return;
+    _sent = null;
+    // The banner that asks for the consent sends it.
+    if (state is! PromptSending$ErrorState || state.error is BypassNotAllowedException) return;
+    if (_isFieldEmpty) {
+      _putIntoField(sent);
+    } else {
+      queueController.giveBack(sent);
+    }
+  }
+
+  void _putIntoField(QueuedPrompt prompt) {
+    if (prompt.typed.isNotEmpty) insertDraft(prompt.typed);
+    files.value = prompt.files;
+    images.value = prompt.images;
+  }
+
   /// Queues the composer text ([promptFor], as it is now) to go after the running turn; the
   /// first prompt in a folder asks for trust.
   Future<void> queue() async {
@@ -798,23 +839,8 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
       }
       await _beforeFirstMessage(draft);
       if (!mounted) return;
-      final attached = images.value;
-      final cards = files.value;
-      // The images and cards are kept as such; their blocks are built when the message goes.
-      final prompt = await promptFor(draft, withImages: false);
-      if (!mounted) return;
-      textController.clear();
-      _clearImages(attached);
-      _clearFiles(cards);
-      queueController.add(
-        QueuedPrompt(
-          text: prompt.text,
-          resources: prompt.attachments,
-          draft: prompt.text == draft ? null : draft,
-          images: attached,
-          files: cards,
-        ),
-      );
+      final message = await _takeMessage(draft);
+      if (message != null) queueController.add(message);
     } finally {
       _queueing = false;
       _bringAsideBack();
@@ -836,10 +862,7 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
       swapAside();
     }
     final prompt = queueController.edit(index);
-    if (prompt == null) return;
-    if (prompt.typed.isNotEmpty) insertDraft(prompt.typed);
-    files.value = prompt.files;
-    images.value = prompt.images;
+    if (prompt != null) _putIntoField(prompt);
   }
 
   void removeQueued(int index) => queueController.remove(index);

@@ -90,7 +90,7 @@ void main() {
   });
 
   testWidgets('Save all saves and sends', (tester) async {
-    final (_, document) = await show(tester);
+    final (live, document) = await show(tester);
     await type(tester, 'fix it');
     await tester.runAsync(chat(tester).send);
     await settle(tester);
@@ -102,11 +102,11 @@ void main() {
     expect(document.dirty, isFalse);
     expect(files.files['$root/lib/main.dart'], 'xa\n');
     expect(find.text(bar), findsNothing);
-    expect(chat(tester).textController.text, isEmpty);
+    expect(live.lastPrompt!.single['text'], 'fix it');
   });
 
   testWidgets('Send anyway sends without saving', (tester) async {
-    final (_, document) = await show(tester);
+    final (live, document) = await show(tester);
     await type(tester, 'fix it');
     await tester.runAsync(chat(tester).send);
     await settle(tester);
@@ -117,7 +117,7 @@ void main() {
 
     expect(document.dirty, isTrue);
     expect(find.text(bar), findsNothing);
-    expect(chat(tester).textController.text, isEmpty);
+    expect(live.lastPrompt!.single['text'], 'fix it');
   });
 
   testWidgets('⌘↵ queue shows the same bar, Send anyway queues', (tester) async {

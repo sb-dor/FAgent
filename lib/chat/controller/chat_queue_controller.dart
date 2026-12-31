@@ -2,8 +2,6 @@ import 'dart:async';
 
 import 'package:control/control.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_code_agent/_core/acp/agent_exceptions.dart';
-import 'package:flutter_code_agent/_core/acp/agent_hub_types.dart';
 import 'package:flutter_code_agent/_core/acp/session_status.dart';
 import 'package:flutter_code_agent/_core/chat_queue/queued_chats.dart';
 import 'package:flutter_code_agent/chat/data/chat_repository.dart';
@@ -123,6 +121,13 @@ final class ChatQueueController extends StateController<ChatQueueState> {
     _places[prompt] = _nextPlace++;
     setState(state.copyWith(items: <QueuedPrompt>[...state.items, prompt]));
     _goIfTurnIsOver();
+  }
+
+  /// Puts [prompt], which was not sent, in front; the queue waits for the user.
+  void giveBack(QueuedPrompt prompt) {
+    if (isDisposed) return;
+    _places[prompt] ??= -1;
+    setState(state.copyWith(items: <QueuedPrompt>[prompt, ...state.items], paused: true));
   }
 
   /// Puts [prompt] in front and sends it a minute after [limitEnd], when the agent works again; the
@@ -340,17 +345,9 @@ final class ChatQueueController extends StateController<ChatQueueState> {
         if (--_inFlight == 0) setState(state.copyWith(sending: false));
       },
       error: (error, stackTrace) async {
-        // The chat did not take it (it was busy again, its agent stopped or was removed, or its
-        // mode waits for the user's consent): nothing was sent, so it goes back. Any other failure is the chat's
-        // own (its status pauses the rest).
-        if (error is StateError ||
-            error is AgentStoppedException ||
-            error is AgentRemovedException ||
-            error is BypassNotAllowedException) {
-          setState(state.copyWith(items: <QueuedPrompt>[prompt, ...state.items], paused: true));
-        } else if (state.items.isNotEmpty) {
-          setState(state.copyWith(paused: true));
-        }
+        // The chat did not take it (it was busy again, its agent did not start, its mode waits for
+        // the user's consent). A turn that fails throws nothing: its status pauses the rest.
+        giveBack(prompt);
       },
     );
   }

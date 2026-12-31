@@ -647,7 +647,13 @@ final class AgentHub {
       {'type': 'text', 'text': final String text} => text,
       _ => '',
     };
-    await prompt(sessionId, text, resources: last.skip(text.isEmpty ? 0 : 1).toList());
+    try {
+      await prompt(sessionId, text, resources: last.skip(text.isEmpty ? 0 : 1).toList());
+    } on Object {
+      // Nothing was sent. The chat of a removed agent repeats nothing.
+      if (_registry[live.agentId] != null) live.canRetryPrompt.value = true;
+      rethrow;
+    }
   }
 
   Future<void> _runTurn(LiveSession live, String text) async {

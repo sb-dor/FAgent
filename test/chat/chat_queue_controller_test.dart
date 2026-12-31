@@ -530,6 +530,17 @@ void main() {
     expect(queue.state.paused, isTrue);
   });
 
+  test('a prompt whose agent did not start goes back to the front, paused', () async {
+    queue
+      ..add(_prompt('first'))
+      ..add(_prompt('second'));
+    sending.failWith = TimeoutException('npx');
+    status.value = SessionStatus.idle;
+    await settle();
+    expect(queue.state.items.map((p) => p.text), <String>['first', 'second']);
+    expect(queue.state.paused, isTrue);
+  });
+
   test('a prompt held back by the bypass gate goes back to the front, paused', () async {
     queue
       ..add(_prompt('first'))

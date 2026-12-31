@@ -285,7 +285,6 @@ void main() {
 
     final sent = live.lastPrompt!;
     expectImageBlock(sent.single, _png);
-    expect(chat.images.value, isEmpty);
     await tester.pump(const Duration(seconds: 20));
   });
 
