@@ -112,6 +112,17 @@ final class FileTreeController extends StateController<FileTreeState>
     _publish();
   });
 
+  /// Opens the folder [dir] and every one above it; `false` when it is not a folder of the project.
+  Future<bool> openFolder(String dir) async {
+    if (dir != _root && !p.isWithin(_root, dir)) return false;
+    if (!await _list(dir)) return false;
+    if (dir != _root) {
+      _expanded.add(dir);
+      reveal(dir);
+    }
+    return true;
+  }
+
   void _onChange(FileChange change) => handle(() async {
     if (change.kind == FileChangeKind.deleted) _forget(change.path);
     final parent = p.dirname(change.path);

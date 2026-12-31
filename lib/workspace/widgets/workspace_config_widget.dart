@@ -1093,16 +1093,24 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
   /// Opens the link [href] of an answer: a page in the browser, a file of the selected project in
   /// the Code view. Says so when it leads to neither.
   Future<void> openAnswerLink(String href) async {
-    final root = codeWorkspace?.root;
-    final link = root == null ? null : AnswerLink.parse(href, projectRoot: root);
+    final openUrl = Dependencies.of(context).openUrl;
+    final workspace = codeWorkspace;
+    if (workspace == null) return;
+    void refuse() {
+      if (mounted) _showMessage(Localization.of(context).linkNotOpened);
+    }
+
     try {
-      switch (link) {
+      switch (AnswerLink.parse(href, projectRoot: workspace.root)) {
         case WebLink(:final url):
-          await Dependencies.of(context).openUrl(url);
+          await openUrl(url);
         case FileLink(:final path, :final line):
-          await openInCode(path, line: line);
+          // A link of the file system may lead out of the project.
+          if (!await workspace.changes.isInProject(path)) return refuse();
+          if (!await workspace.tree.openFolder(path)) return await openInCode(path, line: line);
+          if (mounted && identical(codeWorkspace, workspace)) _showCode(workspace);
         case null:
-          _showMessage(Localization.of(context).linkNotOpened);
+          refuse();
       }
     } on Object {
       _showError();
@@ -1154,13 +1162,16 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     _showEditor(workspace);
   }
 
+  void _showCode(CodeWorkspace workspace) {
+    if (layoutFor(MediaQuery.sizeOf(context).width).codeVisible) return;
+    workspace.tabs.setMode(CodeViewMode.code);
+  }
+
   /// Moves the keyboard to the file just opened in [workspace], showing the code if it is not.
   void _showEditor(CodeWorkspace workspace) {
     // The user may have gone to another project meanwhile.
     if (!mounted || !identical(codeWorkspace, workspace)) return;
-    if (!layoutFor(MediaQuery.sizeOf(context).width).codeVisible) {
-      workspace.tabs.setMode(CodeViewMode.code);
-    }
+    _showCode(workspace);
     // Its editor is on screen after the next frame.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && identical(codeWorkspace, workspace)) workspace.focusEditor();

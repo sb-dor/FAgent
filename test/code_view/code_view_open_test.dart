@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/changes_pane/widgets/changes_view.dart';
+import 'package:flutter_code_agent/code_view/controller/file_tree_controller.dart';
 import 'package:flutter_code_agent/code_view/models/code_view_state.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_explorer.dart';
 import 'package:flutter_code_agent/initialization/models/dependencies.dart';
@@ -21,12 +22,13 @@ void main() {
 
   /// Pages opened in the browser.
   late List<Uri> opened;
+  late MemoryCodeFilesRepository files;
 
   setUp(() {
     opened = <Uri>[];
     dependencies = testDependencies(
       openUrl: (url) async => opened.add(url),
-      codeFilesRepository: MemoryCodeFilesRepository(
+      codeFilesRepository: files = MemoryCodeFilesRepository(
         files: <String, String>{'/p/lib/main.dart': 'void main() {\n  run();\n}\n'},
       ),
     );
@@ -118,6 +120,24 @@ void main() {
     );
     expect(workspace.codeWorkspace!.tabs.tabs, hasLength(1));
     expect(opened, hasLength(1));
+
+    // A folder opens in the explorer.
+    await tester.runAsync(() => workspace.openAnswerLink('lib'));
+    await settle(tester);
+    final rows = (workspace.codeWorkspace!.tree.state as FileTree$LoadedState).rows;
+    expect(rows.singleWhere((row) => row.node.path == '/p/lib').expanded, isTrue);
+    expect(workspace.codeWorkspace!.tabs.tabs, hasLength(1));
+
+    // A link of the file system that leads out of the project.
+    ScaffoldMessenger.of(workspace.context).clearSnackBars();
+    await tester.pumpAndSettle();
+    files.links['/p/lib/main.dart'] = '/home/me/.ssh/config';
+    await tester.runAsync(() => workspace.openAnswerLink('lib/main.dart'));
+    await settle(tester);
+    expect(
+      find.text('This link leads neither to a page nor to a file of the project.'),
+      findsOneWidget,
+    );
     await disposeTestApp(tester, dependencies);
   });
 
