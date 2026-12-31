@@ -181,25 +181,33 @@ class _ChatScreenState extends State<ChatScreen> {
           builder: (context, methods, _) =>
               StateConsumer<ChatRecoveryController, ChatRecoveryState>(
                 controller: _scope.recoveryController,
-                builder: (context, recovery, _) => ChatProblemBanner(
-                  view: view,
-                  busy: recovery is ChatRecovery$InProgressState,
-                  loginFailed: recovery is ChatRecovery$ErrorState,
-                  loginOutput: switch (recovery) {
-                    ChatRecovery$InProgressState(:final output) => output,
-                    ChatRecovery$ErrorState(:final output) => output,
-                    _ => const <String>[],
-                  },
-                  loginMethods: methods[view.agentId] ?? const <AgentLoginMethod>[],
-                  onRetry: _scope.retry,
-                  onStartNewAgentSession: _scope.startNewAgentSession,
-                  onForceStop: () => _scope.forceStop(view.agentId),
-                  onLogin: (method) => _scope.login(view.agentId, method),
-                  onCancelLogin: recovery is ChatRecovery$InProgressState && recovery.cancellable
-                      ? () => _scope.cancelLogin(view.agentId)
-                      : null,
-                  onRepeatPrompt: _scope.repeatPrompt,
-                ),
+                builder: (context, recovery, _) =>
+                    StateConsumer<ChatQueueController, ChatQueueState>(
+                      controller: _scope.queueController,
+                      builder: (context, queue, _) => ChatProblemBanner(
+                        view: view,
+                        busy: recovery is ChatRecovery$InProgressState,
+                        loginFailed: recovery is ChatRecovery$ErrorState,
+                        loginOutput: switch (recovery) {
+                          ChatRecovery$InProgressState(:final output) => output,
+                          ChatRecovery$ErrorState(:final output) => output,
+                          _ => const <String>[],
+                        },
+                        loginMethods: methods[view.agentId] ?? const <AgentLoginMethod>[],
+                        onRetry: _scope.retry,
+                        onStartNewAgentSession: _scope.startNewAgentSession,
+                        onForceStop: () => _scope.forceStop(view.agentId),
+                        onLogin: (method) => _scope.login(view.agentId, method),
+                        onCancelLogin:
+                            recovery is ChatRecovery$InProgressState && recovery.cancellable
+                            ? () => _scope.cancelLogin(view.agentId)
+                            : null,
+                        onRepeatPrompt: _scope.repeatPrompt,
+                        onContinueAfterLimit: queue.resumesAt == null
+                            ? _scope.continueAfterLimit
+                            : null,
+                      ),
+                    ),
               ),
         ),
         ChatStatusLine(
@@ -213,6 +221,7 @@ class _ChatScreenState extends State<ChatScreen> {
           builder: (context, queue, _) => ChatQueueView(
             items: queue.items,
             paused: queue.paused,
+            resumesAt: queue.resumesAt,
             onEdit: _scope.editQueued,
             onRemove: _scope.removeQueued,
             // While the agent works "Send next" resumes the queue for the end of the turn.

@@ -97,6 +97,33 @@ void main() {
     expect(button, findsNothing);
   });
 
+  testWidgets('a chat that hit a limit waits for its end on request', (tester) async {
+    await setUpProject(tester);
+    final live = await show(tester, await newChat(tester));
+    final end = DateTime.now().add(const Duration(hours: 2));
+    live
+      ..problem.value = SessionProblem(
+        SessionProblemKind.transient,
+        "You've hit your limit",
+        limitEndsAt: end,
+      )
+      ..status.value = SessionStatus.error;
+    await settle(tester);
+    await tester.tap(find.textContaining('Continue automatically at'));
+    await settle(tester);
+
+    final queue = chatState(tester).queueController.state;
+    expect(queue.items.single.text, 'Continue where you stopped.');
+    expect(queue.resumesAt, end.add(const Duration(minutes: 1)));
+    expect(find.textContaining('Continue automatically at'), findsNothing);
+    expect(find.textContaining('Continues automatically at'), findsOneWidget);
+
+    // Taken out of the queue it waits no more.
+    await tester.tap(find.byTooltip('Remove from the queue'));
+    await settle(tester);
+    expect(find.textContaining('Continue automatically at'), findsOneWidget);
+  });
+
   testWidgets('⌘↵ while the agent works shows the message above the composer', (tester) async {
     await setUpProject(tester);
     final live = await show(tester, await newChat(tester));

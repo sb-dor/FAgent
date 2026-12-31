@@ -56,6 +56,53 @@ void main() {
     );
   });
 
+  group('a limit of the plan', () {
+    Widget limit({DateTime? end, bool isWaiting = false, VoidCallback? onContinue}) => testApp(
+      ChatProblemBanner(
+        view: ChatView(
+          sessionId: 1,
+          agentId: 'claude',
+          items: const <ChatItem>[],
+          status: SessionStatus.error,
+          problem: SessionProblem(
+            SessionProblemKind.transient,
+            "You've hit your limit",
+            limitEndsAt: end,
+          ),
+        ),
+        busy: false,
+        loginFailed: false,
+        onRetry: () {},
+        onStartNewAgentSession: () {},
+        onForceStop: () {},
+        onLogin: (_) {},
+        onRepeatPrompt: () {},
+        onContinueAfterLimit: isWaiting ? null : onContinue ?? () {},
+      ),
+    );
+
+    testWidgets('offers to go on when it ends', (tester) async {
+      var pressed = 0;
+      final now = DateTime.now();
+      final end = DateTime(now.year, now.month, now.day, 17, 5);
+      await tester.pumpWidget(limit(end: end, onContinue: () => pressed++));
+      await tester.tap(find.text('Continue automatically at 5:05 PM'));
+      expect(pressed, 1);
+    });
+
+    testWidgets('names the day when that is not today', (tester) async {
+      await tester.pumpWidget(limit(end: DateTime(2020, 1, 3, 17)));
+      expect(find.text('Continue automatically at Fri, Jan 3, 5:00 PM'), findsOneWidget);
+    });
+
+    testWidgets('not once it waits, nor for another problem', (tester) async {
+      await tester.pumpWidget(limit(end: DateTime(2020), isWaiting: true));
+      expect(find.textContaining('automatically'), findsNothing);
+      await tester.pumpWidget(limit());
+      expect(find.textContaining('automatically'), findsNothing);
+    });
+  });
+
   testWidgets('a key method with its variable is a button', (tester) async {
     final methods = <String>[];
     await tester.pumpWidget(

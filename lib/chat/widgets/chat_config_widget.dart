@@ -757,6 +757,19 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
 
   void removeQueued(int index) => queueController.remove(index);
 
+  /// The agent goes on where the limit of the plan stopped it, once that ends.
+  void continueAfterLimit() {
+    final end = _view?.problem?.limitEndsAt;
+    if (end == null) return;
+    queueController.continueAfter(
+      end,
+      QueuedPrompt(
+        text: Localization.of(context).limitContinuePrompt,
+        resources: const <PromptAttachment>[],
+      ),
+    );
+  }
+
   void sendNextQueued() => queueController.sendNext();
 
   /// Puts the queued message at [index] into the running turn.

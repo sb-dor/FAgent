@@ -3,6 +3,7 @@ import 'package:flutter_code_agent/_core/acp/session_status.dart';
 import 'package:flutter_code_agent/_core/constant/chat_constants.dart';
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
+import 'package:flutter_code_agent/_core/utils/moment_text.dart';
 import 'package:flutter_code_agent/agents/models/agent_info.dart';
 import 'package:flutter_code_agent/chat/models/chat_view.dart';
 import 'package:material_ui/material_ui.dart';
@@ -25,6 +26,7 @@ class ChatProblemBanner extends StatelessWidget {
     this.loginMethods = const <AgentLoginMethod>[],
     this.loginOutput = const <String>[],
     this.onCancelLogin,
+    this.onContinueAfterLimit,
     super.key,
   });
 
@@ -56,6 +58,9 @@ class ChatProblemBanner extends StatelessWidget {
   /// cancelled here).
   final VoidCallback? onCancelLogin;
 
+  /// Goes on by itself when the limit that stopped the agent ends; `null` when it already will.
+  final VoidCallback? onContinueAfterLimit;
+
   @override
   Widget build(BuildContext context) {
     final localization = Localization.of(context);
@@ -69,6 +74,12 @@ class ChatProblemBanner extends StatelessWidget {
             method,
     ];
     final actions = <Widget>[
+      if (problem?.limitEndsAt case final end?
+          when status == SessionStatus.error && onContinueAfterLimit != null)
+        FilledButton.tonal(
+          onPressed: busy ? null : onContinueAfterLimit,
+          child: Text(localization.limitContinueAt(momentText(context, end))),
+        ),
       // A chat of a removed agent cannot continue.
       if ((status == SessionStatus.setupFailed || status == SessionStatus.error) &&
           problem?.kind != SessionProblemKind.removed)

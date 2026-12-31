@@ -2,6 +2,7 @@ import 'package:flutter_code_agent/_core/constant/chat_constants.dart';
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
+import 'package:flutter_code_agent/_core/utils/moment_text.dart';
 import 'package:flutter_code_agent/chat/models/queued_prompt.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -19,6 +20,7 @@ class ChatQueueView extends StatelessWidget {
     required this.onRemove,
     required this.onSendNext,
     this.onSendNow,
+    this.resumesAt,
     super.key,
   });
 
@@ -27,6 +29,9 @@ class ChatQueueView extends StatelessWidget {
 
   /// The queue waits for the user after a failed or stopped turn.
   final bool paused;
+
+  /// The [paused] queue goes on by itself then.
+  final DateTime? resumesAt;
 
   /// ✎ on the message at the index.
   final ValueChanged<int> onEdit;
@@ -68,12 +73,25 @@ class ChatQueueView extends StatelessWidget {
                       padding: const EdgeInsets.fromLTRB(12, 0, 4, 0),
                       child: Row(
                         children: <Widget>[
-                          Icon(Icons.pause_circle_outline_rounded, size: 16, color: colors.warn),
+                          Icon(
+                            resumesAt == null
+                                ? Icons.pause_circle_outline_rounded
+                                : Icons.schedule_rounded,
+                            size: 16,
+                            color: resumesAt == null ? colors.warn : colors.accent,
+                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              localization.queuePaused,
-                              style: textTheme.bodySmall?.copyWith(color: colors.warn),
+                              switch (resumesAt) {
+                                final time? => localization.queueResumesAt(
+                                  momentText(context, time),
+                                ),
+                                _ => localization.queuePaused,
+                              },
+                              style: textTheme.bodySmall?.copyWith(
+                                color: resumesAt == null ? colors.warn : colors.text,
+                              ),
                             ),
                           ),
                           TextButton(

@@ -34,6 +34,7 @@ void main() {
   Widget view({
     List<QueuedPrompt>? queued,
     bool paused = false,
+    DateTime? resumesAt,
     ValueChanged<int>? onEdit,
     ValueChanged<int>? onRemove,
     VoidCallback? onSendNext,
@@ -44,12 +45,21 @@ void main() {
     ChatQueueView(
       items: queued ?? items,
       paused: paused,
+      resumesAt: resumesAt,
       onEdit: onEdit ?? (_) {},
       onRemove: onRemove ?? (_) {},
       onSendNext: onSendNext,
       onSendNow: onSendNow,
     ),
   );
+
+  testWidgets('says when it goes on by itself', (tester) async {
+    await tester.pumpWidget(view(paused: true, resumesAt: DateTime(2020, 1, 3, 17, 1)));
+    expect(find.text('Continues automatically at Fri, Jan 3, 5:01 PM'), findsOneWidget);
+    expect(find.text('Queue paused'), findsNothing);
+    // Until then as with every pause.
+    expect(find.text('Send next'), findsOneWidget);
+  });
 
   testWidgets('"Send now" says that it interrupts the answer and sends that message', (
     tester,
