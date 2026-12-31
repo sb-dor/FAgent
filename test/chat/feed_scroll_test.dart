@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter/services.dart';
 import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/chat/models/chat_item.dart';
+import 'package:flutter_code_agent/chat/models/feed_match.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_config_widget.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_feed.dart';
 import 'package:flutter_code_agent/projects/models/project.dart';
@@ -72,6 +73,20 @@ void main() {
     expect(toEnd, findsNothing);
   });
 
+  testWidgets('an answer that grows is something new too', (tester) async {
+    useDesktopView(tester);
+    await tester.pumpWidget(feed(chat(8)));
+    await scrollUp(tester, 1500);
+    await tester.pumpWidget(feed(chat(8)));
+    await tester.pumpAndSettle();
+    expect(dot, findsNothing);
+    await tester.pumpWidget(
+      feed(<ChatItem>[...chat(8).take(15), AgentMessageItem(15, text: '$lines more')]),
+    );
+    await tester.pumpAndSettle();
+    expect(dot, findsOneWidget);
+  });
+
   testWidgets('it appears also when the answer pushed the end away', (tester) async {
     useDesktopView(tester);
     await tester.pumpWidget(feed(chat(8)));
@@ -120,6 +135,50 @@ void main() {
       await go(1);
     }
     expect(toEnd, findsNothing);
+  });
+
+  testWidgets('from the end also after a click in an old message', (tester) async {
+    useDesktopView(tester);
+    await tester.pumpWidget(feed(chat(30)));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 15; i++) {
+      key.currentState!.goToPrompt(-1);
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('line 3').first);
+    await tester.pumpAndSettle();
+    key.currentState!.goToEnd();
+    await tester.pumpAndSettle();
+    key.currentState!.goToPrompt(-1);
+    await tester.pumpAndSettle();
+    final shown = <int>[
+      for (var i = 0; i < 30; i++)
+        if (find.text('ask $i').hitTestable().evaluate().isNotEmpty) i,
+    ];
+    expect(shown, isNotEmpty);
+    expect(shown.first, greaterThan(24));
+  });
+
+  testWidgets('a search that is closed on the way stops there', (tester) async {
+    useDesktopView(tester);
+    final items = chat(60);
+    Widget found(FeedMatch? marked, int jump) => testApp(
+      ChatFeed(key: key, items: items, onAnswerPermission: (_, _) {}, marked: marked, jump: jump),
+    );
+    await tester.pumpWidget(found(null, 0));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(found(const FeedMatch(2), 1));
+    await tester.pump();
+    await tester.pump();
+    await tester.pumpWidget(found(null, 1));
+    await tester.pump();
+    final position = tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+    final there = position.pixels;
+    expect(there, greaterThan(0));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump();
+      expect(position.pixels, there);
+    }
   });
 
   testWidgets('⌥↑ and ⌥↓ go to the messages, unless one is being written; a sent one shows', (

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_code_agent/_core/constant/chat_constants.dart';
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
@@ -95,6 +96,9 @@ class ChatFeed extends StatefulWidget {
   State<ChatFeed> createState() => ChatFeedState();
 }
 
+/// The end of a feed: its last item, and how long that is when it is an answer.
+typedef _End = ({int seq, int length});
+
 /// The state of [ChatFeed]: the owner of the chat moves the feed with it.
 class ChatFeedState extends State<ChatFeed> {
   final ScrollController _scroll = ScrollController();
@@ -105,8 +109,8 @@ class ChatFeedState extends State<ChatFeed> {
   /// What is left above a message the feed goes to.
   static const double _topMargin = 12;
 
-  /// The `seq` of the last item there was while the end was in sight; `null` while it is.
-  int? _seenUntil;
+  /// The last item there was while the end was in sight; `null` while it is.
+  _End? _seenUntil;
 
   /// The `seq` of the messages of the user, the oldest first.
   List<int> _prompts = const <int>[];
@@ -123,7 +127,12 @@ class ChatFeedState extends State<ChatFeed> {
   @override
   void didUpdateWidget(ChatFeed oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.jump != oldWidget.jump && widget.marked != null) _goToMarked().ignore();
+    if (widget.marked == null) {
+      // The search is over: its way ends where it is.
+      if (oldWidget.marked != null) _way++;
+    } else if (widget.jump != oldWidget.jump) {
+      _goToMarked().ignore();
+    }
   }
 
   @override
@@ -157,10 +166,23 @@ class ChatFeedState extends State<ChatFeed> {
     }
   }
 
+  /// The row of [seq] while it is one of the list. A row the user clicked into is kept when it is
+  /// scrolled away, but then it has no place.
+  RenderBox? _rowOf(int seq) {
+    final row = _rows[seq]?.findRenderObject();
+    if (row is! RenderBox || !row.hasSize) return null;
+    for (RenderObject? above = row; above != null; above = above.parent) {
+      if (above.parentData case SliverMultiBoxAdaptorParentData(:final keptAlive)) {
+        return keptAlive ? null : row;
+      }
+    }
+    return null;
+  }
+
   /// Where the feed shows the place of [marked] in the middle; `null` while its row is not built.
   double? _offsetOf(FeedMatch marked) {
-    final row = _rows[marked.seq]?.findRenderObject();
-    if (row is! RenderBox || !row.hasSize) return null;
+    final row = _rowOf(marked.seq);
+    if (row == null) return null;
     return RenderAbstractViewport.of(row)
         .getOffsetToReveal(
           row,
@@ -190,9 +212,9 @@ class ChatFeedState extends State<ChatFeed> {
     // The first row in sight, and whether its beginning is cut off.
     int? first;
     var isCut = false;
-    for (final MapEntry(key: seq, value: row) in _rows.entries) {
-      final box = row.findRenderObject();
-      if (box is! RenderBox || !box.hasSize || (first != null && seq > first)) continue;
+    for (final seq in _rows.keys) {
+      final box = _rowOf(seq);
+      if (box == null || (first != null && seq > first)) continue;
       final top = box.localToGlobal(Offset.zero, ancestor: feed).dy;
       if (top + box.size.height <= _topMargin) continue;
       first = seq;
@@ -213,25 +235,44 @@ class ChatFeedState extends State<ChatFeed> {
   /// Where the feed shows the beginning of the row of [seq] at its top; `null` while the row is not
   /// built.
   double? _topOffsetOf(int seq) {
-    final row = _rows[seq]?.findRenderObject();
-    if (row is! RenderBox || !row.hasSize) return null;
+    final row = _rowOf(seq);
+    if (row == null) return null;
     // Reversed: the far edge of the window is its top.
     return RenderAbstractViewport.of(row).getOffsetToReveal(row, 1).offset + _topMargin;
   }
 
   bool _onMoved(Notification notification) {
     if (notification is ScrollNotification || notification is ScrollMetricsNotification) {
-      final isAway = _scroll.hasClients && _scroll.position.pixels > _nearEnd;
-      if (isAway != (_seenUntil != null)) {
-        setState(() => _seenUntil = isAway ? widget.items.lastOrNull?.seq ?? 0 : null);
+      final scheduler = SchedulerBinding.instance;
+      if (scheduler.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+        // A row that grows can end a movement while the feed is laid out.
+        scheduler.addPostFrameCallback((_) => _lookWhereItIs());
+      } else {
+        _lookWhereItIs();
       }
     }
     return false;
   }
 
+  void _lookWhereItIs() {
+    if (!mounted) return;
+    final isAway = _scroll.hasClients && _scroll.position.pixels > _nearEnd;
+    if (isAway != (_seenUntil != null)) {
+      setState(() => _seenUntil = isAway ? _end : null);
+    }
+  }
+
+  _End get _end => switch (widget.items.lastOrNull) {
+    AgentMessageItem(:final seq, :final text) => (seq: seq, length: text.length),
+    final item => (seq: item?.seq ?? 0, length: 0),
+  };
+
   /// About how far it is to the row at [index] from the built ones; at least half a window.
   double _wayTo(int index) {
-    final built = <int>[for (final seq in _rows.keys) ?_indexBySeq[seq]];
+    final built = <int>[
+      for (final seq in _rows.keys)
+        if (_rowOf(seq) != null) ?_indexBySeq[seq],
+    ];
     if (built.isEmpty) return 0;
     final (first, last) = (built.reduce(math.min), built.reduce(math.max));
     final window = _scroll.position.viewportDimension;
@@ -274,10 +315,7 @@ class ChatFeedState extends State<ChatFeed> {
               right: 0,
               bottom: 8,
               child: Center(
-                child: _ToEndButton(
-                  hasNews: (widget.items.lastOrNull?.seq ?? 0) > seenUntil,
-                  onPressed: goToEnd,
-                ),
+                child: _ToEndButton(hasNews: _end != seenUntil, onPressed: goToEnd),
               ),
             ),
         ],

@@ -129,11 +129,19 @@ class _ChatScreenState extends State<ChatScreen> {
         keyboard.isShiftPressed ||
         keyboard.isMetaPressed ||
         keyboard.isControlPressed ||
-        (_scope.composerFocus.hasFocus && _scope.textController.text.isNotEmpty)) {
+        _isWriting) {
       return KeyEventResult.ignored;
     }
     _scope.feed.currentState?.goToPrompt(step);
     return KeyEventResult.handled;
+  }
+
+  /// Whether the keys belong to a text: the message once it has one, any other field always.
+  bool get _isWriting {
+    if (_scope.composerFocus.hasFocus) return _scope.textController.text.isNotEmpty;
+    final field = FocusManager.instance.primaryFocus?.context
+        ?.findAncestorWidgetOfExactType<EditableText>();
+    return field != null && !field.readOnly;
   }
 
   Widget _buildChat(BuildContext context, ChatState state) => switch (state) {
