@@ -15,9 +15,10 @@ the choice open.
 
 - "Open in VS Code", "Open in Cursor", "Open in Android Studio", "Open in IntelliJ IDEA", "Open in Xcode" in the
   menu of a project, only for those installed. For a chat in its own copy the folder is that of the copy.
-- Found by their bundle id with `mdfind`, which knows an app wherever it is installed; opened with
-  `open -b <bundle id> <folder>`. Xcode gets `ios/Runner.xcworkspace` or `macos/Runner.xcworkspace`, and is
-  offered only when one of them is there.
+- Found by the name of the app in `/Applications` and `~/Applications`, where their installers put them; opened
+  with `open -a <app> <folder>`. Windsurf and Zed are known too. Xcode gets the workspace or the project of
+  `ios/` or `macos/`, and is offered only when one of them is there.
+- With one editor the row names it, with several there is one row "Open in…" with a list.
 - macOS only, like `Show in Finder`; elsewhere the rows are not shown.
 
 ## Stage 3. The end of a pull request
@@ -32,7 +33,10 @@ the choice open.
   and sends nothing to the agent. The field shows that it is a command.
 - What it printed comes back as a block in the message field, with the command and its exit code, for the user to
   add words and send. The end of a long output is kept: 200 lines, 16 KB.
-- It can be stopped, ends with the chat, and is ended after 10 minutes. It has no terminal: a program that asks gets no answer.
+- It can be stopped, and is ended after 10 minutes, when its chat is deleted and when the app closes. It goes on
+  while another chat is shown; its output waits for its own. It has no terminal: a program that asks gets no answer.
+- A second command waits in the field until the first one ended and Enter is pressed again. The output of the
+  first waits for that too: under it the command would be a message.
 - Only the user can start one. A text that something else puts into the field (a check, a comment) never starts
   with `!`.
 
