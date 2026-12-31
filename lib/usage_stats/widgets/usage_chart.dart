@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
 import 'package:flutter_code_agent/chat/widgets/usage_text.dart';
@@ -86,14 +88,15 @@ class UsageBar extends StatelessWidget {
                 '${localization.usageStatsFromCache(format.tokens(usage.cachedRead))}\n'
                 '${localization.usageStatsTurns(day.turns)}',
       waitDuration: Duration.zero,
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: usage == null
-            ? const SizedBox.expand()
-            : FractionallySizedBox(
-                heightFactor: usage.total / top,
+      child: usage == null
+          ? const SizedBox.expand()
+          : LayoutBuilder(
+              builder: (context, constraints) => Align(
+                alignment: Alignment.bottomCenter,
                 child: Container(
-                  constraints: const BoxConstraints(minHeight: 2, maxWidth: 24),
+                  // A day with a turn always shows.
+                  height: math.max(2, usage.total / top * constraints.maxHeight),
+                  constraints: const BoxConstraints(maxWidth: 24),
                   margin: const EdgeInsets.symmetric(horizontal: 1),
                   decoration: BoxDecoration(
                     color: context.colors.accent,
@@ -101,7 +104,7 @@ class UsageBar extends StatelessWidget {
                   ),
                 ),
               ),
-      ),
+            ),
     );
   }
 }

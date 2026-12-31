@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_code_agent/chat/models/turn_usage.dart';
 import 'package:flutter_code_agent/usage_stats/data/usage_stats_repository.dart';
 import 'package:flutter_code_agent/usage_stats/models/usage_stats.dart';
@@ -64,6 +65,24 @@ void main() {
     expect(find.byType(UsageBar), findsNWidgets(7));
     expect(find.text('15K'), findsNothing);
     expect(find.text('12K'), findsNWidgets(2));
+  });
+
+  testWidgets('a small day beside a large one still has a bar', (tester) async {
+    final now = DateTime.now();
+    await open(
+      tester,
+      _Repository(
+        () => <TurnRecord>[
+          turn(now, 40000000),
+          turn(DateTime(now.year, now.month, now.day - 1), 20),
+        ],
+      ),
+    );
+    final bar = find.descendant(
+      of: find.byType(UsageBar).at(28),
+      matching: find.byType(DecoratedBox),
+    );
+    expect(tester.getSize(bar).height, 2);
   });
 
   testWidgets('nothing was used', (tester) async {
