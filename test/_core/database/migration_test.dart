@@ -13,6 +13,7 @@ import '../../generated_migrations/schema_v14.dart' as v14;
 import '../../generated_migrations/schema_v15.dart' as v15;
 import '../../generated_migrations/schema_v16.dart' as v16;
 import '../../generated_migrations/schema_v17.dart' as v17;
+import '../../generated_migrations/schema_v18.dart' as v18;
 import '../../generated_migrations/schema_v2.dart' as v2;
 import '../../generated_migrations/schema_v3.dart' as v3;
 import '../../generated_migrations/schema_v4.dart' as v4;
@@ -424,5 +425,25 @@ void main() {
 
     final draft = await database.select(database.chatDraftsTable).getSingle();
     expect((draft.content, draft.aside), ('half a', null));
+  });
+
+  test('v18 → v19 keeps chats, none of them known as named by the user', () async {
+    final schema = await verifier.schemaAt(18);
+    final old = v18.DatabaseAtV18(schema.newConnection());
+    await old.customStatement(
+      "INSERT INTO projects (path, name, created_at) VALUES ('/work/app', 'app', 0)",
+    );
+    await old.customStatement(
+      'INSERT INTO sessions (project_id, agent_id, title, created_at, updated_at) '
+      "VALUES (1, 'claude', 'Cart', 0, 0)",
+    );
+    await old.close();
+
+    final database = AppDatabase(schema.newConnection());
+    addTearDown(database.close);
+    await verifier.migrateAndValidate(database, 19);
+
+    final chat = await database.select(database.sessionsTable).getSingle();
+    expect((chat.title, chat.namedAt), ('Cart', null));
   });
 }

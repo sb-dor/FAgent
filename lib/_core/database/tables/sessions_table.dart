@@ -22,6 +22,10 @@ class SessionsTable extends Table {
   /// user gave it one.
   TextColumn get title => text().withDefault(const Constant(''))();
 
+  /// When the user gave the chat its [title], which the agent then does not change; `null` for a
+  /// chat they did not name.
+  DateTimeColumn get namedAt => dateTime().nullable()();
+
   /// When the user allowed `bypassPermissions` for this chat; `null` until
   /// then (a chat in that mode does not accept prompts).
   DateTimeColumn get bypassAllowedAt => dateTime().nullable()();

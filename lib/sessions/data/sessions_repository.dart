@@ -73,7 +73,7 @@ final class SessionsRepositoryImpl implements ISessionsRepository {
     final name = title.trim();
     if (name.isEmpty) return;
     await (_database.update(_database.sessionsTable)..where((s) => s.id.equals(sessionId))).write(
-      SessionsTableCompanion(title: Value<String>(name)),
+      SessionsTableCompanion(title: Value<String>(name), namedAt: Value<DateTime?>(DateTime.now())),
     );
   }
 

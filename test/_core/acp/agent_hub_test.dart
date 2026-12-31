@@ -16,6 +16,8 @@ import 'package:flutter_code_agent/_core/acp/session_event.dart';
 import 'package:flutter_code_agent/_core/acp/session_status.dart';
 import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
+import 'package:flutter_code_agent/chat/controller/chat_queue_controller.dart';
+import 'package:flutter_code_agent/sessions/data/sessions_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_agent_binary.dart';
@@ -189,6 +191,57 @@ void main() {
     await hub.prompt(chat, 'title Not this');
     await pumpEventQueue(times: 200);
     expect(await title(), 'Mine');
+  });
+
+  test('a name of the user stays, also one the agent gave before or gives later', () async {
+    final hub = newHub();
+    final sessions = SessionsRepositoryImpl(
+      database: database,
+      hub: hub,
+      queuedChats: ChatQueueRegistry(create: (_) => throw UnimplementedError()),
+    );
+    Future<String> titleOf(int chat) async => (await (database.select(
+      database.sessionsTable,
+    )..where((s) => s.id.equals(chat))).getSingle()).title;
+
+    final back = await newChat();
+    await hub.prompt(back, 'title A');
+    await hub.prompt(back, 'title B');
+    await _eventually(() async => await titleOf(back) == 'B');
+    await sessions.rename(back, 'A');
+    await hub.prompt(back, 'title C');
+    await pumpEventQueue(times: 200);
+    expect(await titleOf(back), 'A');
+
+    final same = await newChat();
+    await hub.prompt(same, 'echo hello');
+    await sessions.rename(same, 'Same');
+    await hub.prompt(same, 'title Same');
+    await hub.prompt(same, 'title Other');
+    await pumpEventQueue(times: 200);
+    expect(await titleOf(same), 'Same');
+  });
+
+  test('a message that waits to be repeated still does when the agent does not start', () async {
+    final hub = AgentHub(
+      database: database,
+      environment: environment,
+      agents: <String, AgentDefinition>{'fake': fakeAgent},
+      connector: (_, _) => Future<AgentConnection>.error(const AgentStartException('no network')),
+    );
+    hubs.add(hub);
+    final chat = await newChat();
+    final live = await hub.session(chat);
+    live
+      ..lastPrompt = <Map<String, Object?>>[
+        <String, Object?>{'type': 'text', 'text': 'hello'},
+      ]
+      ..canRetryPrompt.value = true;
+
+    await expectLater(hub.retryPrompt(chat), throwsA(isA<AgentStartException>()));
+
+    expect(live.canRetryPrompt.value, isTrue);
+    expect(live.lastPrompt!.single['text'], 'hello');
   });
 
   test('the chat title is cut by characters, never inside an emoji', () async {

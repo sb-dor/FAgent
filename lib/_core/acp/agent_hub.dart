@@ -1802,8 +1802,9 @@ final class AgentHub {
   static String _agentTitle(String title) =>
       _chatTitle(title.trim().replaceAll(RegExp(r'\s+'), ' ')).trimRight();
 
-  /// Names the chat as the agent does, unless its name is the user's: neither the start of the first
-  /// message nor an earlier name of the agent.
+  /// Names the chat as the agent does, unless its name is the user's: [SessionsTable.namedAt],
+  /// or, in a chat from before that was stored, neither the start of the first message nor an earlier
+  /// name of the agent.
   Future<void> _nameChat(LiveSession live, String title) async {
     final name = _agentTitle(title);
     if (name.isEmpty) return;
@@ -1811,7 +1812,12 @@ final class AgentHub {
     await _database.transaction(() async {
       final row = _database.select(_database.sessionsTable)..where((s) => s.id.equals(live.id));
       final record = await row.getSingleOrNull();
-      if (record == null || record.title == name || !replaceable.contains(record.title)) return;
+      if (record == null ||
+          record.namedAt != null ||
+          record.title == name ||
+          !replaceable.contains(record.title)) {
+        return;
+      }
       await (_database.update(_database.sessionsTable)..where((s) => s.id.equals(live.id))).write(
         SessionsTableCompanion(title: Value<String>(name)),
       );
