@@ -392,6 +392,7 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
     images.dispose();
     files.dispose();
     aside.dispose();
+    _returnTimer?.cancel();
     runContext.dispose();
     chatSkills.dispose();
     place.dispose();
@@ -452,11 +453,24 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
     composerFocus.requestFocus();
   }
 
+  bool get _isFieldEmpty =>
+      textController.text.isEmpty && images.value.isEmpty && files.value.isEmpty;
+
   /// A message has gone, or was refused and still stands in the field.
   void _bringAsideBack() {
-    if (!mounted || aside.value == null) return;
-    if (textController.text.isEmpty && images.value.isEmpty && files.value.isEmpty) swapAside();
+    if (!mounted || aside.value == null || !_isFieldEmpty) return;
+    swapAside();
+    _returned = textController.text;
+    _returnTimer?.cancel();
+    _returnTimer = Timer(const Duration(milliseconds: 800), () => _returned = null);
   }
+
+  /// The text that came back by itself a moment ago. A second Enter was meant for the message
+  /// before it: it must not send this one, or run it as a command.
+  String? _returned;
+  Timer? _returnTimer;
+
+  bool get _hasJustReturned => _returned != null && _returned == textController.text;
 
   /// The chat's agent was changed: the hub forgot the chat's runtime state, so it is loaded again;
   /// a refused change is told to the user.
@@ -672,9 +686,12 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
     if ((text.isEmpty && images.value.isEmpty && files.value.isEmpty) ||
         _isMoving ||
         _sending ||
+        _hasJustReturned ||
         _refuseImagesForAgent()) {
       return;
     }
+    // The one before is still on its way, which the chat may not show yet: this one would be lost.
+    if (promptController.isProcessing) return queue();
     if (unsavedGate.hold(send)) return;
     _sending = true;
     try {
@@ -711,7 +728,9 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
   /// Runs [command] of the user in the folder of the chat; while another one runs it waits in the
   /// field.
   void runCommand(String command) {
-    if (_isMoving || commandController.state is ShellCommand$InProgressState) return;
+    if (_isMoving || _hasJustReturned || commandController.state is ShellCommand$InProgressState) {
+      return;
+    }
     textController.clear();
     // The result of the one before may have waited for this one to leave the field.
     _takeCommandResult();
@@ -766,6 +785,7 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
     if ((draft.isEmpty && images.value.isEmpty && files.value.isEmpty) ||
         _isMoving ||
         _queueing ||
+        _hasJustReturned ||
         _refuseImagesForAgent()) {
       return;
     }
@@ -806,18 +826,20 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
   bool _queueing = false;
 
   /// Takes the queued message at [index] out of the queue and back into the composer, its images
-  /// back into the chips.
+  /// back into the chips. What stands in the composer is put aside; when something is aside
+  /// already, the message stays in the queue.
   void editQueued(int index) {
+    // A message on its way clears the field.
+    if (_sending || _queueing || _draftController.state is! ChatDraft$LoadedState) return;
+    if (!_isFieldEmpty) {
+      if (aside.value != null) return _tell(Localization.of(context).queueEditNoPlace);
+      swapAside();
+    }
     final prompt = queueController.edit(index);
     if (prompt == null) return;
     if (prompt.typed.isNotEmpty) insertDraft(prompt.typed);
-    prompt.files.forEach(_addFile);
-    if (prompt.images.isEmpty) return;
-    final all = <ComposerImage>[...images.value, ...prompt.images];
-    images.value = all.take(kMaxComposerImages).toList();
-    if (all.length > kMaxComposerImages) {
-      _tell(Localization.of(context).imageLimit(kMaxComposerImages));
-    }
+    files.value = prompt.files;
+    images.value = prompt.images;
   }
 
   void removeQueued(int index) => queueController.remove(index);

@@ -289,7 +289,7 @@ void main() {
     await tester.pump(const Duration(seconds: 20));
   });
 
-  testWidgets('✎ that would pass 10 images keeps 10 and says so', (tester) async {
+  testWidgets('✎ puts the images of the field aside and loses none', (tester) async {
     final (chat, live) = await pumpChat(tester);
     live.status.value = SessionStatus.running;
     await settle(tester);
@@ -307,8 +307,8 @@ void main() {
     chat.editQueued(0);
     await tester.pump();
 
-    expect(chat.images.value, hasLength(10));
-    expect(find.text('At most 10 images per message'), findsOneWidget);
+    expect(chat.images.value, hasLength(6));
+    expect(chat.aside.value?.images, hasLength(6));
   });
 
   testWidgets('a composer image keeps a PNG thumbnail of at most 256 px', (tester) async {

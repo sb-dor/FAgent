@@ -26,6 +26,9 @@ the journal) and shows them for one turn and one chat only.
 - It comes back by itself once another message was sent or queued and the field is empty. A command (`!`) is no
   message: its output needs the field.
 - ⌃S with an empty field brings it back too. With something in the field the two change places, so nothing is lost.
+- Right after it came back by itself Enter does nothing for 0.8 seconds, unless the text was changed: a second Enter was
+  meant for the message before.
+- ✎ on a queued message puts what stands in the field aside. With both places taken it stays in the queue.
 - One for each chat. The text stays over a restart (`chat_drafts.aside`), images and files until the app closes, as
   for the draft itself.
 
