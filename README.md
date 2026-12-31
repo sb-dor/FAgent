@@ -133,9 +133,15 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
 - **A chat as Markdown**, copied or saved from its menu: the messages, one line for each tool call, the plan
   and the questions. Without thoughts, outputs and diffs; paths are relative to the project, and the home
   folder is `~`.
+- **Copy buttons** on every answer and every block of code in it. Links open in the browser; the path of a
+  project file opens that file in the editor, at the line it names.
+- **Back to the terminal**: "Copy the command for the terminal" in the menu of a Claude Code or Codex chat
+  gives `cd <folder> && claude --resume <id>` (or `codex resume <id>`).
 - **Side question** (⌘;) opens a copy of the chat over it: it knows the whole conversation, and the chat
   learns nothing of it. Closing it deletes the copy, "Keep as a chat" does not. For agents that can copy a
   chat (Claude Code, Codex).
+- **The Mac stays awake** while an agent works (a switch in Settings), and **⌘+, ⌘−, ⌘0** draw the whole
+  window larger, smaller, in the usual size.
 - **Archive** takes a chat out of the sidebar and deletes nothing; "Show archived chats" in the menu of the
   project and search bring it back.
 
