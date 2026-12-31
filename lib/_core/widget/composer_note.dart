@@ -8,10 +8,21 @@ import 'package:material_ui/material_ui.dart';
 /// {@endtemplate}
 class ComposerNote extends StatelessWidget {
   /// {@macro composer_note}
-  const ComposerNote({required this.children, super.key});
+  const ComposerNote({
+    required this.children,
+    this.isWarning = false,
+    this.crossAxisAlignment = CrossAxisAlignment.center,
+    super.key,
+  });
 
   /// The row.
   final List<Widget> children;
+
+  /// Whether something went wrong or waits for the user.
+  final bool isWarning;
+
+  /// How [children] stand beside a tall one.
+  final CrossAxisAlignment crossAxisAlignment;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -22,12 +33,12 @@ class ComposerNote extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: kChatColumnWidth),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: context.colors.surfaceAlt,
+            color: isWarning ? context.colors.warnSoft : context.colors.surfaceAlt,
             borderRadius: BorderRadius.circular(AppRadius.medium),
           ),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 2, 4, 2),
-            child: Row(children: children),
+            padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+            child: Row(crossAxisAlignment: crossAxisAlignment, children: children),
           ),
         ),
       ),

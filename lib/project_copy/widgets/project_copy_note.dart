@@ -1,8 +1,8 @@
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_text.dart';
-import 'package:flutter_code_agent/_core/design/app_theme.dart';
 import 'package:flutter_code_agent/_core/localization/error_text.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
+import 'package:flutter_code_agent/_core/widget/composer_note.dart';
 import 'package:flutter_code_agent/project_copy/models/chat_place.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -31,54 +31,43 @@ class ProjectCopyNote extends StatelessWidget {
     };
     if (text == null) return const SizedBox.shrink();
     final style = Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.text);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.warnSoft,
-          borderRadius: BorderRadius.circular(AppRadius.medium),
+    return ComposerNote(
+      isWarning: true,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Icon(Icons.call_split, size: 16, color: colors.warn),
         ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Icon(Icons.call_split, size: 16, color: colors.warn),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 120),
-                    child: SingleChildScrollView(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 4,
-                        children: <Widget>[
-                          SelectableText(text, style: style),
-                          if (output != null)
-                            SelectableText(
-                              output,
-                              style: AppText.mono(context, size: 11).copyWith(color: colors.muted),
-                            ),
-                        ],
+        const SizedBox(width: 8),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 120),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 4,
+                  children: <Widget>[
+                    SelectableText(text, style: style),
+                    if (output != null)
+                      SelectableText(
+                        output,
+                        style: AppText.mono(context, size: 11).copyWith(color: colors.muted),
                       ),
-                    ),
-                  ),
+                  ],
                 ),
               ),
-              IconButton(
-                onPressed: onDismiss,
-                icon: const Icon(Icons.close, size: 16),
-                tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-              ),
-            ],
+            ),
           ),
         ),
-      ),
+        IconButton(
+          onPressed: onDismiss,
+          icon: const Icon(Icons.close, size: 16),
+          tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+        ),
+      ],
     );
   }
 }

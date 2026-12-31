@@ -1,6 +1,6 @@
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
-import 'package:flutter_code_agent/_core/design/app_theme.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
+import 'package:flutter_code_agent/_core/widget/composer_note.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// {@template chat_unsaved_files_bar}
@@ -29,31 +29,20 @@ class ChatUnsavedFilesBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final localization = Localization.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.warnSoft,
-          borderRadius: BorderRadius.circular(AppRadius.medium),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
-          child: Row(
-            children: <Widget>[
-              Icon(Icons.save_outlined, size: 16, color: colors.warn),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  localization.chatUnsavedFiles(count),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.text),
-                ),
-              ),
-              TextButton(onPressed: onSendAnyway, child: Text(localization.chatSendAnyway)),
-              FilledButton(onPressed: onSaveAll, child: Text(localization.saveAll)),
-            ],
+    return ComposerNote(
+      isWarning: true,
+      children: <Widget>[
+        Icon(Icons.save_outlined, size: 16, color: colors.warn),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            localization.chatUnsavedFiles(count),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.text),
           ),
         ),
-      ),
+        TextButton(onPressed: onSendAnyway, child: Text(localization.chatSendAnyway)),
+        FilledButton(onPressed: onSaveAll, child: Text(localization.saveAll)),
+      ],
     );
   }
 }
