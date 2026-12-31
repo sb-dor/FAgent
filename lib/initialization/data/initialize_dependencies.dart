@@ -48,6 +48,7 @@ import 'package:flutter_code_agent/code_view/data/code_files_repository.dart';
 import 'package:flutter_code_agent/code_view/data/code_view_state_repository.dart';
 import 'package:flutter_code_agent/code_view/data/dart_analysis_repository.dart';
 import 'package:flutter_code_agent/commit_creation/data/commit_repository.dart';
+import 'package:flutter_code_agent/external_editors/data/external_editors_repository.dart';
 import 'package:flutter_code_agent/flutter_sdk/data/flutter_sdk_repository_impl.dart';
 import 'package:flutter_code_agent/git_changes/data/git_changes_repository.dart';
 import 'package:flutter_code_agent/initialization/data/error_log_step.dart';
@@ -178,6 +179,15 @@ final Map<String, InitializationStep> _initializationSteps = <String, Initializa
       dependencies.systemNotifications = SystemNotifications(),
   'Prepare the sleep of the computer': (dependencies) => dependencies.systemPower = SystemPower(),
   'Open links in the browser': (dependencies) => dependencies.openUrl = openUrl,
+  'Create external editors repository': (dependencies) =>
+      dependencies.externalEditorsRepository = ExternalEditorsRepositoryImpl(
+        applicationFolders: <String>[
+          if (io.Platform.isMacOS) ...<String>[
+            '/Applications',
+            if (io.Platform.environment['HOME'] case final home?) p.join(home, 'Applications'),
+          ],
+        ],
+      ),
   'Resolve shell environment': (dependencies) async =>
       dependencies.shellEnvironment = await ShellEnvironment.resolve(),
   // The devices and the runs are real (`flutter daemon`, `flutter run --machine`); the widget

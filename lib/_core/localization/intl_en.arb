@@ -418,6 +418,15 @@
   "newFlutterProject": "New Flutter project…",
   "cloneFromGit": "Clone from git…",
   "projectActions": "Project actions",
+  "openInEditor": "Open in {editor}",
+  "@openInEditor": {
+    "placeholders": {
+      "editor": {
+        "type": "String"
+      }
+    }
+  },
+  "openIn": "Open in…",
   "showInFinder": "Show in Finder",
   "copy": "Copy",
   "copied": "Copied",

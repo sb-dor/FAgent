@@ -343,6 +343,8 @@
   "newFlutterProject": "Новый Flutter-проект…",
   "cloneFromGit": "Клонировать из git…",
   "projectActions": "Действия с проектом",
+  "openInEditor": "Открыть в {editor}",
+  "openIn": "Открыть в…",
   "showInFinder": "Показать в Finder",
   "copy": "Копировать",
   "copied": "Скопировано",

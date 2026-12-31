@@ -30,6 +30,7 @@ import 'package:flutter_code_agent/code_view/controller/code_workspace.dart';
 import 'package:flutter_code_agent/code_view/data/code_files_repository.dart';
 import 'package:flutter_code_agent/code_view/data/code_view_state_repository.dart';
 import 'package:flutter_code_agent/commit_creation/data/commit_repository.dart';
+import 'package:flutter_code_agent/external_editors/data/external_editors_repository.dart';
 import 'package:flutter_code_agent/flutter_sdk/data/flutter_sdk_repository.dart';
 import 'package:flutter_code_agent/git_changes/data/git_changes_repository.dart';
 import 'package:flutter_code_agent/initialization/widget/dependencies_scope.dart';
@@ -108,6 +109,9 @@ class Dependencies {
 
   /// The sleep of the computer.
   late final ISystemPower systemPower;
+
+  /// The other editors of the computer.
+  late final IExternalEditorsRepository externalEditorsRepository;
 
   /// Login-shell environment for every child process (agents, `flutter`, `git`).
   late final ShellEnvironment shellEnvironment;

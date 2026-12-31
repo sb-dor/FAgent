@@ -36,6 +36,7 @@ import 'package:flutter_code_agent/code_view/data/code_files_repository.dart';
 import 'package:flutter_code_agent/code_view/data/code_view_state_repository.dart';
 import 'package:flutter_code_agent/code_view/data/dart_analysis_repository.dart';
 import 'package:flutter_code_agent/commit_creation/data/commit_repository.dart';
+import 'package:flutter_code_agent/external_editors/data/external_editors_repository.dart';
 import 'package:flutter_code_agent/flutter_sdk/data/flutter_sdk_repository.dart';
 import 'package:flutter_code_agent/flutter_sdk/data/flutter_sdk_repository_impl.dart';
 import 'package:flutter_code_agent/git_changes/data/git_changes_repository.dart';
@@ -72,6 +73,7 @@ import 'memory_code_view_state_repository.dart';
 import 'memory_commit_repository.dart';
 import 'memory_dart_analysis_repository.dart';
 import 'memory_devices_repository.dart';
+import 'memory_external_editors_repository.dart';
 import 'memory_git_changes_repository.dart';
 import 'memory_permission_rules_repository.dart';
 import 'memory_project_copy_deletion_repository.dart';
@@ -146,6 +148,7 @@ Dependencies testDependencies({
   DropZone? dropZone,
   ISystemNotifications? systemNotifications,
   ISystemPower? systemPower,
+  IExternalEditorsRepository? externalEditorsRepository,
   IProjectRulesRepository? projectRulesRepository,
   UrlOpener? openUrl,
   IChatForkRepository? chatForkRepository,
@@ -189,6 +192,7 @@ Dependencies testDependencies({
     ..dropZone = dropZone ?? DropZone.fromStream(const Stream<DropZoneEvent>.empty())
     ..systemNotifications = systemNotifications ?? MemorySystemNotifications()
     ..systemPower = systemPower ?? MemorySystemPower()
+    ..externalEditorsRepository = externalEditorsRepository ?? MemoryExternalEditorsRepository()
     ..shellEnvironment = environment
     // A test never opens the browser: a link it taps goes to the test's own [openUrl].
     ..openUrl = openUrl ?? (_) async {}

@@ -41,6 +41,7 @@ import 'package:flutter_code_agent/code_view/controller/code_workspace.dart';
 import 'package:flutter_code_agent/code_view/models/code_view_state.dart';
 import 'package:flutter_code_agent/code_view/widgets/code_quick_open.dart';
 import 'package:flutter_code_agent/commit_creation/controller/commit_controller.dart';
+import 'package:flutter_code_agent/external_editors/controller/external_editors_controller.dart';
 import 'package:flutter_code_agent/file_mention/data/project_files_repository.dart';
 import 'package:flutter_code_agent/git_changes/controller/git_changes_controller.dart';
 import 'package:flutter_code_agent/git_changes/models/git_changes.dart';
@@ -140,6 +141,9 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
 
   /// Keeps the computer awake while an agent works.
   late final KeepAwakeController keepAwakeController;
+
+  /// Opens projects in the other editors of the computer.
+  late final ExternalEditorsController externalEditorsController;
 
   /// Copies a chat; the copy opens.
   late final ChatForkController chatForkController;
@@ -283,6 +287,10 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
         notifications: dependencies.systemNotifications,
       ),
     )..watch();
+    externalEditorsController =
+        ExternalEditorsController(repository: dependencies.externalEditorsRepository)
+          ..addListener(_onExternalEditors)
+          ..load();
     keepAwakeController = KeepAwakeController(
       repository: KeepAwakeRepositoryImpl(
         statusChanges: dependencies.agentHub.statusChanges,
@@ -467,6 +475,9 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     _lifecycle.dispose();
     chatUnreadController.dispose();
     keepAwakeController.dispose();
+    externalEditorsController
+      ..removeListener(_onExternalEditors)
+      ..dispose();
     chatExportController
       ..removeListener(_onChatExport)
       ..dispose();
@@ -1045,6 +1056,10 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     if (neighbourOf(chats, dataController.sessionId, step: step) case final chat?) {
       openChat(chat.projectId, chat.id);
     }
+  }
+
+  void _onExternalEditors() {
+    if (externalEditorsController.state is ExternalEditors$ErrorState) _showError();
   }
 
   /// Shows [project]'s folder in Finder.

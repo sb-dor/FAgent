@@ -3,6 +3,7 @@ import 'package:flutter_code_agent/_core/localization/localization.dart';
 import 'package:flutter_code_agent/_core/utils/global_rect.dart';
 import 'package:flutter_code_agent/_core/widget/app_menu.dart';
 import 'package:flutter_code_agent/_core/widget/selector_chip.dart';
+import 'package:flutter_code_agent/external_editors/models/external_editor.dart';
 import 'package:flutter_code_agent/project_creation/widgets/creation_chip.dart';
 import 'package:flutter_code_agent/projects/controller/projects_controller.dart';
 import 'package:flutter_code_agent/projects/models/project.dart';
@@ -16,7 +17,7 @@ import 'package:flutter_code_agent/workspace/widgets/workspace_sidebar_order.dar
 import 'package:flutter_code_agent/workspace/widgets/workspace_sidebar_row.dart';
 import 'package:material_ui/material_ui.dart';
 
-enum _ProjectAction { continueSession, archive, reveal, settings, addToProject, remove }
+enum _ProjectAction { continueSession, archive, reveal, openIn, settings, addToProject, remove }
 
 enum _ChatAction {
   rename,
@@ -27,6 +28,7 @@ enum _ChatAction {
   copyText,
   saveText,
   copyCommand,
+  openIn,
   archive,
   delete,
 }
@@ -137,6 +139,12 @@ class _WorkspaceSidebarState extends State<WorkspaceSidebar> {
                   icon: Icons.terminal,
                 ),
             ],
+            if (_copyOpenInTitle(session) case final title?)
+              AppMenuItem<_ChatAction>(
+                value: _ChatAction.openIn,
+                title: title,
+                icon: Icons.open_in_new,
+              ),
             AppMenuItem<_ChatAction>(
               value: _ChatAction.archive,
               title: session.isArchived ? localization.chatUnarchive : localization.chatArchive,
@@ -170,6 +178,9 @@ class _WorkspaceSidebarState extends State<WorkspaceSidebar> {
         _scope.saveChat(session).ignore();
       case _ChatAction.copyCommand:
         _scope.copyTerminalCommand(session);
+      case _ChatAction.openIn:
+        final copy = _scope.projectsController.find(session.projectId);
+        if (copy != null) await _openIn(copy.path, anchor);
       case _ChatAction.archive:
         session.isArchived
             ? _scope.chatActionsController.unarchive(session.id)
@@ -325,7 +336,46 @@ class _WorkspaceSidebarState extends State<WorkspaceSidebar> {
     return box.globalRect;
   }
 
+  /// The row that opens [folder] in another editor; `null` when there is none. One editor is named.
+  String? _openInTitle(String folder) =>
+      switch (_scope.externalEditorsController.editorsFor(folder)) {
+        [] => null,
+        [final editor] => Localization.of(context).openInEditor(editor.title),
+        _ => Localization.of(context).openIn,
+      };
+
+  /// The same for the copy of the project [chat] works in: the menu of the project has only the
+  /// project itself.
+  String? _copyOpenInTitle(ChatSession chat) {
+    final project = _scope.projectsController.find(chat.projectId);
+    return project == null || !project.isCopy ? null : _openInTitle(project.path);
+  }
+
+  Future<void> _openIn(String folder, Rect anchor) async {
+    final controller = _scope.externalEditorsController;
+    final editors = controller.editorsFor(folder);
+    final editor = editors.length < 2
+        ? editors.firstOrNull
+        : await showAppMenu<ExternalEditor>(
+            context: context,
+            anchor: anchor,
+            width: 220,
+            sections: <AppMenuSection<ExternalEditor>>[
+              AppMenuSection<ExternalEditor>(
+                title: Localization.of(context).openIn,
+                items: <AppMenuItem<ExternalEditor>>[
+                  for (final editor in editors)
+                    AppMenuItem<ExternalEditor>(value: editor, title: editor.title),
+                ],
+              ),
+            ],
+          );
+    if (editor != null) controller.open(editor, folder);
+  }
+
   Future<void> _openProjectMenu(Project project, Rect anchor) async {
+    // For the next time: an editor may have been installed.
+    _scope.externalEditorsController.load();
     final monorepo = await _scope.isMonorepo(project.path);
     if (!mounted) return;
     final localization = Localization.of(context);
@@ -355,6 +405,12 @@ class _WorkspaceSidebarState extends State<WorkspaceSidebar> {
               title: localization.showInFinder,
               icon: Icons.folder_open_outlined,
             ),
+            if (_openInTitle(project.path) case final title?)
+              AppMenuItem<_ProjectAction>(
+                value: _ProjectAction.openIn,
+                title: title,
+                icon: Icons.open_in_new,
+              ),
             AppMenuItem<_ProjectAction>(
               value: _ProjectAction.settings,
               title: localization.projectSettings,
@@ -384,6 +440,8 @@ class _WorkspaceSidebarState extends State<WorkspaceSidebar> {
         _scope.dataController.toggleArchive(project.id);
       case _ProjectAction.reveal:
         _scope.revealProject(project).ignore();
+      case _ProjectAction.openIn:
+        await _openIn(project.path, anchor);
       case _ProjectAction.settings:
         _scope.dataController.openView(WorkspaceView.skills);
       case _ProjectAction.addToProject:
