@@ -93,6 +93,22 @@ void main() {
     expect(copied, 'It is **done**.');
   });
 
+  testWidgets('the button of an answer does not cover the one of its last code', (tester) async {
+    useDesktopView(tester);
+    await tester.pumpWidget(
+      _item(const AgentMessageItem(0, text: 'Run:\n\n```\nflutter pub get\n```'), width: 600),
+    );
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: tester.getCenter(find.byType(ChatItemView)));
+    addTearDown(mouse.removePointer);
+    await tester.pump();
+    final buttons = find.byIcon(Icons.copy_outlined);
+    expect(buttons, findsNWidgets(2));
+    final (first, second) = (tester.getRect(buttons.first), tester.getRect(buttons.last));
+    // With the padding of the buttons.
+    expect(first.inflate(4).overlaps(second.inflate(4)), isFalse);
+  });
+
   testWidgets('links and paths of an answer can be clicked', (tester) async {
     useDesktopView(tester);
     final opened = <String>[];

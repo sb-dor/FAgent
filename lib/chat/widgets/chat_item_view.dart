@@ -84,6 +84,11 @@ class ChatItemView extends StatelessWidget {
   /// Whether files can be restored now: the agent of the chat does not work.
   final bool canRestore;
 
+  static bool _endsWithCode(String text) {
+    final end = text.trimRight();
+    return end.endsWith('```') || end.endsWith('~~~');
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -139,14 +144,17 @@ class ChatItemView extends StatelessWidget {
       ),
       AgentMessageItem(:final text) => CopyOnHover(
         text: text,
-        // Most last lines are short.
+        // Most last lines are short; a block of code has a button of its own there.
         alignment: Alignment.bottomRight,
-        child: AppMarkdown(
-          data: text,
-          selectable: true,
-          copyableCode: true,
-          onOpenLink: onOpenLink,
-          isLinkInCode: isFilePath,
+        child: Padding(
+          padding: EdgeInsets.only(bottom: _endsWithCode(text) ? 30 : 0),
+          child: AppMarkdown(
+            data: text,
+            selectable: true,
+            copyableCode: true,
+            onOpenLink: onOpenLink,
+            isLinkInCode: isFilePath,
+          ),
         ),
       ),
       AgentThoughtItem(:final text, :final duration) => ExpandableRow(
