@@ -294,6 +294,7 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     keepAwakeController = KeepAwakeController(
       repository: KeepAwakeRepositoryImpl(
         statusChanges: dependencies.agentHub.statusChanges,
+        isWaiting: dependencies.chatQueues.isWaiting,
         power: dependencies.systemPower,
       ),
     )..watch();

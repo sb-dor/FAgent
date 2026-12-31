@@ -6,10 +6,11 @@ import 'package:flutter_code_agent/_core/acp/session_status.dart';
 import 'package:flutter_code_agent/keep_awake/data/keep_awake_repository.dart';
 import 'package:l/l.dart';
 
-/// The chats whose agent works, and whether the user wants the computer awake for them.
-typedef KeepAwakeState = ({Set<int> working, bool isWanted});
+/// The chats whose agent works, whether another one goes on by itself soon, and whether the user
+/// wants the computer awake for them.
+typedef KeepAwakeState = ({Set<int> working, bool isWaiting, bool isWanted});
 
-/// Keeps the computer awake while an agent works.
+/// Keeps the computer awake while an agent works, or a chat waits for a limit that ends soon.
 ///
 /// An agent that waits for the user does not count: nothing goes on until they are back.
 final class KeepAwakeController extends StateController<KeepAwakeState>
@@ -17,11 +18,12 @@ final class KeepAwakeController extends StateController<KeepAwakeState>
   /// Creates the controller.
   KeepAwakeController({
     required this._repository,
-    super.initialState = (working: const <int>{}, isWanted: true),
+    super.initialState = (working: const <int>{}, isWaiting: false, isWanted: true),
   });
 
   final IKeepAwakeRepository _repository;
   StreamSubscription<SessionStatusChange>? _changes;
+  StreamSubscription<bool>? _waiting;
 
   /// What the system was asked for last.
   bool _isAwake = false;
@@ -30,12 +32,20 @@ final class KeepAwakeController extends StateController<KeepAwakeState>
   void watch() => handle(() async {
     await _changes?.cancel();
     _changes = _repository.statusChanges().listen(_onChange);
+    await _waiting?.cancel();
+    _waiting = _repository.waiting().listen(_onWaiting);
   });
 
   /// The user turned it on or off.
   void setWanted({required bool isWanted}) {
     if (isWanted == state.isWanted) return;
-    setState((working: state.working, isWanted: isWanted));
+    setState((working: state.working, isWaiting: state.isWaiting, isWanted: isWanted));
+    _apply();
+  }
+
+  void _onWaiting(bool isWaiting) {
+    if (isWaiting == state.isWaiting) return;
+    setState((working: state.working, isWaiting: isWaiting, isWanted: state.isWanted));
     _apply();
   }
 
@@ -47,13 +57,14 @@ final class KeepAwakeController extends StateController<KeepAwakeState>
         ...state.working.where((id) => id != change.sessionId),
         if (isWorking) change.sessionId,
       },
+      isWaiting: state.isWaiting,
       isWanted: state.isWanted,
     ));
     _apply();
   }
 
   void _apply() => handle(() async {
-    final isAwake = state.isWanted && state.working.isNotEmpty;
+    final isAwake = state.isWanted && (state.isWaiting || state.working.isNotEmpty);
     if (isAwake == _isAwake) return;
     await _repository.setAwake(isAwake: isAwake);
     _isAwake = isAwake;
@@ -62,6 +73,7 @@ final class KeepAwakeController extends StateController<KeepAwakeState>
   @override
   void dispose() {
     _changes?.cancel().ignore();
+    _waiting?.cancel().ignore();
     _repository.setAwake(isAwake: false).ignore();
     super.dispose();
   }
