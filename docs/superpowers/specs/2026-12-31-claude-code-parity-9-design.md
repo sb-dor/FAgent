@@ -1,4 +1,4 @@
-# Claude Code parity, part 9: how much was used
+# Claude Code parity, part 9: how much was used, and a message put aside
 
 Claude Code answers `/stats` with the tokens of each day. Flarness knows the tokens of every turn (they are in
 the journal) and shows them for one turn and one chat only.
@@ -18,6 +18,16 @@ the journal) and shows them for one turn and one chat only.
 - A chat that is a copy of another one holds the turns of the first too. They count once: the same moment and the
   same numbers are the same turn.
 - A deleted chat takes its numbers with it; the section says so.
+
+## A message put aside
+
+- ⌃S takes what stands in the message field, with its images and files, out of it. A row above the field shows its
+  beginning and a button that brings it back.
+- It comes back by itself once another message was sent or queued and the field is empty. A command (`!`) is no
+  message: its output needs the field.
+- ⌃S with an empty field brings it back too. With something in the field the two change places, so nothing is lost.
+- One for each chat. The text stays over a restart (`chat_drafts.aside`), images and files until the app closes, as
+  for the draft itself.
 
 ## Not taken
 

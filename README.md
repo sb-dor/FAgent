@@ -132,6 +132,7 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
 - **Names by the agent.** A chat gets the short name Claude Code or Codex gives it; a name of your own stays.
 - **What you sent before** (⌃R in the message field): finds a message by its words in all chats of the project and
   puts it into the field.
+- **Put a message aside** (⌃S) to send another one first: it comes back into the field once that one has gone.
 - **Pinned chats** stand above the others of their project.
 - **A chat as Markdown**, copied or saved from its menu: the messages, one line for each tool call, the plan
   and the questions. Without thoughts, outputs and diffs; paths are relative to the project, and the home
