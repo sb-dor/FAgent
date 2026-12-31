@@ -729,9 +729,10 @@ the design.
 
 ### Widgets
 
-- `StatefulWidget` for complex and root widgets and for anything that owns controllers, listeners,
-  scroll state, text controllers, focus nodes or animations; `StatelessWidget` for small widgets
-  (under 30-50 lines) that only render constructor values. When unsure for a parent: stateful.
+- `StatefulWidget` by default: screens, roots, their parts, and anything that owns or reads
+  controllers, listeners, scroll state, text controllers, focus nodes or animations.
+  `StatelessWidget` only for a very small widget that renders its constructor values. It is not
+  faster: see "Rules" in `docs/rules/widgets.md`.
 - Keep `*_desktop_widget.dart` / `*_mobile_widget.dart` as screen composition files. Split cards,
   rows, filter bars and actions into files next to them. Do not use `part` / `part of` for splits.
 - Business logic stays in controllers, scopes and data controllers; extracted widgets get values and

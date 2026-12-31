@@ -10,8 +10,11 @@ description: "Widget conventions: ListenableBuilder, super.key, what goes in a s
 - Observe a `ChangeNotifier` with `ListenableBuilder`, not `ValueListenableBuilder`. To rebuild on
   one part of it only, `select` that part into a `ValueListenable` once, in a `State` field. See
   "Rebuilding on one part of a notifier".
-- Use `const Foo({super.key})`. `StatefulWidget` for roots and anything owning controllers,
-  focus, scroll or animation; `StatelessWidget` for small presentational widgets.
+- Use `const Foo({super.key})`. Write a `StatefulWidget` by default: every screen, root and part of
+  a screen, and anything that reads `Dependencies` or a scope. `StatelessWidget` is only for a very
+  small widget that shows its constructor values (a label with an icon). The choice is not about
+  performance: both rebuild the same way, and a `State` gives a place for `late final` fields,
+  `initState` and `dispose`.
 - `const` says a class is immutable and lets equal instances be one canonical object; it is not a
   performance tool. See "`const` and performance".
 - No `Container`: use the widget that does the one thing (`SizedBox`, `Padding`, `ColoredBox`,

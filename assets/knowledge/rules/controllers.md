@@ -90,7 +90,9 @@ description: "StateController with one state recipe (idle, processing, successfu
   `bloc_test`: see "Testing a controller".
 - A screen's controller is created synchronously in `initState` (or right before opening a modal)
   and starts loading at once; the screen never waits for a controller to be built. See "Creating a
-  controller for a screen".
+  controller for a screen". Only a controller that lives on every screen for as long as the app
+  does is kept in `Dependencies`; see "Which controllers and blocs are app-wide" in
+  `docs/rules/dependencies.md`.
 
 ## What a controller is
 

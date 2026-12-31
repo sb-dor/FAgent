@@ -9,6 +9,9 @@ description: "Pure DI: the graph is built by hand at startup, dependencies come 
 
 - App-wide services live in `Dependencies` and are read with `DependenciesScope.of(context)`.
   Add a new service as a step of the app's initialization.
+- Of the controllers and blocs, only those that live on every screen for as long as the app does
+  are kept in `Dependencies`; every other one is created and disposed by the `StatefulWidget` that
+  needs it. See "Which controllers and blocs are app-wide".
 - A feature config widget creates its controllers in `initState`, builds repositories from
   `DependenciesScope`, disposes controllers in `dispose` and exposes itself through
   `XConfigInhWidget.of(context)` (`updateShouldNotify` returns `false`).
@@ -93,6 +96,11 @@ tree by `DependenciesScope` (template `dependencies.dart`).
 
 ```dart
 class Dependencies {
+  Dependencies();
+
+  /// The short way to `DependenciesScope.of(context)`.
+  factory Dependencies.of(BuildContext context) => DependenciesScope.of(context);
+
   late final AppMetadata metadata;
   late final SharedPreferences sharedPreferences;
   late final AppDatabase database;
@@ -122,7 +130,7 @@ Provide it once at the top, and read it anywhere:
 
 ```dart
 dependencies.inject(child: MaterialApp(...))   // main app setup
-final deps = DependenciesScope.of(context);    // in widgets
+final deps = Dependencies.of(context);         // in widgets, the same as DependenciesScope.of
 ```
 
 A new app-wide service is a new late field plus an initialization step that creates it before the
@@ -145,6 +153,47 @@ Where a scope goes decides who sees it:
   `Scope<num>`. The nearest scope of a type hides the outer ones, which overrides a value for a
   subtree. So a scope's `of` names its own private `InheritedWidget` class, and scopes are not
   subclassed.
+
+### Which controllers and blocs are app-wide
+
+The same rule for a `StateController` of `package:control` and for a bloc:
+
+- **App-wide**: it lives on every screen for as long as the app does (authentication, settings, the
+  internet connection). An initialization step builds it, `Dependencies` keeps it, and it is closed
+  with the app (`$disposeApp`, or a `d.disposer.defer` step). A widget reads it into a `State` field
+  and never disposes it:
+
+```dart
+late final _settingsController = Dependencies.of(context).settingsController;
+```
+
+- **Everything else** (a list, a form, a deletion) is not in `Dependencies`. The `StatefulWidget`
+  that needs it creates it in `initState`, from the repositories and services in `Dependencies`,
+  and disposes it in its own `dispose`:
+
+```dart
+late final ProductsController _productsController;
+
+@override
+void initState() {
+  super.initState();
+  final dependencies = Dependencies.of(context);
+  _productsController = ProductsController(
+    productsRepository: dependencies.productsRepository,
+  )..load();
+}
+
+@override
+void dispose() {
+  _productsController.dispose();
+  super.dispose();
+}
+```
+
+- The object is already in `Dependencies`, so nothing gives it to the tree a second time: no
+  `MultiBlocProvider`, no list of scopes above `MaterialApp`, one per controller.
+- Used by two screens is not app-wide: pass it to the second screen. What sits in `Dependencies`
+  keeps its data and its subscriptions until the app closes.
 
 ### Startup and creating dependencies
 
@@ -835,6 +884,11 @@ import 'example_repository.dart';
 
 /// App-wide services, created once at startup and shared through [DependenciesScope].
 class Dependencies {
+  Dependencies();
+
+  /// The dependencies of the closest [DependenciesScope] above [context].
+  factory Dependencies.of(BuildContext context) => DependenciesScope.of(context);
+
   /// The shared service repositories are built on (an API client, a database, ...).
   late final ExampleService exampleService;
 

@@ -563,9 +563,14 @@ import 'app_navigator.dart';
 import 'app_pages.dart';
 
 /// The app: [AppNavigator] as the home (it handles the Android back button itself).
-class App extends StatelessWidget {
+class App extends StatefulWidget {
   const App({super.key});
 
+  @override
+  State<App> createState() => _AppState();
+}
+
+class _AppState extends State<App> {
   @override
   Widget build(BuildContext context) =>
       MaterialApp(home: AppNavigator(pages: const <AppPage>[HomePage()]));
