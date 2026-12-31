@@ -7,10 +7,15 @@ import 'package:{{package}}/home/widgets/home_screen.dart';
 /// {@template app}
 /// App widgets.
 /// {@endtemplate}
-class App extends StatelessWidget {
+class App extends StatefulWidget {
   /// {@macro app}
   const App({super.key});
 
+  @override
+  State<App> createState() => _AppState();
+}
+
+class _AppState extends State<App> {
   @override
   Widget build(BuildContext context) => MaterialApp(
     onGenerateTitle: (context) => Localization.of(context).appTitle,
