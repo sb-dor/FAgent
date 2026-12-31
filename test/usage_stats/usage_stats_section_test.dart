@@ -6,7 +6,6 @@ import 'package:flutter_code_agent/usage_stats/widgets/usage_chart.dart';
 import 'package:flutter_code_agent/usage_stats/widgets/usage_stats_config_widget.dart';
 import 'package:flutter_code_agent/usage_stats/widgets/usage_stats_section.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../support/test_app.dart';
 
@@ -29,9 +28,7 @@ TurnRecord turn(DateTime at, int total, {int cached = 0}) => TurnRecord(
 void main() {
   Future<void> open(WidgetTester tester, _Repository repository) async {
     await tester.pumpWidget(
-      testApp(
-        UsageStatsConfigWidget(repository: repository, child: const UsageStatsSection()),
-      ),
+      testApp(UsageStatsConfigWidget(repository: repository, child: const UsageStatsSection())),
     );
     await tester.pump();
     await tester.pump();

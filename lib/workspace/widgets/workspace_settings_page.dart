@@ -11,6 +11,8 @@ import 'package:flutter_code_agent/mcp_servers/widgets/mcp_settings_section.dart
 import 'package:flutter_code_agent/permission_rules/widgets/permission_rules_config_widget.dart';
 import 'package:flutter_code_agent/permission_rules/widgets/permissions_settings_section.dart';
 import 'package:flutter_code_agent/snippets/widgets/snippets_config_widget.dart';
+import 'package:flutter_code_agent/usage_stats/widgets/usage_stats_config_widget.dart';
+import 'package:flutter_code_agent/usage_stats/widgets/usage_stats_section.dart';
 import 'package:flutter_code_agent/workspace/widgets/controllers/workspace_data_controller.dart';
 import 'package:flutter_code_agent/workspace/widgets/shortcuts_settings_section.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_config_widget.dart';
@@ -35,6 +37,7 @@ class WorkspaceSettingsPage extends StatelessWidget {
       ('permissions', Icons.shield_outlined, localization.settingsPermissions),
       ('flutter', Icons.flutter_dash, localization.settingsFlutter),
       ('appearance', Icons.palette_outlined, localization.settingsAppearance),
+      ('usage', Icons.bar_chart, localization.settingsUsage),
       ('shortcuts', Icons.keyboard_outlined, localization.settingsShortcuts),
       ('crashReports', Icons.bug_report_outlined, localization.settingsCrashReports),
     ];
@@ -61,6 +64,7 @@ class WorkspaceSettingsPage extends StatelessWidget {
             'mcp' => const McpServersConfigWidget(child: McpSettingsSection()),
             'permissions' => const PermissionRulesConfigWidget(child: PermissionsSettingsSection()),
             'appearance' => const AppearanceSettingsSection(),
+            'usage' => const UsageStatsConfigWidget(child: UsageStatsSection()),
             'shortcuts' => const ShortcutsSettingsSection(),
             'crashReports' => const CrashReportsSettingsSection(),
             'flutter' => const FlutterSdkConfigWidget(child: FlutterSettingsSection()),
