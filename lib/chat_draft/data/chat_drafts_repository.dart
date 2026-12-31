@@ -36,10 +36,18 @@ final class ChatDraftsRepositoryImpl implements IChatDraftsRepository {
       _database.chatDraftsTable,
     )..where((d) => d.sessionId.equals(sessionId))).getSingleOrNull();
     final attached = _attached[sessionId];
+    final (aside, attachedAside) = (row?.aside, attached?.aside);
     return ChatDraft(
       text: row?.content ?? '',
       images: attached?.images ?? const [],
       files: attached?.files ?? const [],
+      aside: aside == null && attachedAside == null
+          ? null
+          : ChatDraft(
+              text: aside ?? '',
+              images: attachedAside?.images ?? const [],
+              files: attachedAside?.files ?? const [],
+            ),
     );
   }
 
@@ -64,13 +72,15 @@ final class ChatDraftsRepositoryImpl implements IChatDraftsRepository {
   }
 
   Future<void> _write(int sessionId, ChatDraft draft) async {
-    if (draft.images.isEmpty && draft.files.isEmpty) {
+    final aside = draft.aside;
+    if (!_hasAttachments(draft) && (aside == null || !_hasAttachments(aside))) {
       _attached.remove(sessionId);
     } else {
       _attached[sessionId] = draft;
       await _forgetDeletedChats();
     }
-    if (draft.text.trim().isEmpty) {
+    final asideText = aside == null || aside.text.trim().isEmpty ? null : aside.text;
+    if (draft.text.trim().isEmpty && asideText == null) {
       await (_database.delete(
         _database.chatDraftsTable,
       )..where((d) => d.sessionId.equals(sessionId))).go();
@@ -84,10 +94,16 @@ final class ChatDraftsRepositoryImpl implements IChatDraftsRepository {
       await _database
           .into(_database.chatDraftsTable)
           .insertOnConflictUpdate(
-            ChatDraftsTableCompanion.insert(sessionId: Value<int>(sessionId), content: draft.text),
+            ChatDraftsTableCompanion.insert(
+              sessionId: Value<int>(sessionId),
+              content: draft.text,
+              aside: Value<String?>(asideText),
+            ),
           );
     });
   }
+
+  static bool _hasAttachments(ChatDraft draft) => draft.images.isNotEmpty || draft.files.isNotEmpty;
 
   /// Images are large: those of chats that are gone are not kept.
   Future<void> _forgetDeletedChats() async {

@@ -68,6 +68,27 @@ void main() {
       expect(await restarted.read(chat), const ChatDraft(text: ' half a\n'));
     });
 
+    test('keeps what was put aside, also with an empty field', () async {
+      final draft = ChatDraft(
+        aside: ChatDraft(text: 'later', images: [image]),
+      );
+      await repository.write(chat, draft);
+      expect(await repository.read(chat), draft);
+      final restarted = ChatDraftsRepositoryImpl(database: database);
+      expect(await restarted.read(chat), const ChatDraft(aside: ChatDraft(text: 'later')));
+
+      await repository.write(
+        chat,
+        ChatDraft(
+          text: 'now',
+          aside: ChatDraft(images: [image]),
+        ),
+      );
+      expect((await repository.read(chat)).aside, ChatDraft(images: [image]));
+      await repository.write(chat, ChatDraft.empty);
+      expect(await repository.read(chat), ChatDraft.empty);
+    });
+
     test('an empty draft takes away what was kept', () async {
       await repository.write(chat, ChatDraft(text: 'a', images: [image]));
       await repository.write(chat, const ChatDraft(text: ' \n'));
