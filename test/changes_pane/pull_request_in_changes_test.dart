@@ -90,7 +90,7 @@ void main() {
     focusComposer: () {},
   );
 
-  Future<void> pump(WidgetTester tester) async {
+  Future<void> pump(WidgetTester tester, {bool inCopy = false}) async {
     tester.view
       ..physicalSize = const Size(1280, 800)
       ..devicePixelRatio = 1;
@@ -100,11 +100,22 @@ void main() {
       final project = await database
           .into(database.projectsTable)
           .insert(ProjectsTableCompanion.insert(path: '/p', name: 'p'));
+      final home = inCopy
+          ? await database
+                .into(database.projectsTable)
+                .insert(
+                  ProjectsTableCompanion.insert(
+                    path: '/copies/p-1',
+                    name: 'p',
+                    parentId: Value<int?>(project),
+                  ),
+                )
+          : project;
       Future<int> add(String title) => database
           .into(database.sessionsTable)
           .insert(
             SessionsTableCompanion.insert(
-              projectId: project,
+              projectId: home,
               agentId: 'claude',
               title: Value<String>(title),
             ),
@@ -147,6 +158,37 @@ void main() {
     await pump(tester);
     expect(find.text('Merged'), findsOneWidget);
     expect(create, findsOneWidget);
+    await disposeTestApp(tester, dependencies);
+  });
+
+  final archive = find.widgetWithText(CompactButton, 'Archive the chat');
+
+  testWidgets('a chat in a copy can be put away once its pull request is merged', (tester) async {
+    await pump(tester, inCopy: true);
+    expect(archive, findsNothing);
+
+    requests.next = status(PullRequestState.merged);
+    await tester.tap(find.byTooltip('Refresh'));
+    await settle(tester);
+    expect(state.dataController.sessionId, chatId);
+    await tester.tap(archive);
+    await settle(tester);
+    expect(state.dataController.sessionId, isNull);
+    final database = dependencies.database;
+    final row = await tester.runAsync(
+      () =>
+          (database.select(database.sessionsTable)..where((s) => s.id.equals(chatId))).getSingle(),
+    );
+    expect(row!.archivedAt, isNotNull);
+    expect(archive, findsNothing);
+    await disposeTestApp(tester, dependencies);
+  });
+
+  testWidgets('a chat in the project itself stays: more is done there', (tester) async {
+    requests.next = status(PullRequestState.merged);
+    await pump(tester);
+    expect(find.text('Merged'), findsOneWidget);
+    expect(archive, findsNothing);
     await disposeTestApp(tester, dependencies);
   });
 

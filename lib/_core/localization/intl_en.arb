@@ -176,6 +176,7 @@
   "sessionAgentFailed": "{agent}: {error}",
   "@sessionAgentFailed": {"placeholders": {"agent": {"type": "String"}, "error": {"type": "String"}}},
   "pullRequestDraft": "Draft",
+  "pullRequestArchiveChat": "Archive the chat",
   "pullRequestMerged": "Merged",
   "pullRequestClosed": "Closed",
   "pullRequestConflicts": "Has conflicts with {branch}",

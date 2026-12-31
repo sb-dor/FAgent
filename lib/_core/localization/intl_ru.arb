@@ -136,6 +136,7 @@
   "sessionNoMatch": "Ничего не найдено.",
   "sessionAgentFailed": "{agent}: {error}",
   "pullRequestDraft": "Черновик",
+  "pullRequestArchiveChat": "Убрать чат в архив",
   "pullRequestMerged": "Слит",
   "pullRequestClosed": "Закрыт",
   "pullRequestConflicts": "Конфликтует с {branch}",

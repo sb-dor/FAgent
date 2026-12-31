@@ -16,6 +16,7 @@ class PullRequestCard extends StatefulWidget {
     required this.onOpen,
     required this.onFix,
     this.preparing,
+    this.onArchive,
     super.key,
   });
 
@@ -30,6 +31,9 @@ class PullRequestCard extends StatefulWidget {
 
   /// The check whose log is being read.
   final PullRequestCheck? preparing;
+
+  /// Puts the chat of the pull request away once that is merged; `null` where there is no such chat.
+  final VoidCallback? onArchive;
 
   @override
   State<PullRequestCard> createState() => _PullRequestCardState();
@@ -104,6 +108,18 @@ class _PullRequestCardState extends State<PullRequestCard> {
                 style: small?.copyWith(color: colors.warn),
               ),
             ),
+          if (status.state == PullRequestState.merged)
+            if (widget.onArchive case final onArchive?)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4, right: 4),
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: CompactButton(
+                    label: localization.pullRequestArchiveChat,
+                    onPressed: onArchive,
+                  ),
+                ),
+              ),
           for (final check in checks)
             if (_showsAll || check.state == CheckState.failed) _row(check),
         ],

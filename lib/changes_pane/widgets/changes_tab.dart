@@ -199,17 +199,25 @@ class _ChangesTabState extends State<ChangesTab> {
           onPush: isCommitting ? null : () => _push(changes),
           onPullRequest: isCommitting ? null : () => _propose(changes),
         ),
-        if (request != null) ...<Widget>[const SizedBox(height: 8), _pullRequest(request, changes)],
+        if (request != null) ...<Widget>[
+          const SizedBox(height: 8),
+          _pullRequest(request, changes, project),
+        ],
       ],
     );
   }
 
-  Widget _pullRequest(PullRequestStatus request, GitChanges changes) {
+  Widget _pullRequest(PullRequestStatus request, GitChanges changes, Project project) {
     final chat = _scope.dataController.chatHandle.value;
+    final sessionId = _scope.dataController.sessionId;
     return PullRequestCard(
       key: ValueKey<Uri>(request.url),
       status: request,
       onOpen: (page) => _open(page).ignore(),
+      // The work of a copy ends with its pull request; the project itself goes on.
+      onArchive: sessionId == null || !project.isCopy
+          ? null
+          : () => _scope.chatActionsController.archive(sessionId),
       preparing: switch (_scope.checkFixController.state) {
         CheckFix$InProgressState(:final check) => check,
         _ => null,
