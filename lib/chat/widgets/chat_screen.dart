@@ -270,7 +270,11 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
         // The switch in Settings hides the suggestion of an open chat at once.
         ListenableBuilder(
-          listenable: Listenable.merge(<Listenable?>[_settings, _scope.place]),
+          listenable: Listenable.merge(<Listenable?>[
+            _settings,
+            _scope.place,
+            _scope.promptHistoryController,
+          ]),
           builder: (context, _) => _scope.place.value?.isGone ?? false
               ? const SizedBox.shrink()
               : StateConsumer<FileMentionController, FileMentionState>(
@@ -319,6 +323,8 @@ class _ChatScreenState extends State<ChatScreen> {
                                           onStop: _scope.stop,
                                           mentionFiles: _scope.fileMentionController.files,
                                           onMentionStart: _scope.refreshFiles,
+                                          earlierMessages: _scope.promptHistoryController.messages,
+                                          onSearchEarlier: _scope.loadPromptHistory,
                                           commands: view.commands,
                                           onAcceptPending: _answerPending(
                                             view.pendingRequest,

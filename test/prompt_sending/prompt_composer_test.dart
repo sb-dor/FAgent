@@ -47,6 +47,8 @@ void main() {
     List<String> history = const <String>[],
     bool Function(KeyEvent event)? onPendingKey,
     ValueChanged<String>? onCommand,
+    List<String>? earlier,
+    VoidCallback? onSearchEarlier,
   }) => testApp(
     PromptComposer(
       controller: text,
@@ -71,8 +73,108 @@ void main() {
       history: () => history,
       onPendingKey: onPendingKey,
       onCommand: onCommand,
+      earlierMessages: earlier,
+      onSearchEarlier: onSearchEarlier,
     ),
   );
+
+  group('⌃R', () {
+    Future<void> pressR(WidgetTester tester) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
+      await tester.pump();
+    }
+
+    const earlier = <String>['fix the login', 'run the tests', '/review the login page'];
+
+    testWidgets('finds a message sent before and puts it into the field', (tester) async {
+      var asked = 0;
+      final sent = <String>[];
+      Widget app({List<String>? earlier}) => composer(
+        canSend: true,
+        canStop: false,
+        earlier: earlier,
+        onSearchEarlier: () => asked++,
+        onSend: () => sent.add(text.text),
+        mentionFiles: const <String>[],
+      );
+      await tester.pumpWidget(app());
+      await pressR(tester);
+      expect(asked, 1);
+      expect(find.text('Sent before'), findsOneWidget);
+      expect(find.text('Nothing found'), findsNothing);
+
+      await tester.pumpWidget(app(earlier: earlier));
+      for (final message in earlier) {
+        expect(find.text(message), findsOneWidget);
+      }
+      await tester.enterText(find.byType(TextField), 'login');
+      await tester.pump();
+      expect(find.text('run the tests'), findsNothing);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(text.text, '/review the login page');
+      expect(text.selection, const TextSelection.collapsed(offset: 22));
+      // A message brought back is whole: no list of commands.
+      expect(find.byType(ListTile), findsNothing);
+      expect(sent, isEmpty);
+    });
+
+    testWidgets('leaves the field as it is when it is closed or finds nothing', (tester) async {
+      final sent = <String>[];
+      await tester.pumpWidget(
+        composer(
+          canSend: true,
+          canStop: false,
+          earlier: earlier,
+          onSearchEarlier: () {},
+          onSend: () => sent.add(text.text),
+        ),
+      );
+      await tester.enterText(find.byType(TextField), 'nothing like it');
+      await pressR(tester);
+      expect(find.text('Nothing found'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(sent, isEmpty);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(find.text('Sent before'), findsNothing);
+      expect(text.text, 'nothing like it');
+
+      await pressR(tester);
+      await pressR(tester);
+      expect(find.text('Sent before'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(sent, <String>['nothing like it']);
+    });
+
+    testWidgets('a click takes a message; one that begins with ! is no command', (tester) async {
+      await tester.pumpWidget(
+        composer(
+          canSend: true,
+          canStop: false,
+          earlier: const <String>['!important: read this'],
+          onSearchEarlier: () {},
+          onCommand: (_) {},
+        ),
+      );
+      await tester.tap(find.byType(TextField));
+      await pressR(tester);
+      await tester.tap(find.text('!important: read this'));
+      await tester.pump();
+      expect(text.text, ' !important: read this');
+      expect(focus.hasFocus, isTrue);
+    });
+
+    testWidgets('does nothing without a way to look', (tester) async {
+      await tester.pumpWidget(composer(canSend: true, canStop: false));
+      await pressR(tester);
+      expect(find.text('Sent before'), findsNothing);
+    });
+  });
 
   group('a command', () {
     testWidgets('Enter runs it, also while the agent works', (tester) async {

@@ -40,6 +40,8 @@ import 'package:flutter_code_agent/permission_request/data/permission_answer_rep
 import 'package:flutter_code_agent/project_copy/models/chat_place.dart';
 import 'package:flutter_code_agent/project_trust/widgets/project_trust_dialog.dart';
 import 'package:flutter_code_agent/projects/models/project.dart';
+import 'package:flutter_code_agent/prompt_history/controller/prompt_history_controller.dart';
+import 'package:flutter_code_agent/prompt_history/data/prompt_history_repository.dart';
 import 'package:flutter_code_agent/prompt_sending/controller/prompt_sending_controller.dart';
 import 'package:flutter_code_agent/prompt_sending/data/prompt_sending_repository.dart';
 import 'package:flutter_code_agent/prompt_sending/models/composer_file.dart';
@@ -201,6 +203,7 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
   late final QuestionAnswerController questionController;
   late final SessionConfigController configController;
   late final FileMentionController fileMentionController;
+  late final PromptHistoryController promptHistoryController;
   late final ChatSkillsController chatSkillsController;
   late final ChatSkillActionsController chatSkillActionsController;
   late final SkillTextController skillTextController;
@@ -325,6 +328,9 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
       repository: SessionConfigRepositoryImpl(hub: hub),
       settings: AppSettingsRepositoryImpl(database: dependencies.database),
     );
+    promptHistoryController = PromptHistoryController(
+      repository: PromptHistoryRepositoryImpl(database: dependencies.database),
+    );
     fileMentionController = FileMentionController(
       repository: ProjectFilesRepositoryImpl(environment: dependencies.shellEnvironment),
     );
@@ -371,6 +377,7 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
     }
     configController.dispose();
     fileMentionController.dispose();
+    promptHistoryController.dispose();
     chatSkillsController.dispose();
     chatSkillActionsController.dispose();
     skillTextController.dispose();
@@ -529,6 +536,9 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
 
   /// Refreshes the file list (the agent may have added files).
   void refreshFiles() => fileMentionController.load(widget.project.path);
+
+  /// Reads the messages ⌃R looks through.
+  void loadPromptHistory() => promptHistoryController.load(widget.project.id);
 
   /// The links to the files [text] mentions: project files, and the screenshots the run offers
   /// (they live in `.dart_tool`, outside the file list). Only files that are still inside the

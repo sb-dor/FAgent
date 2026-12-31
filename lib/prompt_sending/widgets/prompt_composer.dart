@@ -7,6 +7,8 @@ import 'package:flutter_code_agent/_core/design/app_theme.dart';
 import 'package:flutter_code_agent/_core/localization/generated/generated_localization.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
 import 'package:flutter_code_agent/file_mention/models/file_mention.dart';
+import 'package:flutter_code_agent/prompt_history/models/earlier_messages.dart';
+import 'package:flutter_code_agent/prompt_history/widgets/history_suggestions.dart';
 import 'package:flutter_code_agent/prompt_sending/models/composer_file.dart';
 import 'package:flutter_code_agent/prompt_sending/models/composer_image.dart';
 import 'package:flutter_code_agent/prompt_sending/models/run_mentions.dart';
@@ -35,7 +37,8 @@ import 'package:material_ui/material_ui.dart';
 /// chips above the text; ⌘V calls [onPasteImage] and still pastes text as usual. A [suggestion]
 /// shows gray in the empty field while the agent does not work, and Tab puts it there. ↑ and ↓ go
 /// through the [history] while the field is empty or holds one of its messages unchanged. One line
-/// after a `!` is a command: Enter gives it to [onCommand], whatever the agent does.
+/// after a `!` is a command: Enter gives it to [onCommand], whatever the agent does. ⌃R lists the
+/// [earlierMessages] with the words of the field ([onSearchEarlier]); choosing one puts it there.
 /// {@endtemplate}
 class PromptComposer extends StatefulWidget {
   /// {@macro prompt_composer}
@@ -69,6 +72,8 @@ class PromptComposer extends StatefulWidget {
     this.suggestion,
     this.history,
     this.onCommand,
+    this.earlierMessages,
+    this.onSearchEarlier,
     super.key,
   });
 
@@ -165,12 +170,18 @@ class PromptComposer extends StatefulWidget {
   /// Runs a command of the user; `null` leaves a `!` as text.
   final ValueChanged<String>? onCommand;
 
+  /// The messages ⌃R looks through, the latest first; `null` while they are being read.
+  final List<String>? earlierMessages;
+
+  /// ⌃R was pressed (time to read [earlierMessages] again); `null` turns it off.
+  final VoidCallback? onSearchEarlier;
+
   @override
   State<PromptComposer> createState() => _PromptComposerState();
 }
 
 /// What the open suggestion list completes.
-enum _Trigger { mention, command }
+enum _Trigger { mention, command, history }
 
 class _PromptComposerState extends State<PromptComposer> {
   _Trigger? _trigger;
@@ -180,6 +191,9 @@ class _PromptComposerState extends State<PromptComposer> {
   String _query = '';
   List<MentionRow> _rows = const [];
   List<SlashCommand> _commands = const <SlashCommand>[];
+
+  /// What ⌃R found; `null` while the messages are being read.
+  List<String>? _found;
   int _highlighted = 0;
 
   /// Start of a list closed with Escape: it stays closed while typed on.
@@ -210,6 +224,7 @@ class _PromptComposerState extends State<PromptComposer> {
         (oldWidget.mentionFiles != widget.mentionFiles ||
             oldWidget.commands != widget.commands ||
             oldWidget.runContext != widget.runContext ||
+            oldWidget.earlierMessages != widget.earlierMessages ||
             oldWidget.chatSkills != widget.chatSkills)) {
       _search(refresh: true);
     }
@@ -225,12 +240,14 @@ class _PromptComposerState extends State<PromptComposer> {
   int get _count => switch (_trigger) {
     _Trigger.mention => _rows.length,
     _Trigger.command => _commands.length,
+    _Trigger.history => _found?.length ?? 0,
     null => 0,
   };
 
   bool _selectable(int index) => switch (_trigger) {
     _Trigger.mention => _rows[index].enabled,
     _Trigger.command => _commands[index].enabled,
+    _Trigger.history => true,
     null => false,
   };
 
@@ -262,6 +279,12 @@ class _PromptComposerState extends State<PromptComposer> {
             ? found.indexOf(_commands[highlightedBefore])
             : -1;
         _commands = found;
+      case _Trigger.history:
+        final messages = widget.earlierMessages;
+        final found = messages == null ? null : searchMessages(messages, _query);
+        final before = refresh ? _found?.elementAtOrNull(highlightedBefore) : null;
+        keep = before == null ? -1 : found?.indexOf(before) ?? -1;
+        _found = found;
       case null:
         return;
     }
@@ -286,13 +309,7 @@ class _PromptComposerState extends State<PromptComposer> {
     if (next > history.length) return false;
     if (next >= 0) {
       _recalled = next;
-      final message = next == history.length ? '' : history[next];
-      _isRecalling = true;
-      widget.controller.value = TextEditingValue(
-        text: message,
-        selection: TextSelection.collapsed(offset: message.length),
-      );
-      _isRecalling = false;
+      _replace(next == history.length ? '' : history[next]);
     }
     return true;
   }
@@ -307,6 +324,14 @@ class _PromptComposerState extends State<PromptComposer> {
   void _onText() {
     final isCommand = _command != null;
     if (isCommand != _isCommand) setState(() => _isCommand = isCommand);
+    if (_trigger == _Trigger.history && !_isRecalling) {
+      if (_query == widget.controller.text) return;
+      setState(() {
+        _query = widget.controller.text;
+        _search();
+      });
+      return;
+    }
     // A message brought back is whole and a command has its own words: nothing is to be completed.
     if (_isRecalling || isCommand) {
       if (_trigger != null) setState(_close);
@@ -344,7 +369,31 @@ class _PromptComposerState extends State<PromptComposer> {
     _trigger = null;
     _rows = const [];
     _commands = const <SlashCommand>[];
+    _found = null;
     _highlighted = 0;
+  }
+
+  /// Opens the list of the messages sent before, or closes it.
+  void _toggleHistory() {
+    if (_trigger == _Trigger.history) return setState(_close);
+    widget.onSearchEarlier!();
+    setState(() {
+      _close();
+      _trigger = _Trigger.history;
+      _query = widget.controller.text;
+      _search();
+    });
+  }
+
+  /// Puts [message] into the field instead of what it holds.
+  void _replace(String message) {
+    final text = asPlainMessage(message);
+    _isRecalling = true;
+    widget.controller.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    _isRecalling = false;
   }
 
   /// Replaces the typed `@…` or `/…` with [inserted].
@@ -362,6 +411,11 @@ class _PromptComposerState extends State<PromptComposer> {
   void _pick(int index) {
     if (index < 0 || index >= _count || !_selectable(index)) return;
     if (_trigger == _Trigger.mention) return _insert(_rows[index].insert);
+    if (_trigger == _Trigger.history) {
+      _replace(_found![index]);
+      // Also when it stood there already.
+      return setState(_close);
+    }
     final command = _commands[index];
     final onAppCommand = widget.onAppCommand;
     if (command.source == SlashSource.app && onAppCommand != null) {
@@ -399,7 +453,17 @@ class _PromptComposerState extends State<PromptComposer> {
     if (key == LogicalKeyboardKey.tab && HardwareKeyboard.instance.isControlPressed) {
       return KeyEventResult.ignored;
     }
-    if (_count > 0) {
+    if (key == LogicalKeyboardKey.keyR &&
+        widget.onSearchEarlier != null &&
+        HardwareKeyboard.instance.isControlPressed &&
+        !HardwareKeyboard.instance.isMetaPressed &&
+        !HardwareKeyboard.instance.isAltPressed &&
+        !HardwareKeyboard.instance.isShiftPressed) {
+      if (event is KeyDownEvent) _toggleHistory();
+      return KeyEventResult.handled;
+    }
+    // While ⌃R finds nothing the keys are its own too: half a word is not a message.
+    if (_count > 0 || _trigger == _Trigger.history) {
       if (key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.arrowUp) {
         _move(key == LogicalKeyboardKey.arrowDown ? 1 : -1);
         return KeyEventResult.handled;
@@ -414,7 +478,7 @@ class _PromptComposerState extends State<PromptComposer> {
       }
       if (key == LogicalKeyboardKey.escape) {
         setState(() {
-          _dismissedAt = _start;
+          if (_trigger != _Trigger.history) _dismissedAt = _start;
           _close();
         });
         return KeyEventResult.handled;
@@ -590,7 +654,7 @@ class _PromptComposerState extends State<PromptComposer> {
                     child: ImageChips(images: widget.images, onRemove: widget.onRemoveImage),
                   ),
                 // Part of the field's tap region: a click keeps the caret.
-                if (_count > 0)
+                if (_count > 0 || _trigger == _Trigger.history)
                   TextFieldTapRegion(
                     child: switch (_trigger!) {
                       _Trigger.mention => MentionSuggestions(
@@ -603,6 +667,12 @@ class _PromptComposerState extends State<PromptComposer> {
                         commands: _commands,
                         highlighted: _highlighted,
                         onSelected: (command) => _pick(_commands.indexOf(command)),
+                      ),
+                      _Trigger.history => HistorySuggestions(
+                        messages: _found,
+                        query: _query,
+                        highlighted: _highlighted,
+                        onSelected: _pick,
                       ),
                     },
                   ),

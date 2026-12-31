@@ -258,6 +258,19 @@ void main() {
     }
     expect(toEnd, findsOneWidget);
 
+    // ⌃R finds one of them, whichever is in sight.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
+    await settle();
+    expect(find.byType(ListTile), findsNWidgets(8));
+    state.textController.text = 'ask 17';
+    await settle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle();
+    expect(state.textController.text, 'ask 17');
+    expect(find.byType(ListTile), findsNothing);
+
     state.textController.text = 'and now';
     await tester.runAsync(state.send);
     await settle();
