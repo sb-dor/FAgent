@@ -4,6 +4,7 @@ library;
 import 'dart:io' as io;
 
 import 'package:drift/native.dart';
+import 'package:flutter_code_agent/_core/dart_analysis/generated_files.dart';
 import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
 import 'package:flutter_code_agent/app_settings/models/app_settings.dart';
@@ -186,6 +187,21 @@ void main() {
       final checked = await run('make', const <String>['check-release']);
       expect(checked, contains('build/web (built'));
       expect(checked, contains('No secrets found.'));
+
+      // Git holds no generated code, and a clone, which has none, passes what CI runs.
+      final tracked = (await run('git', const <String>['ls-files'])).split('\n');
+      expect(tracked, contains('packages/database/lib/src/database.dart'));
+      expect(tracked.where(isGeneratedDartFile), isEmpty);
+      final clone = p.join(root.path, 'clone');
+      await run('git', <String>['clone', '-q', project, clone]);
+      final ci = await run('make', const <String>['ci'], inFolder: clone);
+      expect(ci, contains('All tests passed!'));
+      expect(
+        io.File(p.join(clone, 'packages', 'database', 'lib', 'src', 'database.g.dart'))
+            .existsSync(),
+        isTrue,
+      );
+      expect(await run('git', const <String>['status', '--porcelain'], inFolder: clone), isEmpty);
 
       // `make analyze` checks the format: a fresh project passes it (nothing above changes a
       // source file).
