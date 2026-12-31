@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_code_agent/_core/acp/session_status.dart';
+import 'package:flutter_code_agent/_core/constant/chat_constants.dart';
 import 'package:flutter_code_agent/_core/database/database.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_config_widget.dart';
 import 'package:flutter_code_agent/chat_draft/widgets/aside_bar.dart';
@@ -89,6 +90,11 @@ void main() {
     expect(chat.textController.text, isEmpty);
     expect(chat.files.value, isEmpty);
     expect(find.text('a long plan'), findsOneWidget);
+    final note = tester.getRect(
+      find.descendant(of: find.byType(AsideBar), matching: find.byType(DecoratedBox)).first,
+    );
+    expect(note.width, lessThanOrEqualTo(kChatColumnWidth));
+    expect(note.left, greaterThanOrEqualTo(24));
 
     (await tester.runAsync(() => dependencies.agentHub.session(first)))!.status.value =
         SessionStatus.running;
