@@ -6,7 +6,15 @@ description: "Never edit generated files; run build_runner after touching annota
 # Generated files
 
 - Never edit `*.freezed.dart`, `*.g.dart`, `*.gen.dart`, `*.generated.dart` or localization output
-  under `lib/_core/localization/generated/`. They are gitignored; regenerate them.
+  under `lib/_core/localization/generated/`. They are gitignored; regenerate them (`make generate`,
+  also after a clone).
+- A new project's `.gitignore` lists `*.freezed.dart`, `*.g.dart`, `*.gen.dart`, `*.gr.dart`,
+  `*.config.dart`, `*.mocks.dart` and `lib/_core/localization/generated/`. A generator with another
+  ending gets its own line there.
+- `packages/database/lib/src/database.steps.dart` and `packages/database/drift_schemas/` stay in git:
+  they are the history of the database, and build_runner does not write them.
+- A file git already tracks stays in git after a line in `.gitignore`. Take it out once, keeping it on
+  disk: `git rm --cached <file>`, then commit.
 - Run build_runner after touching `@freezed`, a `part '*.freezed.dart'`/`'*.g.dart'`, Drift tables,
   JSON annotations or FlutterGen assets, from the root:
   `dart run build_runner build --workspace --delete-conflicting-outputs` (or `make generate`), then

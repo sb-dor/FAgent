@@ -1201,12 +1201,14 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
   }
 
   /// Adds `config/sentry.local.json` (the Sentry DSN, see `docs/rules/configuration.md`) and the
-  /// files that hold secrets and the report of the tests to [gitignore], the one `flutter create`
-  /// wrote, below its own lines.
+  /// files that hold secrets, the generated code and the report of the tests to [gitignore], the one
+  /// `flutter create` wrote, below its own lines.
   Future<void> _ignoreLocalFiles(File gitignore) async {
     final text = gitignore.existsSync() ? await gitignore.readAsString() : '';
     final gap = text.isEmpty ? '' : (text.endsWith('\n') ? '\n' : '\n\n');
-    await gitignore.writeAsString('$text$gap$_privateGitignore\n$_reportsGitignore');
+    await gitignore.writeAsString(
+      '$text$gap$_privateGitignore\n$_generatedGitignore\n$_reportsGitignore',
+    );
   }
 
   /// Runs [executable] in [workingDirectory] with the shell environment, its stdout and stderr
@@ -1293,22 +1295,38 @@ serviceAccountKey.json
 *firebase-adminsdk*.json
 ''';
 
+/// The lines for what build_runner and gen-l10n write (`docs/rules/generated-files.md`). The steps
+/// of the database's migrations (`database.steps.dart`) and the schemas they are made of are not
+/// among them: they are the history of the database, and build_runner does not write them.
+const String _generatedGitignore = '''
+# Generated code: `make generate` writes it again (docs/rules/generated-files.md)
+*.freezed.dart
+*.g.dart
+*.gen.dart
+*.gr.dart
+*.config.dart
+*.mocks.dart
+**/lib/_core/localization/generated/
+''';
+
 /// The line for what `scripts/test.bash` writes in an app, anchored: a feature may be called reports.
 const String _reportsGitignore = '''
 # The report of the tests (scripts/test.bash)
 /reports/
 ''';
 
-/// The `.gitignore` of a monorepo's root, the Sentry DSN of `make run` and the files with secrets
-/// included; each app and package has its own.
-const String _workspaceGitignore = '''
+/// The `.gitignore` of a monorepo's root, the Sentry DSN of `make run`, the files with secrets and
+/// the generated code of every member included; each app and package has its own.
+const String _workspaceGitignore =
+    '''
 .dart_tool/
 build/
 .idea/
 *.iml
 .DS_Store
 
-$_privateGitignore''';
+$_privateGitignore
+$_generatedGitignore''';
 
 /// The `.worktreeinclude` next to them: which of these files a copy of the project gets.
 const String _worktreeInclude = '''

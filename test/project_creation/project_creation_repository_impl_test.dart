@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/native.dart';
@@ -116,6 +117,40 @@ const String _networkClient = '<key>com.apple.security.network.client</key>\n\t<
 
 /// The `Info.plist` key that keeps Crashlytics from collecting before the app turns it on.
 const String _crashlyticsPlistOff = '<key>FirebaseCrashlyticsCollectionEnabled</key>\n\t<false/>';
+
+/// Files build_runner and gen-l10n write in an app.
+const List<String> generated = <String>[
+  'lib/home/controller/home_controller.freezed.dart',
+  'lib/home/models/order.g.dart',
+  'lib/_core/constant/pubspec.yaml.g.dart',
+  'lib/_core/assets/assets.gen.dart',
+  'lib/_core/router/router.gr.dart',
+  'lib/initialization/injection.config.dart',
+  'test/home/home_controller_test.mocks.dart',
+  'lib/_core/localization/generated/generated_localization.dart',
+];
+
+/// Files of an app with similar names that people write.
+const List<String> kept = <String>[
+  'lib/home/controller/home_controller.dart',
+  'lib/_core/constant/config.dart',
+  'lib/_core/localization/intl_en.arb',
+  'lib/_core/localization/localization.dart',
+];
+
+/// Those of [paths] in the project at [root] that git ignores, asked from git itself.
+List<String> ignoredByGit(String root, List<String> paths) {
+  final init = Process.runSync('git', const <String>['init', '-q'], workingDirectory: root);
+  expect(init.exitCode, 0, reason: '${init.stderr}');
+  final result = Process.runSync('git', <String>[
+    'check-ignore',
+    '--no-index',
+    ...paths,
+  ], workingDirectory: root);
+  // 1: none of them is ignored.
+  expect(result.exitCode, anyOf(0, 1), reason: '${result.stderr}');
+  return const LineSplitter().convert(result.stdout as String);
+}
 
 void main() {
   late Directory root;
@@ -884,6 +919,28 @@ void main() {
       },
     );
 
+    test(
+      'skeleton keeps generated code out of git, but not the migrations of the database',
+      () async {
+        await build().create(request(gitInit: false)).toList();
+        expect(
+          ignoredByGit(path(), <String>[
+            ...generated,
+            'packages/database/lib/src/database.g.dart',
+            'packages/telemetry/lib/src/telemetry_database.g.dart',
+            ...kept,
+            'packages/database/lib/src/database.steps.dart',
+            'packages/database/drift_schemas/drift_schema_v1.json',
+          ]),
+          <String>[
+            ...generated,
+            'packages/database/lib/src/database.g.dart',
+            'packages/telemetry/lib/src/telemetry_database.g.dart',
+          ],
+        );
+      },
+    );
+
     test('skeleton names the local files a copy of the project needs', () async {
       await build().create(request(gitInit: false)).toList();
       expect(
@@ -1380,6 +1437,39 @@ void main() {
       expect(exists('tool/dart/check_release_allowed.txt'), isTrue);
       expect(exists('lib'), isFalse);
       expect(read('.gitignore'), contains('.dart_tool/'));
+    });
+
+    test('monorepo keeps the generated code of every member out of git', () async {
+      await build().create(monorepo()).toList();
+      final shop = p.join(parent.path, 'shop');
+      List<String> inFolder(String folder, List<String> paths) => <String>[
+        for (final path in paths) '$folder/$path',
+      ];
+      expect(
+        ignoredByGit(shop, <String>[
+          ...inFolder('apps/app', <String>[...generated, ...kept]),
+          'packages/orders/lib/src/order.freezed.dart',
+          'packages/database/lib/src/database.g.dart',
+          'packages/database/lib/src/database.steps.dart',
+        ]),
+        <String>[
+          ...inFolder('apps/app', generated),
+          'packages/orders/lib/src/order.freezed.dart',
+          'packages/database/lib/src/database.g.dart',
+        ],
+      );
+    });
+
+    test('a shared package keeps its generated code out of git by itself', () async {
+      // A monorepo made before its root ignored generated code gets these packages with an app.
+      await build().create(monorepo()).toList();
+      final shop = p.join(parent.path, 'shop');
+      File(p.join(shop, '.gitignore')).deleteSync();
+      const files = <String>[
+        'packages/database/lib/src/database.g.dart',
+        'packages/telemetry/lib/src/telemetry_database.g.dart',
+      ];
+      expect(ignoredByGit(shop, files), files);
     });
 
     test('monorepo flutter create runs in apps/<folder>', () async {

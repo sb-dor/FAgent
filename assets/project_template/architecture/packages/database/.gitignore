@@ -3,3 +3,6 @@
 # scripts/test.bash: coverage and the JSON report.
 /coverage/
 /reports/
+# Generated code: build_runner writes it again. The steps of the migrations
+# (lib/src/database.steps.dart) and drift_schemas/ stay in git.
+*.g.dart

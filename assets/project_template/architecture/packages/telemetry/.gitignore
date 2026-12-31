@@ -3,3 +3,5 @@
 # scripts/test.bash: coverage and the JSON report.
 /coverage/
 /reports/
+# Generated code: build_runner writes it again.
+*.g.dart
