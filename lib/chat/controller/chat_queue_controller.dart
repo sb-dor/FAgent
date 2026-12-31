@@ -140,8 +140,6 @@ final class ChatQueueController extends StateController<ChatQueueState> {
         resumesAt: limitEnd.add(afterLimit),
       ),
     );
-    _clock?.cancel();
-    _clock = Timer.periodic(_lookEvery, (_) => _look());
   }
 
   List<QueuedPrompt> _withoutContinuation() => <QueuedPrompt>[
@@ -152,7 +150,16 @@ final class ChatQueueController extends StateController<ChatQueueState> {
   void _look() {
     final time = state.resumesAt;
     if (time == null || _now().isBefore(time)) return;
-    sendNext();
+    switch (_last) {
+      case SessionStatus.idle || SessionStatus.cold || SessionStatus.error:
+        sendNext();
+      // The turn that runs may do the work: its end decides ([_onStatus]).
+      case final status? when status.isBusy:
+        break;
+      // Nobody can take it (the user has to sign in, the agent did not start): it stays for them.
+      case _:
+        setState(state.copyWith(resumesAt: null));
+    }
   }
 
   @override
@@ -160,9 +167,12 @@ final class ChatQueueController extends StateController<ChatQueueState> {
     // Whatever ends the pause or empties the queue ends the wait too.
     final waits = state.paused && state.items.isNotEmpty;
     super.setState(waits ? state : state.copyWith(resumesAt: null));
-    if (state.resumesAt != null && waits) return;
-    _clock?.cancel();
-    _clock = null;
+    if (state.resumesAt != null && waits) {
+      _clock ??= Timer.periodic(_lookEvery, (_) => _look());
+    } else {
+      _clock?.cancel();
+      _clock = null;
+    }
   }
 
   /// Sends the first message when no turn is left to wait for, or pauses when the last one failed.
@@ -182,6 +192,7 @@ final class ChatQueueController extends StateController<ChatQueueState> {
   void sendNow(int index) {
     if (isDisposed || index < 0 || index >= state.items.length) return;
     final prompt = state.items[index];
+    final resumesAt = state.resumesAt;
     _inFlight++;
     _steering++;
     setState(state.copyWith(items: <QueuedPrompt>[...state.items]..removeAt(index), sending: true));
@@ -193,6 +204,8 @@ final class ChatQueueController extends StateController<ChatQueueState> {
           items: <QueuedPrompt>[...state.items]
             ..insert(later < 0 ? state.items.length : later, prompt),
           paused: paused,
+          // While it was away the queue may have been empty, which ended the wait.
+          resumesAt: state.resumesAt ?? ((_last?.isBusy ?? false) ? resumesAt : null),
         ),
       );
     }
@@ -226,8 +239,15 @@ final class ChatQueueController extends StateController<ChatQueueState> {
   /// Removes the message at [index].
   void remove(int index) {
     if (isDisposed || index < 0 || index >= state.items.length) return;
-    final items = <QueuedPrompt>[...state.items]..removeAt(index);
-    setState(state.copyWith(items: items, paused: state.paused && items.isNotEmpty));
+    final items = <QueuedPrompt>[...state.items];
+    final isContinuation = identical(items.removeAt(index), _continuation);
+    setState(
+      state.copyWith(
+        items: items,
+        paused: state.paused && items.isNotEmpty,
+        resumesAt: isContinuation ? null : state.resumesAt,
+      ),
+    );
   }
 
   /// Forgets every message (the chat was deleted).
@@ -282,9 +302,17 @@ final class ChatQueueController extends StateController<ChatQueueState> {
     final stopped = _stopped;
     _stopped = false;
     _lastEndedNormally = current == SessionStatus.idle && !stopped;
-    if (state.resumesAt != null && _lastEndedNormally) {
-      // The user went on themselves: there is nothing left to continue.
-      setState(state.copyWith(items: _withoutContinuation(), resumesAt: null));
+    if (state.resumesAt case final time?) {
+      if (_lastEndedNormally) {
+        // The user went on themselves: there is nothing left to continue.
+        final items = _withoutContinuation();
+        setState(
+          state.copyWith(items: items, paused: state.paused && items.isNotEmpty, resumesAt: null),
+        );
+      } else if (!_now().isBefore(time)) {
+        // The try after the limit was that turn.
+        setState(state.copyWith(resumesAt: null));
+      }
     }
     if (state.items.isEmpty) return;
     if (!_lastEndedNormally) {
@@ -312,11 +340,12 @@ final class ChatQueueController extends StateController<ChatQueueState> {
         if (--_inFlight == 0) setState(state.copyWith(sending: false));
       },
       error: (error, stackTrace) async {
-        // The chat did not take it (it was busy again, its agent stopped, or its mode waits for
-        // the user's consent): nothing was sent, so it goes back. Any other failure is the chat's
+        // The chat did not take it (it was busy again, its agent stopped or was removed, or its
+        // mode waits for the user's consent): nothing was sent, so it goes back. Any other failure is the chat's
         // own (its status pauses the rest).
         if (error is StateError ||
             error is AgentStoppedException ||
+            error is AgentRemovedException ||
             error is BypassNotAllowedException) {
           setState(state.copyWith(items: <QueuedPrompt>[prompt, ...state.items], paused: true));
         } else if (state.items.isNotEmpty) {
@@ -344,7 +373,17 @@ final class ChatQueueController extends StateController<ChatQueueState> {
 /// {@endtemplate}
 final class ChatQueueRegistry implements IQueuedChats {
   /// {@macro chat_queue_registry}
-  ChatQueueRegistry({required this._create, this._onDiscard});
+  ChatQueueRegistry({
+    required this._create,
+    this._onDiscard,
+    this._now = DateTime.now,
+    this._lookEvery = const Duration(minutes: 1),
+  });
+
+  final DateTime Function() _now;
+
+  /// How often a wait of days is looked at: its last hours count.
+  final Duration _lookEvery;
 
   /// The limit of a week is not a reason to keep the computer awake for days.
   static const Duration _longWait = Duration(hours: 6);
@@ -369,14 +408,22 @@ final class ChatQueueRegistry implements IQueuedChats {
 
   final ValueNotifier<bool> _isWaiting = ValueNotifier<bool>(false);
 
+  /// Runs while a wait of days lasts.
+  Timer? _clock;
+
   @override
   ValueListenable<bool> get isWaiting => _isWaiting;
 
   void _updateWaiting() {
-    final latest = DateTime.now().add(_longWait);
-    _isWaiting.value = _queues.values.any(
-      (queue) => queue.state.resumesAt?.isBefore(latest) ?? false,
-    );
+    final latest = _now().add(_longWait);
+    final ends = _queues.values.map((queue) => queue.state.resumesAt).nonNulls;
+    _isWaiting.value = ends.any((time) => time.isBefore(latest));
+    if (ends.any((time) => !time.isBefore(latest))) {
+      _clock ??= Timer.periodic(_lookEvery, (_) => _updateWaiting());
+    } else {
+      _clock?.cancel();
+      _clock = null;
+    }
   }
 
   /// The chat [sessionId] no longer shows its queue.
@@ -426,6 +473,8 @@ final class ChatQueueRegistry implements IQueuedChats {
     }
     _queues.clear();
     _holders.clear();
+    _clock?.cancel();
+    _clock = null;
     _isWaiting.value = false;
   }
 }

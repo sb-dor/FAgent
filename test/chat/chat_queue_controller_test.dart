@@ -521,6 +521,15 @@ void main() {
     expect(queue.state.paused, isTrue);
   });
 
+  test('a prompt for an agent that was removed goes back to the front, paused', () async {
+    sending.failWith = const AgentRemovedException();
+    queue.add(_prompt('first'));
+    status.value = SessionStatus.idle;
+    await settle();
+    expect(queue.state.items.map((p) => p.text), <String>['first']);
+    expect(queue.state.paused, isTrue);
+  });
+
   test('a prompt held back by the bypass gate goes back to the front, paused', () async {
     queue
       ..add(_prompt('first'))
@@ -708,13 +717,72 @@ void main() {
       expect(sending.sent, isEmpty);
     });
 
-    test('goes after the turn that runs at that time', () async {
-      waiting.continueAfter(end, _prompt('go on'));
+    test('not after a turn that runs at that time and ends well', () async {
+      waiting
+        ..add(_prompt('later'))
+        ..continueAfter(end, _prompt('go on'));
       status.value = SessionStatus.running;
       await goOnTo(DateTime(2026, 12, 31, 5, 2));
       expect(sending.sent, isEmpty);
       status.value = SessionStatus.idle;
+      await goOnTo(DateTime(2026, 12, 31, 5, 3));
+      expect(sending.sent, isEmpty);
+      expect(waiting.state.items.map((p) => p.text), <String>['later']);
+    });
+
+    test('a turn that fails after that time leaves it to the user', () async {
+      waiting.continueAfter(end, _prompt('go on'));
+      status.value = SessionStatus.running;
+      await goOnTo(DateTime(2026, 12, 31, 5, 2));
+      status.value = SessionStatus.error;
+      await goOnTo(DateTime(2026, 12, 31, 5, 3));
+      expect(sending.sent, isEmpty);
+      expect((waiting.state.paused, waiting.state.resumesAt), (true, null));
+      expect(waiting.state.items, hasLength(1));
+    });
+
+    test('the queue works again after a turn of the user ended the wait', () async {
+      waiting.continueAfter(end, _prompt('go on'));
+      status
+        ..value = SessionStatus.running
+        ..value = SessionStatus.idle;
+      expect(waiting.state, const ChatQueueState());
+      status.value = SessionStatus.running;
+      waiting.add(_prompt('next'));
+      status.value = SessionStatus.idle;
       await settle();
+      expect(sending.sent.map((s) => s.text), <String>['next']);
+    });
+
+    test('without the message there is nothing to wait for', () async {
+      waiting
+        ..add(_prompt('later'))
+        ..continueAfter(end, _prompt('go on'));
+      expect(waiting.edit(0)?.text, 'go on');
+      expect(waiting.state.items.map((p) => p.text), <String>['later']);
+      expect((waiting.state.paused, waiting.state.resumesAt), (true, null));
+      await goOnTo(DateTime(2027));
+      expect(sending.sent, isEmpty);
+    });
+
+    test('a chat that cannot take it then keeps it for the user', () async {
+      waiting.continueAfter(end, _prompt('go on'));
+      status.value = SessionStatus.needsAuth;
+      await goOnTo(DateTime(2027));
+      expect(sending.sent, isEmpty);
+      expect((waiting.state.paused, waiting.state.resumesAt), (true, null));
+      expect(waiting.state.items, hasLength(1));
+    });
+
+    test('a try to put it into the running turn does not end the wait', () async {
+      waiting.continueAfter(end, _prompt('go on'));
+      status.value = SessionStatus.running;
+      sending.takes = false;
+      waiting.sendNow(0);
+      await settle();
+      expect(waiting.state.resumesAt, DateTime(2026, 12, 31, 5, 1));
+      status.value = SessionStatus.error;
+      await goOnTo(DateTime(2026, 12, 31, 5, 2));
       expect(sending.sent, hasLength(1));
     });
   });
@@ -784,6 +852,27 @@ void main() {
       expect(said, <bool>[true]);
       registry.discard(1);
       expect(said, <bool>[true, false]);
+    });
+
+    test('a wait of days counts once its last hours begin', () async {
+      final end = DateTime(2027, 1, 3, 17);
+      var now = DateTime(2026, 12, 31);
+      final long = ChatQueueRegistry(
+        now: () => now,
+        lookEvery: const Duration(milliseconds: 5),
+        create: (sessionId) => ChatQueueController(
+          sessionId: sessionId,
+          repository: sending,
+          chat: StatusChatRepository((_) => status),
+          now: () => now,
+        ),
+      );
+      addTearDown(long.dispose);
+      long.acquire(1).continueAfter(end, _prompt('go on'));
+      expect(long.isWaiting.value, isFalse);
+      now = end.subtract(const Duration(hours: 5));
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+      expect(long.isWaiting.value, isTrue);
     });
 
     test('an empty queue nobody shows is disposed; a held one is kept', () async {

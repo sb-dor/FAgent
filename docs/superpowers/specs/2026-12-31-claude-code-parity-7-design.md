@@ -19,7 +19,9 @@ Codex fails it with `codexErrorInfo: usageLimitExceeded` and "try again at 3:05 
 - It works while Flarness is open. The quit question counts the chat, as it does with every queue. The Mac stays awake
   while a chat waits for a limit that ends within six hours, under the same switch as for an agent that works; after
   a sleep it goes on at once.
-- A turn of the user that ends well in the meantime ends the wait: there is nothing left to continue.
+- A turn of the user that ends well ends the wait, also one that still runs when the limit ends: there is nothing left
+  to continue. When it fails after that time the message stays for the user, as it does when the chat cannot take it
+  then (signed out, the agent did not start).
 - Nothing is scheduled without a click.
 
 ## Stage 2. How much is left
@@ -37,6 +39,8 @@ Codex fails it with `codexErrorInfo: usageLimitExceeded` and "try again at 3:05 
 ## Not taken
 
 - Asking for the limits when no agent works: there is no request for it in ACP, and the login of the agent is not ours.
+- The time zone in the text of an error ("resets 5am (Asia/Dushanbe)"): it is that of the agent, which differs from
+  the one of the Mac only when `TZ` is set for the shell. The report of the agent has no such question.
 - Several tries: a chat that wakes up every few hours unasked spends the plan of the user.
 
 ## For every stage
