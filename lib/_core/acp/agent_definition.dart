@@ -39,6 +39,7 @@ final class AgentDefinition {
     this.environment = const <String, String>{},
     this.rulesChannel = RulesChannel.firstMessage,
     this.keyVariables = const <String, List<String>>{},
+    this.terminalResume,
     this.source = AgentSource.builtin,
   });
 
@@ -64,6 +65,7 @@ final class AgentDefinition {
     },
     minimumNodeMajor: 22,
     rulesChannel: RulesChannel.claudeMeta,
+    terminalResume: <String>['claude', '--resume'],
   );
 
   /// Codex through the ACP adapter. It signs in outside the app (`codex login`) or with a key.
@@ -74,6 +76,7 @@ final class AgentDefinition {
     arguments: <String>['-y', '@agentclientprotocol/codex-acp@$codexAdapterVersion'],
     minimumNodeMajor: 20,
     rulesChannel: RulesChannel.systemPrompt,
+    terminalResume: <String>['codex', 'resume'],
     keyVariables: <String, List<String>>{
       'api-key': <String>['CODEX_API_KEY', 'OPENAI_API_KEY'],
     },
@@ -127,6 +130,10 @@ final class AgentDefinition {
   /// The app only checks whether one of them is set; it never asks for or stores a key.
   final Map<String, List<String>> keyVariables;
 
+  /// The command that opens a session in a terminal, before the id of the session; `null` when the
+  /// agent has none.
+  final List<String>? terminalResume;
+
   /// Whether the definition is built in or the user's own.
   final AgentSource source;
 
@@ -145,6 +152,7 @@ final class AgentDefinition {
           _equality.equals(other.environment, environment) &&
           other.rulesChannel == rulesChannel &&
           _equality.equals(other.keyVariables, keyVariables) &&
+          _equality.equals(other.terminalResume, terminalResume) &&
           other.source == source;
 
   @override
@@ -158,6 +166,7 @@ final class AgentDefinition {
     _equality.hash(environment),
     rulesChannel,
     _equality.hash(keyVariables),
+    _equality.hash(terminalResume),
     source,
   );
 

@@ -13,7 +13,7 @@ class ChatSession {
     required this.agentId,
     required this.title,
     required this.updatedAt,
-    this.hasAgentSession = false,
+    this.agentSessionId,
     this.isArchived = false,
     this.isUnread = false,
     this.pinnedAt,
@@ -26,7 +26,7 @@ class ChatSession {
     agentId: row.agentId,
     title: row.title,
     updatedAt: row.updatedAt,
-    hasAgentSession: row.acpSessionId != null,
+    agentSessionId: row.acpSessionId,
     isArchived: row.archivedAt != null,
     isUnread: row.unreadAt != null,
     pinnedAt: row.pinnedAt,
@@ -47,8 +47,11 @@ class ChatSession {
   /// Last activity.
   final DateTime updatedAt;
 
+  /// The agent's own id of the chat; `null` until the first message is sent.
+  final String? agentSessionId;
+
   /// The agent has the chat: its first message was sent.
-  final bool hasAgentSession;
+  bool get hasAgentSession => agentSessionId != null;
 
   /// The user put the chat away: the sidebar shows it only when asked.
   final bool isArchived;
@@ -67,7 +70,7 @@ class ChatSession {
       other.agentId == agentId &&
       other.title == title &&
       other.updatedAt == updatedAt &&
-      other.hasAgentSession == hasAgentSession &&
+      other.agentSessionId == agentSessionId &&
       other.isArchived == isArchived &&
       other.isUnread == isUnread &&
       other.pinnedAt == pinnedAt;
@@ -79,7 +82,7 @@ class ChatSession {
     agentId,
     title,
     updatedAt,
-    hasAgentSession,
+    agentSessionId,
     isArchived,
     isUnread,
     pinnedAt,
