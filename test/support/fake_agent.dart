@@ -46,6 +46,7 @@
 //   limit <seconds>
 //                 report a used up five-hour limit that ends at <seconds> since the epoch, then
 //                 fail the way the Claude adapter does; `limit text` fails without the report
+//   title <text>  name the session <text> the way the adapters do, then reply `ok`
 //   usage <in> <out>
 //                 reply `ok`; the session/prompt result carries `usage` with <in> input and
 //                 <out> output tokens, as the Claude, Codex and Gemini adapters send it (an
@@ -684,6 +685,16 @@ Future<void> main(List<String> arguments) async {
                     hasData: true,
                   ),
                 );
+              case 'title':
+                await context.client.updateSession(
+                  SessionNotification(
+                    sessionId: session,
+                    update: SessionUpdateSessionInfoUpdate(
+                      SessionInfoUpdate(title: AcpPatch<String>.set(rest)),
+                    ),
+                  ),
+                );
+                await say(context.client, session, 'ok');
               case 'usage':
                 await say(context.client, session, 'ok');
               case 'garbage':

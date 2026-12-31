@@ -18,7 +18,8 @@ class SessionsTable extends Table {
   /// ACP session id; `null` until the first prompt creates the agent session.
   TextColumn get acpSessionId => text().nullable()();
 
-  /// First 60 characters of the first prompt.
+  /// First 60 characters of the first prompt, then the name the agent gives the chat, unless the
+  /// user gave it one.
   TextColumn get title => text().withDefault(const Constant(''))();
 
   /// When the user allowed `bypassPermissions` for this chat; `null` until

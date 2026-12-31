@@ -26,8 +26,8 @@ abstract interface class ISessionsRepository {
   /// agent can no longer change.
   Future<void> setAgent(int sessionId, String agentId);
 
-  /// Names chat [sessionId] [title] (trimmed); an empty name changes nothing. The automatic title
-  /// fills only a chat without one, so the name stays.
+  /// Names chat [sessionId] [title] (trimmed); an empty name changes nothing. The name stays: the
+  /// first message and the agent name only a chat the user did not.
   Future<void> rename(int sessionId, String title);
 
   /// Puts chat [sessionId] above the others of its project, or back among them.

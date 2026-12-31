@@ -36,6 +36,14 @@ Future<void> _until<T>(ValueListenable<T> notifier, bool Function(T value) test)
 
 /// Waits until the prompt of the current turn is journaled and sent (`running`
 /// is set earlier, when the turn is reserved).
+Future<void> _eventually(Future<bool> Function() test) async {
+  for (var i = 0; i < 500; i++) {
+    if (await test()) return;
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+  fail('It did not happen within five seconds');
+}
+
 Future<void> _untilSent(LiveSession live) async {
   final deadline = DateTime.now().add(const Duration(seconds: 15));
   while (!live.store.events.any((e) => e.kind == SessionEventKind.prompt)) {
@@ -156,6 +164,31 @@ void main() {
       'type': 'turn_end',
       'stopReason': 'end_turn',
     });
+  });
+
+  test('the agent names the chat, until the user does', () async {
+    final hub = newHub();
+    final chat = await newChat();
+    Future<String> title() async => (await (database.select(
+      database.sessionsTable,
+    )..where((s) => s.id.equals(chat))).getSingle()).title;
+
+    await hub.prompt(chat, 'echo hello');
+    expect(await title(), 'echo hello');
+    await hub.prompt(chat, 'title Greeting');
+    await _eventually(() async => await title() == 'Greeting');
+    await hub.prompt(chat, 'title ${'long ' * 30}');
+    await _eventually(() async => await title() == ('long ' * 12).trim());
+    await hub.prompt(chat, 'title  ');
+    await hub.prompt(chat, 'title Again');
+    await _eventually(() async => await title() == 'Again');
+
+    await (database.update(database.sessionsTable)..where((s) => s.id.equals(chat))).write(
+      const SessionsTableCompanion(title: Value<String>('Mine')),
+    );
+    await hub.prompt(chat, 'title Not this');
+    await pumpEventQueue(times: 200);
+    expect(await title(), 'Mine');
   });
 
   test('the chat title is cut by characters, never inside an emoji', () async {

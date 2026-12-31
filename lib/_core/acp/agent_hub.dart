@@ -608,7 +608,7 @@ final class AgentHub {
           )..where((s) => s.id.equals(live.id))).write(
             SessionsTableCompanion(
               acpSessionId: Value<String?>(acpSessionId),
-              title: Value<String>(title.characters.take(60).toString()),
+              title: Value<String>(_chatTitle(title)),
               updatedAt: Value<DateTime>(DateTime.now()),
             ),
           );
@@ -1348,6 +1348,14 @@ final class AgentHub {
         if (planLimitsOf(update) case final limits when limits.isNotEmpty) {
           live.planLimits = limits;
         }
+      case 'session_info_update':
+        if (update?['title'] case final String title when !live.replaying) {
+          unawaited(
+            _nameChat(live, title).catchError(
+              (Object error) => l.w('AgentHub | could not take the name of the agent: $error'),
+            ),
+          );
+        }
       case '_claude/sdkMessage':
         // The messages of the SDK the session asked for (`emitRawSDKMessages`): only suggestions.
         if (_object(message.params?['message'])
@@ -1777,11 +1785,46 @@ final class AgentHub {
             updatedAt: Value<DateTime>(DateTime.now()),
             archivedAt: const Value<DateTime?>(null),
             title: record.title.isEmpty
-                ? Value<String>(title.characters.take(60).toString())
+                ? Value<String>(_chatTitle(title))
                 : const Value<String>.absent(),
           ),
         );
       });
+
+  static String _chatTitle(String text) => text.characters.take(60).toString();
+
+  static String _agentTitle(String title) =>
+      _chatTitle(title.trim().replaceAll(RegExp(r'\s+'), ' ')).trimRight();
+
+  /// Names the chat as the agent does, unless its name is the user's: neither the start of the first
+  /// message nor an earlier name of the agent.
+  Future<void> _nameChat(LiveSession live, String title) async {
+    final name = _agentTitle(title);
+    if (name.isEmpty) return;
+    final replaceable = <String>{'', ..._automaticTitles(live)};
+    await _database.transaction(() async {
+      final row = _database.select(_database.sessionsTable)..where((s) => s.id.equals(live.id));
+      final record = await row.getSingleOrNull();
+      if (record == null || record.title == name || !replaceable.contains(record.title)) return;
+      await (_database.update(_database.sessionsTable)..where((s) => s.id.equals(live.id))).write(
+        SessionsTableCompanion(title: Value<String>(name)),
+      );
+    });
+  }
+
+  /// Every name the chat got without the user, as its journal tells.
+  Iterable<String> _automaticTitles(LiveSession live) sync* {
+    var isFirst = true;
+    for (final event in live.store.eventsView) {
+      if (event.kind == SessionEventKind.prompt && isFirst) {
+        isFirst = false;
+        if (event.payload['prompt'] case [{'text': final String text}, ...]) yield _chatTitle(text);
+      } else if (event.kind == 'session_info_update') {
+        final update = _object(_object(event.payload['params'])?['update']);
+        if (update?['title'] case final String title) yield _agentTitle(title);
+      }
+    }
+  }
 
   void _notice(LiveSession live, String message) {
     l.w('AgentHub | session ${live.id}: $message');
