@@ -76,6 +76,25 @@ void main() {
     }
   });
 
+  testWidgets('also when more comes at once than the window holds', (tester) async {
+    final random = Random(3);
+    for (final (offset, count) in <(double, int)>[(60, 9), (900, 9), (900, 60), (2500, 200)]) {
+      final heights = <double>[for (var i = 0; i < 60; i++) 20.0 + random.nextInt(300)];
+      await tester.pumpWidget(list(heights, scroll));
+      scroll.jumpTo(offset);
+      await tester.pump();
+      final row = topRow(tester, heights.length);
+      final before = top(tester, row);
+      heights.addAll(<double>[for (var i = 0; i < count; i++) 20.0 + random.nextInt(900)]);
+      await tester.pumpWidget(list(heights, scroll));
+      expect(top(tester, row), moreOrLessEquals(before), reason: '$count at $offset');
+      scroll.jumpTo(0);
+      await tester.pump();
+      expect(scroll.offset, 0);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('a long answer that is read while it is written stays', (tester) async {
     final heights = <double>[100, 100, 2000];
     await tester.pumpWidget(list(heights, scroll));
