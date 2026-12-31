@@ -1199,6 +1199,24 @@ void main() {
       await disposeTestApp(tester, dependencies);
     });
 
+    testWidgets('gives the command that goes on with it in a terminal', (tester) async {
+      final copied = <String>[];
+      final messenger = tester.binding.defaultBinaryMessenger
+        ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied.add((call.arguments as Map<Object?, Object?>)['text']! as String);
+          }
+          return null;
+        });
+      addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      await pumpChat(tester);
+
+      await choose(tester, 'Copy the command for the terminal');
+      expect(copied, <Matcher>[matches(r'^cd \S+ && claude --resume \S+$')]);
+      expect(find.textContaining('Command copied'), findsOneWidget);
+      await disposeTestApp(tester, dependencies);
+    });
+
     testWidgets('is saved where the user says, or nowhere', (tester) async {
       final folder = Directory.systemTemp.createTempSync('chat_markdown_test');
       addTearDown(() => folder.deleteSync(recursive: true));
@@ -1232,6 +1250,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Rename'), findsOneWidget);
       expect(find.text('Copy as Markdown'), findsNothing);
+      expect(find.text('Copy the command for the terminal'), findsNothing);
       await disposeTestApp(tester, dependencies);
     });
   });

@@ -985,6 +985,8 @@
   "chatFindNewer": "Следующее по времени",
   "chatCopyMarkdown": "Копировать в Markdown",
   "chatSaveMarkdown": "Сохранить в Markdown…",
+  "chatCopyCommand": "Скопировать команду для терминала",
+  "chatCommandCopied": "Команда скопирована: она продолжит этот чат в терминале",
   "chatCopied": "Чат скопирован",
   "chatSaved": "Чат сохранён",
   "chatExportUser": "Вы",

@@ -1094,6 +1094,8 @@
   "chatFindNewer": "Newer match",
   "chatCopyMarkdown": "Copy as Markdown",
   "chatSaveMarkdown": "Save as Markdown…",
+  "chatCopyCommand": "Copy the command for the terminal",
+  "chatCommandCopied": "Command copied: it goes on with this chat in a terminal",
   "chatCopied": "Chat copied",
   "chatSaved": "Chat saved",
   "chatExportUser": "You",

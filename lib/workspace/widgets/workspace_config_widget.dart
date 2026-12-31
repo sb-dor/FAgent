@@ -71,6 +71,7 @@ import 'package:flutter_code_agent/sessions/controller/chat_actions_controller.d
 import 'package:flutter_code_agent/sessions/controller/sessions_controller.dart';
 import 'package:flutter_code_agent/sessions/data/sessions_repository.dart';
 import 'package:flutter_code_agent/sessions/models/chat_session.dart';
+import 'package:flutter_code_agent/sessions/models/terminal_command.dart';
 import 'package:flutter_code_agent/side_chat/controller/side_chat_controller.dart';
 import 'package:flutter_code_agent/skills/controller/skill_library_controller.dart';
 import 'package:flutter_code_agent/workspace/controller/project_files_controller.dart';
@@ -1360,14 +1361,33 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
     if (path != null && mounted) chatExportController.save(chat.id, names, path);
   }
 
+  /// The command that goes on with [chat] in a terminal; `null` when there is none.
+  String? terminalCommandOf(ChatSession chat) {
+    final project = projectsController.find(chat.projectId);
+    if (project == null) return null;
+    return terminalCommand(
+      agentId: chat.agentId,
+      agentSessionId: chat.agentSessionId,
+      folder: project.path,
+    );
+  }
+
+  /// Copies the command that goes on with [chat] in a terminal.
+  void copyTerminalCommand(ChatSession chat) {
+    final command = terminalCommandOf(chat);
+    if (command == null) return;
+    _copyText(command, Localization.of(context).chatCommandCopied);
+  }
+
+  void _copyText(String text, String done) =>
+      Clipboard.setData(ClipboardData(text: text))
+          .then<void>((_) => _showMessage(done), onError: (Object _) => _showError());
+
   void _onChatExport() {
     final localization = Localization.of(context);
     switch (chatExportController.state) {
       case ChatExport$ReadyState(:final markdown):
-        Clipboard.setData(ClipboardData(text: markdown)).then<void>(
-          (_) => _showMessage(localization.chatCopied),
-          onError: (Object _) => _showError(),
-        );
+        _copyText(markdown, localization.chatCopied);
       case ChatExport$SavedState(:final path):
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(
