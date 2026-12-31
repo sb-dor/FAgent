@@ -282,7 +282,14 @@ void main() {
     final source = await hub.session(await newChat());
     await hub.prompt(source.id, 'echo hello');
     final fork = await newChat();
+    final changes = <SessionStatus>[];
+    final listening = hub.statusChanges
+        .where((change) => change.sessionId == fork)
+        .listen((change) => changes.add(change.to));
+    addTearDown(listening.cancel);
     await expectLater(hub.fork(source.id, into: fork), throwsA(isA<ForkNotSupportedException>()));
+    // Whoever counts the chats that work hears that this one stopped.
+    expect(changes.last.isBusy, isFalse);
     expect(requestsOf('session/fork'), isEmpty);
     expect(hub.opened(fork), isNull);
   });

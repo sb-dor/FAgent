@@ -516,6 +516,8 @@ final class AgentHub {
   Future<void> _discard(LiveSession live) async {
     // The app closes: `dispose` takes care of every open chat.
     if (_disposing || !identical(_opened[live.id], live)) return;
+    // Whoever counts the chats that work must hear that this one does not.
+    if (live.status.value.isBusy) _move(live, SessionStatus.disposed);
     _sessions.remove(live.id);
     _opened.remove(live.id);
     _setupLanes.remove(live.id);
