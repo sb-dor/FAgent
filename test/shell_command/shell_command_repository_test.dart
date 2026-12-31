@@ -6,6 +6,16 @@ import 'package:flutter_code_agent/shell_command/models/shell_command_result.dar
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
+/// Whether the process [pid] is gone. A killed one can still be found until the system has cleaned
+/// up after it, which takes a while on a busy machine.
+Future<bool> _ends(int pid) async {
+  for (var i = 0; i < 500; i++) {
+    if (!Process.killPid(pid, ProcessSignal.sigcont)) return true;
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+  return false;
+}
+
 void main() {
   late Directory folder;
   setUp(() => folder = Directory.systemTemp.createTempSync('shell_command'));
@@ -62,12 +72,12 @@ void main() {
     final child = int.parse(file.readAsStringSync().trim());
     await run.stop();
     expect((await run.result).end, ShellCommandEnd.stopped);
-    expect(Process.killPid(child, ProcessSignal.sigcont), isFalse);
+    expect(await _ends(child), isTrue);
   });
 
   test('what it leaves behind is ended with it', () async {
     final result = await run(r'sleep 60 & echo $!');
-    expect(Process.killPid(int.parse(result.output), ProcessSignal.sigcont), isFalse);
+    expect(await _ends(int.parse(result.output)), isTrue);
     expect(result.exitCode, 0);
   });
 
@@ -87,7 +97,7 @@ void main() {
     }
     await commands.dispose();
     final child = int.parse(file.readAsStringSync().trim());
-    expect(Process.killPid(child, ProcessSignal.sigcont), isFalse);
+    expect(await _ends(child), isTrue);
     expect((await run.result).end, ShellCommandEnd.stopped);
   });
 
