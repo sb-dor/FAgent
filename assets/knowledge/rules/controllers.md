@@ -998,22 +998,35 @@ have no config widget to connect them. A small widget placed once above the scre
 
 ```dart
 /// Loads the cart when the user signs in, and clears it when they sign out.
-class AuthCartSync extends StatelessWidget {
-  const AuthCartSync({super.key, required this.auth, required this.cart, required this.child});
+class AuthCartSync extends StatefulWidget {
+  const AuthCartSync({super.key, required this.child});
 
-  final AuthController auth;
-  final CartController cart;
   final Widget child;
 
   @override
+  State<AuthCartSync> createState() => _AuthCartSyncState();
+}
+
+class _AuthCartSyncState extends State<AuthCartSync> {
+  late final _authController = Dependencies.of(context).authController;
+  late final _cartController = Dependencies.of(context).cartController;
+
+  @override
+  void initState() {
+    super.initState();
+    // The session was restored before the first frame: there is no change to listen to.
+    if (_authController.state.isAuthenticated) _cartController.load();
+  }
+
+  @override
   Widget build(BuildContext context) => StateConsumer<AuthController, AuthState>(
-    controller: auth,
+    controller: _authController,
     listener: (context, controller, oldState, newState) {
-      if (!oldState.isAuthenticated && newState.isAuthenticated) cart.load();
-      if (oldState.isAuthenticated && !newState.isAuthenticated) cart.clear();
+      if (!oldState.isAuthenticated && newState.isAuthenticated) _cartController.load();
+      if (oldState.isAuthenticated && !newState.isAuthenticated) _cartController.clear();
     },
     buildWhen: (_, _) => false, // nothing to rebuild: it only listens
-    child: child,
+    child: widget.child,
   );
 }
 ```
@@ -1024,8 +1037,9 @@ class AuthCartSync extends StatelessWidget {
   `successful` and `idle` while signed in (a token refresh, a profile reload), and a plain
   `newState.isAuthenticated` would reload the cart on each of them. Checked by a widget test: one
   `load` on sign-in, none on a later authenticated-to-authenticated action.
-- The controllers come in through the constructor (from `DependenciesScope.of(context)` where it
-  is placed), not read inside the listener.
+- The `listener` hears changes only, never the state the controller already has. Handle that one in
+  `initState`, or a user who was signed in when the app started has an empty cart.
+- The controllers are read from `Dependencies` once, into `State` fields, not inside the listener.
 
 ## Paginated controllers
 
