@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter_code_agent/_core/acp/plan_limit.dart';
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/chat/models/chat_usage.dart';
 import 'package:flutter_code_agent/chat/models/turn_usage.dart';
@@ -44,6 +45,48 @@ void main() {
 
     expect(find.text('5%'), findsOneWidget);
     expect(find.bySemanticsLabel('46.8K of 1M tokens'), findsOneWidget);
+  });
+
+  testWidgets('hovering shows what is left of the plan', (tester) async {
+    final now = DateTime.now();
+    await pump(
+      tester,
+      ChatUsage(
+        contextUsed: 1,
+        contextSize: 10,
+        limits: <PlanLimit>[
+          PlanLimit(window: 'five_hour', used: 0.28, endsAt: now.add(const Duration(hours: 1))),
+          PlanLimit(window: 'seven_day', used: 0.96, endsAt: now.add(const Duration(days: 3))),
+          // Over, said without a number, or one nobody knows here.
+          PlanLimit(window: 'seven_day_opus', used: 0.5, endsAt: DateTime(2020)),
+          PlanLimit(window: 'seven_day_sonnet', endsAt: now.add(const Duration(days: 3))),
+          PlanLimit(window: 'overage', used: 0.1, endsAt: now.add(const Duration(days: 3))),
+        ],
+      ),
+    );
+    await hover(tester);
+
+    expect(find.text('PLAN LIMITS'), findsOneWidget);
+    expect(row(tester, '5 hours'), '5 hours 28%');
+    expect(row(tester, 'Week'), 'Week 96%');
+    expect(find.textContaining('Resets'), findsNWidgets(2));
+    expect(find.textContaining('Week,'), findsNothing);
+    final context = tester.element(find.text('96%'));
+    expect(tester.widget<Text>(find.text('96%')).style?.color, context.colors.danger);
+    expect(tester.widget<Text>(find.text('28%')).style?.color, context.colors.text);
+  });
+
+  testWidgets('no title of limits that are over', (tester) async {
+    await pump(
+      tester,
+      ChatUsage(
+        contextUsed: 1,
+        contextSize: 10,
+        limits: <PlanLimit>[PlanLimit(window: 'five_hour', used: 0.5, endsAt: DateTime(2020))],
+      ),
+    );
+    await hover(tester);
+    expect(find.text('PLAN LIMITS'), findsNothing);
   });
 
   testWidgets('hovering shows the context, the tokens and the cost', (tester) async {

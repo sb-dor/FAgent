@@ -1,6 +1,7 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_code_agent/_core/acp/plan_limit.dart';
 import 'package:flutter_code_agent/_core/acp/session_event.dart';
 import 'package:flutter_code_agent/chat/models/turn_usage.dart';
-import 'package:meta/meta.dart';
 
 /// {@template usage_cost}
 /// What a chat cost, as the agent reported it.
@@ -33,13 +34,19 @@ final class UsageCost {
 @immutable
 final class ChatUsage {
   /// {@macro chat_usage}
-  const ChatUsage({this.contextUsed, this.contextSize, this.tokens, this.cost});
+  const ChatUsage({
+    this.contextUsed,
+    this.contextSize,
+    this.tokens,
+    this.cost,
+    this.limits = const <PlanLimit>[],
+  });
 
   /// Nothing reported.
   static const ChatUsage empty = ChatUsage();
 
   /// Folds a chat journal: the context of the latest `usage_update`, the sum of the `usage` of
-  /// every turn end, and the cost.
+  /// every turn end, the cost, and the latest report of each limit of the plan.
   ///
   /// The cost an agent reports is its total so far, and a new agent process (the chat reopened
   /// with `session/load`) counts from zero again: a total lower than the one before starts a
@@ -51,6 +58,7 @@ final class ChatUsage {
     String? currency;
     var counted = 0.0;
     double? current;
+    final limits = <String, PlanLimit>{};
     for (final event in events.toList()..sort((a, b) => a.seq.compareTo(b.seq))) {
       final payload = event.payload;
       if (event.kind == SessionEventKind.system) {
@@ -66,6 +74,9 @@ final class ChatUsage {
         _ => null,
       };
       if (update == null) continue;
+      for (final limit in planLimitsOf(update.cast())) {
+        limits[limit.window] = limit;
+      }
       if ((update['used'], update['size']) case (final num u, final num s)) {
         used = u.toInt();
         size = s.toInt();
@@ -88,6 +99,7 @@ final class ChatUsage {
       cost: currency == null || current == null
           ? null
           : UsageCost(amount: counted + current, currency: currency),
+      limits: limits.values.toList(),
     );
   }
 
@@ -102,6 +114,9 @@ final class ChatUsage {
 
   /// The cost of the chat.
   final UsageCost? cost;
+
+  /// The limits of the user's plan, also those that are over by now.
+  final List<PlanLimit> limits;
 
   /// The part of the context window in use, from 0; `null` without both numbers.
   double? get contextFraction => switch ((contextUsed, contextSize)) {
@@ -118,8 +133,9 @@ final class ChatUsage {
       other.contextUsed == contextUsed &&
       other.contextSize == contextSize &&
       other.tokens == tokens &&
-      other.cost == cost;
+      other.cost == cost &&
+      listEquals(other.limits, limits);
 
   @override
-  int get hashCode => Object.hash(contextUsed, contextSize, tokens, cost);
+  int get hashCode => Object.hash(contextUsed, contextSize, tokens, cost, Object.hashAll(limits));
 }

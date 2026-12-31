@@ -1,6 +1,9 @@
+import 'package:flutter_code_agent/_core/acp/plan_limit.dart';
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
+import 'package:flutter_code_agent/_core/localization/generated/generated_localization.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
+import 'package:flutter_code_agent/_core/utils/moment_text.dart';
 import 'package:flutter_code_agent/chat/models/chat_usage.dart';
 import 'package:flutter_code_agent/chat/models/turn_usage.dart';
 import 'package:flutter_code_agent/chat/widgets/usage_text.dart';
@@ -56,9 +59,9 @@ class UsageTooltip extends StatelessWidget {
 }
 
 /// {@template usage_details}
-/// The context window, the tokens and the cost, as a small table.
+/// The context window, the tokens, the cost and the limits of the plan, as a small table.
 ///
-/// [usage] gives the context and the cost; [tokens] under [tokensTitle] give the rows.
+/// [usage] gives all but the tokens; [tokens] under [tokensTitle] give the rows.
 /// {@endtemplate}
 class UsageDetails extends StatelessWidget {
   /// {@macro usage_details}
@@ -82,6 +85,16 @@ class UsageDetails extends StatelessWidget {
   /// The title over the [tokens] (`This chat`, `This turn`).
   final String tokensTitle;
 
+  /// What people call the window of [limit]; `null` for one that would say nothing to them.
+  static String? _limitName(GeneratedLocalization localization, PlanLimit limit) =>
+      switch (limit.window) {
+        'five_hour' => localization.usageLimitFiveHours,
+        'seven_day' => localization.usageLimitWeek,
+        'seven_day_opus' => localization.usageLimitWeekOf('Opus'),
+        'seven_day_sonnet' => localization.usageLimitWeekOf('Sonnet'),
+        _ => null,
+      };
+
   @override
   Widget build(BuildContext context) {
     final localization = Localization.of(context);
@@ -99,13 +112,20 @@ class UsageDetails extends StatelessWidget {
     final fraction = usage?.contextFraction;
     final tokens = this.tokens;
     final cost = usage?.cost;
+    final now = DateTime.now();
+    final limits = <(String, double, DateTime)>[
+      for (final limit in usage?.limits ?? const <PlanLimit>[])
+        if ((_limitName(localization, limit), limit.used) case (final name?, final used?)
+            when limit.endsAt.isAfter(now))
+          (name, used, limit.endsAt),
+    ];
 
-    Widget row(String label, String value, {bool bold = false}) => Padding(
+    Widget row(String label, String value, {bool bold = false, Color? color}) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 1),
       child: Row(
         children: <Widget>[
           Expanded(child: Text(label, style: bold ? strong : base)),
-          Text(value, style: bold ? strong : base.copyWith(color: colors.text)),
+          Text(value, style: bold ? strong : base.copyWith(color: color ?? colors.text)),
         ],
       ),
     );
@@ -163,6 +183,24 @@ class UsageDetails extends StatelessWidget {
           row(localization.usageTotal, format.tokens(tokens.total), bold: true),
         ],
       if (cost != null) <Widget>[row(localization.usageCost, format.cost(cost), bold: true)],
+      if (limits.isNotEmpty)
+        <Widget>[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(localization.usageLimits.toUpperCase(), style: caption),
+          ),
+          for (final (name, used, endsAt) in limits) ...<Widget>[
+            row(
+              name,
+              format.percent(used),
+              color: used < warnFrom ? null : usageColor(context, used),
+            ),
+            Text(
+              localization.usageLimitResets(momentText(context, endsAt)),
+              style: base.copyWith(fontSize: 11),
+            ),
+          ],
+        ],
     ];
     return SizedBox(
       width: width,

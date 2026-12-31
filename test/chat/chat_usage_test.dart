@@ -1,27 +1,34 @@
+import 'package:flutter_code_agent/_core/acp/plan_limit.dart';
 import 'package:flutter_code_agent/_core/acp/session_event.dart';
 import 'package:flutter_code_agent/chat/models/chat_usage.dart';
 import 'package:flutter_code_agent/chat/models/turn_usage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-SessionEvent _usageUpdate(int seq, {required int used, required int size, num? cost}) =>
-    SessionEvent(
-      seq: seq,
-      origin: SessionEventOrigin.agent,
-      kind: 'usage_update',
-      payload: <String, Object?>{
-        'method': 'session/update',
-        'params': <String, Object?>{
-          'sessionId': 's',
-          'update': <String, Object?>{
-            'sessionUpdate': 'usage_update',
-            'used': used,
-            'size': size,
-            if (cost != null) 'cost': <String, Object?>{'amount': cost, 'currency': 'USD'},
-          },
-        },
+SessionEvent _usageUpdate(
+  int seq, {
+  required int used,
+  required int size,
+  num? cost,
+  Map<String, Object?>? limit,
+}) => SessionEvent(
+  seq: seq,
+  origin: SessionEventOrigin.agent,
+  kind: 'usage_update',
+  payload: <String, Object?>{
+    'method': 'session/update',
+    'params': <String, Object?>{
+      'sessionId': 's',
+      'update': <String, Object?>{
+        'sessionUpdate': 'usage_update',
+        'used': used,
+        'size': size,
+        if (cost != null) 'cost': <String, Object?>{'amount': cost, 'currency': 'USD'},
+        if (limit != null) '_meta': <String, Object?>{'_claude/rateLimit': limit},
       },
-      createdAt: DateTime(2026),
-    );
+    },
+  },
+  createdAt: DateTime(2026),
+);
 
 SessionEvent _turnEnd(int seq, [Map<String, Object?>? usage]) => SessionEvent(
   seq: seq,
@@ -100,6 +107,25 @@ void main() {
       expect(usage.contextUsed, 46829);
       expect(usage.contextSize, 1000000);
       expect(usage.contextFraction, closeTo(0.0468, 0.0001));
+    });
+
+    test('the limits of the plan are the latest of each window', () {
+      Map<String, Object?> limit(String window, double used, DateTime end) => <String, Object?>{
+        'status': 'allowed',
+        'rateLimitType': window,
+        'utilization': used,
+        'resetsAt': end.millisecondsSinceEpoch ~/ 1000,
+      };
+      final usage = ChatUsage.fold(<SessionEvent>[
+        _usageUpdate(1, used: 1, size: 10, limit: limit('five_hour', 0.2, DateTime(2026, 1, 1, 5))),
+        _usageUpdate(2, used: 1, size: 10, limit: limit('seven_day', 0.5, DateTime(2026, 1, 7))),
+        _usageUpdate(3, used: 1, size: 10, limit: limit('five_hour', 0.4, DateTime(2026, 1, 1, 5))),
+        _usageUpdate(4, used: 2, size: 10),
+      ]);
+      expect(usage.limits, <PlanLimit>[
+        PlanLimit(window: 'five_hour', used: 0.4, endsAt: DateTime(2026, 1, 1, 5)),
+        PlanLimit(window: 'seven_day', used: 0.5, endsAt: DateTime(2026, 1, 7)),
+      ]);
     });
 
     test('a zero context size gives no fraction', () {
