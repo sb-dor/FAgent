@@ -54,6 +54,7 @@ import 'package:flutter_code_agent/project_trust/data/project_trust_repository.d
 import 'package:flutter_code_agent/prompt_sending/data/prompt_sending_repository.dart';
 import 'package:flutter_code_agent/pull_request/data/pull_request_repository.dart';
 import 'package:flutter_code_agent/pull_request_status/data/pull_request_status_repository.dart';
+import 'package:flutter_code_agent/shell_command/data/shell_command_repository.dart';
 import 'package:flutter_code_agent/side_chat/data/side_chat_repository.dart';
 import 'package:flutter_code_agent/skills/data/chat_skills_repository.dart';
 import 'package:flutter_code_agent/skills/data/skills_repository.dart';
@@ -85,6 +86,7 @@ import 'memory_project_trust_repository.dart';
 import 'memory_pull_request_repository.dart';
 import 'memory_pull_request_status_repository.dart';
 import 'memory_run_config_repository.dart';
+import 'memory_shell_command_repository.dart';
 import 'memory_skills_repository.dart';
 import 'memory_snippets_repository.dart';
 import 'memory_system_notifications.dart';
@@ -148,6 +150,7 @@ Dependencies testDependencies({
   DropZone? dropZone,
   ISystemNotifications? systemNotifications,
   ISystemPower? systemPower,
+  IShellCommandRepository? shellCommandRepository,
   IExternalEditorsRepository? externalEditorsRepository,
   IProjectRulesRepository? projectRulesRepository,
   UrlOpener? openUrl,
@@ -192,6 +195,7 @@ Dependencies testDependencies({
     ..dropZone = dropZone ?? DropZone.fromStream(const Stream<DropZoneEvent>.empty())
     ..systemNotifications = systemNotifications ?? MemorySystemNotifications()
     ..systemPower = systemPower ?? MemorySystemPower()
+    ..shellCommandRepository = shellCommandRepository ?? MemoryShellCommandRepository()
     ..externalEditorsRepository = externalEditorsRepository ?? MemoryExternalEditorsRepository()
     ..shellEnvironment = environment
     // A test never opens the browser: a link it taps goes to the test's own [openUrl].

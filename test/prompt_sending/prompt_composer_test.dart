@@ -46,6 +46,7 @@ void main() {
     String? suggestion,
     List<String> history = const <String>[],
     bool Function(KeyEvent event)? onPendingKey,
+    ValueChanged<String>? onCommand,
   }) => testApp(
     PromptComposer(
       controller: text,
@@ -69,8 +70,101 @@ void main() {
       suggestion: suggestion,
       history: () => history,
       onPendingKey: onPendingKey,
+      onCommand: onCommand,
     ),
   );
+
+  group('a command', () {
+    testWidgets('Enter runs it, also while the agent works', (tester) async {
+      final ran = <String>[];
+      var sent = 0;
+      Widget field({required bool busy}) => composer(
+        canSend: !busy,
+        canStop: busy,
+        busy: busy,
+        onSend: () => sent++,
+        onQueue: () => sent++,
+        onCommand: ran.add,
+      );
+      await tester.pumpWidget(field(busy: false));
+      await tester.enterText(find.byType(TextField), '!git status');
+      await tester.pump();
+      expect(find.text('↵ Run'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(ran, <String>['git status']);
+      await tester.tap(find.byTooltip('Run the command'));
+      expect(ran, hasLength(2));
+
+      await tester.pumpWidget(field(busy: true));
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
+      expect(ran, hasLength(4));
+      expect(sent, 0);
+    });
+
+    testWidgets('! alone does nothing; two lines are a message', (tester) async {
+      final ran = <String>[];
+      var sent = 0;
+      await tester.pumpWidget(
+        composer(canSend: true, canStop: false, onSend: () => sent++, onCommand: ran.add),
+      );
+      await tester.enterText(find.byType(TextField), '!');
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect((ran.length, sent), (0, 0));
+
+      await tester.enterText(find.byType(TextField), '!ls\nand more');
+      await tester.pump();
+      expect(find.text('↵ Run'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect((ran.length, sent), (0, 1));
+    });
+
+    testWidgets('its @ is not a mention', (tester) async {
+      final ran = <String>[];
+      await tester.pumpWidget(
+        composer(
+          canSend: true,
+          canStop: false,
+          mentionFiles: const <String>['types/node.dart'],
+          onCommand: ran.add,
+        ),
+      );
+      await tester.enterText(find.byType(TextField), '!npm i @types/node');
+      await tester.pump();
+      expect(find.byType(MentionSuggestions), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(ran, <String>['npm i @types/node']);
+    });
+
+    testWidgets('neither a suggestion of the agent nor an old message becomes one', (tester) async {
+      final ran = <String>[];
+      var sent = 0;
+      await tester.pumpWidget(
+        composer(
+          canSend: true,
+          canStop: false,
+          suggestion: '!rm -rf .',
+          history: const <String>['!old'],
+          onSend: () => sent++,
+          onCommand: ran.add,
+        ),
+      );
+      await tester.showKeyboard(find.byType(TextField));
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      expect(text.text.trim(), '!rm -rf .');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      text.clear();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      expect(text.text.trim(), '!old');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect((ran.length, sent), (0, 2));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      expect(text.text, '');
+    });
+  });
 
   testWidgets('Enter sends, Shift+Enter does not', (tester) async {
     var sent = 0;
@@ -277,7 +371,7 @@ void main() {
 
   testWidgets('the hint mentions files and commands', (tester) async {
     await tester.pumpWidget(composer(canSend: true, canStop: false));
-    expect(find.text('Ask the agent… @ file · / command'), findsOneWidget);
+    expect(find.text('Ask the agent… @ file · / command · ! shell'), findsOneWidget);
   });
 
   group('the queue', () {
@@ -379,7 +473,7 @@ void main() {
     testWidgets('the busy placeholder', (tester) async {
       await tester.pumpWidget(composer(canSend: false, canStop: true, busy: true));
       expect(find.text('The agent is working — ⌘↵ queues your message'), findsOneWidget);
-      expect(find.text('Ask the agent… @ file · / command'), findsNothing);
+      expect(find.text('Ask the agent… @ file · / command · ! shell'), findsNothing);
 
       await tester.pumpWidget(composer(canSend: true, canStop: false));
       expect(find.text('The agent is working — ⌘↵ queues your message'), findsNothing);
@@ -417,7 +511,7 @@ void main() {
       );
       expect(find.text('run the tests'), findsOneWidget);
       expect(find.text('Tab to use it'), findsOneWidget);
-      expect(find.text('Ask the agent… @ file · / command'), findsNothing);
+      expect(find.text('Ask the agent… @ file · / command · ! shell'), findsNothing);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();

@@ -56,6 +56,8 @@ import 'package:flutter_code_agent/session_config/models/config_option.dart';
 import 'package:flutter_code_agent/session_config/models/config_roles.dart';
 import 'package:flutter_code_agent/sessions/controller/session_agent_controller.dart';
 import 'package:flutter_code_agent/sessions/data/sessions_repository.dart';
+import 'package:flutter_code_agent/shell_command/controller/shell_command_controller.dart';
+import 'package:flutter_code_agent/shell_command/models/shell_command.dart';
 import 'package:flutter_code_agent/skills/controller/chat_skill_actions_controller.dart';
 import 'package:flutter_code_agent/skills/controller/chat_skills_controller.dart';
 import 'package:flutter_code_agent/skills/controller/skill_text_controller.dart';
@@ -189,6 +191,9 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
   late final ChatRecoveryController recoveryController;
   late final ChatLoginMethodsController loginMethodsController;
   late final PromptSendingController promptController;
+
+  /// Runs the commands of the message field.
+  late final ShellCommandController commandController;
   late final PermissionAnswerController permissionController;
   late final QuestionAnswerController questionController;
   late final SessionConfigController configController;
@@ -303,6 +308,8 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
     loginMethodsController = ChatLoginMethodsController(repository: dependencies.agentsRepository)
       ..watch();
     promptController = PromptSendingController(repository: PromptSendingRepositoryImpl(hub: hub));
+    commandController = ShellCommandController(repository: dependencies.shellCommandRepository)
+      ..addListener(_onCommand);
     permissionController = PermissionAnswerController(
       repository: PermissionAnswerRepositoryImpl(hub: hub),
     );
@@ -349,6 +356,9 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
       ..dispose();
     loginMethodsController.dispose();
     promptController.dispose();
+    commandController
+      ..removeListener(_onCommand)
+      ..dispose();
     permissionController.dispose();
     questionController.dispose();
     for (final draft in _questionDrafts.values) {
@@ -497,7 +507,7 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
   void insertDraft(String text) {
     if (!mounted) return;
     final existing = textController.text;
-    final combined = existing.isEmpty ? text : '$existing\n\n$text';
+    final combined = existing.isEmpty ? asPlainMessage(text) : '$existing\n\n$text';
     textController.value = TextEditingValue(
       text: combined,
       selection: TextSelection.collapsed(offset: combined.length),
@@ -646,6 +656,43 @@ class ChatConfigWidgetState extends State<ChatConfigWidget> {
 
   Future<void> _beforeFirstMessage(String text) async {
     if (_view?.agentChangeable ?? false) await widget.beforeFirstMessage?.call(text);
+  }
+
+  /// Runs [command] of the user in the folder of the chat; while another one runs it waits in the
+  /// field.
+  void runCommand(String command) {
+    if (_isMoving || commandController.state is ShellCommand$InProgressState) return;
+    commandController.run(command, folder: widget.project.path);
+    textController.clear();
+  }
+
+  /// What a command printed goes above the text that was written meanwhile.
+  void _onCommand() {
+    switch (commandController.state) {
+      case ShellCommand$CompletedState(:final result):
+        final block = '${result.forMessage()}\n\n';
+        final value = textController.value;
+        final at = value.selection.isValid
+            ? value.selection
+            : const TextSelection.collapsed(offset: 0);
+        textController.value = TextEditingValue(
+          text: '$block${value.text}',
+          selection: TextSelection(
+            baseOffset: at.baseOffset + block.length,
+            extentOffset: at.extentOffset + block.length,
+          ),
+        );
+      case ShellCommand$ErrorState(:final command, :final error):
+        if (textController.text.isEmpty) {
+          textController.value = TextEditingValue(
+            text: '!$command',
+            selection: TextSelection.collapsed(offset: command.length + 1),
+          );
+        }
+        final localization = Localization.of(context);
+        _tell(localization.shellCommandNotStarted(errorText(localization, error)));
+      case _:
+    }
   }
 
   /// Queues the composer text ([promptFor], as it is now) to go after the running turn; the

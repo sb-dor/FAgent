@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_code_agent/_core/constant/chat_constants.dart';
 import 'package:flutter_code_agent/_core/design/app_colors.dart';
+import 'package:flutter_code_agent/_core/design/app_text.dart';
 import 'package:flutter_code_agent/_core/design/app_theme.dart';
 import 'package:flutter_code_agent/_core/localization/generated/generated_localization.dart';
 import 'package:flutter_code_agent/_core/localization/localization.dart';
@@ -15,6 +16,7 @@ import 'package:flutter_code_agent/prompt_sending/widgets/command_suggestions.da
 import 'package:flutter_code_agent/prompt_sending/widgets/file_chips.dart';
 import 'package:flutter_code_agent/prompt_sending/widgets/image_chips.dart';
 import 'package:flutter_code_agent/prompt_sending/widgets/mention_suggestions.dart';
+import 'package:flutter_code_agent/shell_command/models/shell_command.dart';
 import 'package:flutter_code_agent/skills/models/chat_skills.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -32,7 +34,8 @@ import 'package:material_ui/material_ui.dart';
 /// permission request. [images] show as
 /// chips above the text; ⌘V calls [onPasteImage] and still pastes text as usual. A [suggestion]
 /// shows gray in the empty field while the agent does not work, and Tab puts it there. ↑ and ↓ go
-/// through the [history] while the field is empty or holds one of its messages unchanged.
+/// through the [history] while the field is empty or holds one of its messages unchanged. One line
+/// after a `!` is a command: Enter gives it to [onCommand], whatever the agent does.
 /// {@endtemplate}
 class PromptComposer extends StatefulWidget {
   /// {@macro prompt_composer}
@@ -65,6 +68,7 @@ class PromptComposer extends StatefulWidget {
     this.onPasteImage,
     this.suggestion,
     this.history,
+    this.onCommand,
     super.key,
   });
 
@@ -158,6 +162,9 @@ class PromptComposer extends StatefulWidget {
   /// The messages sent in the chat, the oldest first; `null` when there is no way back to them.
   final ValueGetter<List<String>>? history;
 
+  /// Runs a command of the user; `null` leaves a `!` as text.
+  final ValueChanged<String>? onCommand;
+
   @override
   State<PromptComposer> createState() => _PromptComposerState();
 }
@@ -177,6 +184,9 @@ class _PromptComposerState extends State<PromptComposer> {
 
   /// Start of a list closed with Escape: it stays closed while typed on.
   int? _dismissedAt;
+
+  /// Whether the field holds a command, or the beginning of one.
+  late bool _isCommand = _command != null;
 
   /// Which message of the history the field was given.
   int? _recalled;
@@ -262,7 +272,7 @@ class _PromptComposerState extends State<PromptComposer> {
 
   /// Puts the message [step] places further in the history into the field; whether the key is used up.
   bool _recall(int step) {
-    final history = widget.history?.call() ?? const <String>[];
+    final history = <String>[...?widget.history?.call().map(asPlainMessage)];
     final text = widget.controller.text;
     final int current;
     if (text.isEmpty) {
@@ -287,9 +297,18 @@ class _PromptComposerState extends State<PromptComposer> {
     return true;
   }
 
+  /// The command the field holds; `null` for a message.
+  String? get _command => widget.onCommand == null ? null : shellCommandOf(widget.controller.text);
+
+  void _runCommand() {
+    if (_command case final command? when command.isNotEmpty) widget.onCommand!(command);
+  }
+
   void _onText() {
-    // A message brought back is whole: nothing in it is to be completed.
-    if (_isRecalling) {
+    final isCommand = _command != null;
+    if (isCommand != _isCommand) setState(() => _isCommand = isCommand);
+    // A message brought back is whole and a command has its own words: nothing is to be completed.
+    if (_isRecalling || isCommand) {
       if (_trigger != null) setState(_close);
       return;
     }
@@ -406,11 +425,12 @@ class _PromptComposerState extends State<PromptComposer> {
       if (event is KeyDownEvent) widget.onCycleMode?.call();
       return KeyEventResult.handled;
     }
-    if (_suggestion case final suggestion?
+    if (_suggestion case final offered?
         when event is KeyDownEvent &&
             key == LogicalKeyboardKey.tab &&
             !_hasModifier &&
             widget.controller.text.isEmpty) {
+      final suggestion = asPlainMessage(offered);
       widget.controller.value = TextEditingValue(
         text: suggestion,
         selection: TextSelection.collapsed(offset: suggestion.length),
@@ -456,6 +476,10 @@ class _PromptComposerState extends State<PromptComposer> {
     if (event is! KeyDownEvent || key != LogicalKeyboardKey.enter) return KeyEventResult.ignored;
     final keyboard = HardwareKeyboard.instance;
     if (keyboard.isShiftPressed) return KeyEventResult.ignored;
+    if (_isCommand) {
+      _runCommand();
+      return KeyEventResult.handled;
+    }
     // ⌘↵: queued while the agent works, sent when it does not.
     if (keyboard.isMetaPressed) {
       if (_hasContent) {
@@ -485,7 +509,9 @@ class _PromptComposerState extends State<PromptComposer> {
   Widget _keyHint(GeneratedLocalization localization) => ListenableBuilder(
     listenable: widget.controller,
     builder: (context, _) {
-      final hint = widget.busy && _hasContent
+      final hint = _isCommand
+          ? localization.shellCommandHint
+          : widget.busy && _hasContent
           ? localization.queueHint
           : _suggestion != null && widget.controller.text.isEmpty
           ? localization.suggestionHint
@@ -518,11 +544,17 @@ class _PromptComposerState extends State<PromptComposer> {
         )
       : ListenableBuilder(
           listenable: widget.controller,
-          builder: (context, _) => IconButton.filled(
-            tooltip: localization.send,
-            onPressed: widget.canSend && _hasContent ? widget.onSend : null,
-            icon: const Icon(Icons.arrow_upward_rounded),
-          ),
+          builder: (context, _) => _isCommand
+              ? IconButton.filled(
+                  tooltip: localization.shellCommandRun,
+                  onPressed: _command?.isEmpty ?? true ? null : _runCommand,
+                  icon: const Icon(Icons.terminal),
+                )
+              : IconButton.filled(
+                  tooltip: localization.send,
+                  onPressed: widget.canSend && _hasContent ? widget.onSend : null,
+                  icon: const Icon(Icons.arrow_upward_rounded),
+                ),
         );
 
   @override
@@ -537,7 +569,7 @@ class _PromptComposerState extends State<PromptComposer> {
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: colors.surface,
-              border: Border.all(color: colors.border),
+              border: Border.all(color: _isCommand ? colors.accent : colors.border),
               borderRadius: BorderRadius.circular(AppRadius.large),
             ),
             child: Column(
@@ -582,6 +614,7 @@ class _PromptComposerState extends State<PromptComposer> {
                     autofocus: true,
                     minLines: 1,
                     maxLines: 10,
+                    style: _isCommand ? const TextStyle(fontFamily: AppText.monoFamily) : null,
                     keyboardType: TextInputType.multiline,
                     decoration: InputDecoration(
                       hintText: widget.busy

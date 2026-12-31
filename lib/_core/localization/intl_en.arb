@@ -18,8 +18,20 @@
   "chatPlaceholder": "Open a project and start a chat with an agent",
   "selectChat": "Pick a chat or start a new one",
   "somethingWentWrong": "Something went wrong",
-  "promptHint": "Ask the agent… @ file · / command",
+  "promptHint": "Ask the agent… @ file · / command · ! shell",
   "promptBusyHint": "The agent is working — ⌘↵ queues your message",
+  "shellCommandNotStarted": "The command was not started: {error}",
+  "@shellCommandNotStarted": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "shellCommandHint": "↵ Run",
+  "shellCommandRun": "Run the command",
+  "shellCommandStop": "Stop the command",
+  "shortcutCommand": "Run a command from the message field",
   "queueHint": "⌘↵ Queue",
   "suggestionHint": "Tab to use it",
   "queuePaused": "Queue paused",

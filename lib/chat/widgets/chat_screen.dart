@@ -34,6 +34,8 @@ import 'package:flutter_code_agent/prompt_sending/widgets/prompt_composer.dart';
 import 'package:flutter_code_agent/session_config/models/config_option.dart';
 import 'package:flutter_code_agent/session_config/widgets/bypass_gate_banner.dart';
 import 'package:flutter_code_agent/session_config/widgets/composer_toolbar.dart';
+import 'package:flutter_code_agent/shell_command/controller/shell_command_controller.dart';
+import 'package:flutter_code_agent/shell_command/widgets/shell_command_bar.dart';
 import 'package:flutter_code_agent/skills/controller/chat_skills_controller.dart';
 import 'package:flutter_code_agent/skills/models/chat_skills.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_sidebar_footer.dart';
@@ -218,6 +220,16 @@ class _ChatScreenState extends State<ChatScreen> {
             onSendNow: view.takesMessageNow ? _scope.sendQueuedNow : null,
           ),
         ),
+        StateConsumer<ShellCommandController, ShellCommandState>(
+          controller: _scope.commandController,
+          builder: (context, state, _) => switch (state) {
+            ShellCommand$InProgressState(:final command) => ShellCommandBar(
+              command: command,
+              onStop: _scope.commandController.stop,
+            ),
+            _ => const SizedBox.shrink(),
+          },
+        ),
         ValueListenableBuilder<int>(
           valueListenable: _scope.unsavedGate.held,
           builder: (context, held, _) => held == 0
@@ -286,6 +298,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                           history: () => view.sentTexts,
                                           onQueue: _scope.queue,
                                           onSend: _scope.send,
+                                          onCommand: _scope.runCommand,
                                           onStop: _scope.stop,
                                           mentionFiles: _scope.fileMentionController.files,
                                           onMentionStart: _scope.refreshFiles,

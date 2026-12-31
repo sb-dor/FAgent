@@ -291,27 +291,32 @@ void main() {
       await expectLater(database.select(database.projectsTable).get(), throwsA(anything));
     });
 
-    test('stops the MCP servers repository before the probes', () async {
-      repository = AppCloseRepositoryImpl(
-        hub: hub,
-        database: database,
-        settings: AppSettingsRepositoryImpl(database: database),
-        appRun: run,
-        devices: devices,
-        widgetPicker: picker,
-        appMcpServer: _RecordingAppMcpServer(events, database),
-        mcpProbe: _RecordingProbe(events, database),
-        agentProbe: _RecordingAgentProbe(events, database),
-        projectCreation: _RecordingCreation(creationEvents),
-        stopMcpServers: () async => events.add('mcp-servers:stop'),
-        queuedChats: queued,
-      );
+    test(
+      'stops the commands of the user, and the MCP servers repository before the probes',
+      () async {
+        repository = AppCloseRepositoryImpl(
+          hub: hub,
+          database: database,
+          settings: AppSettingsRepositoryImpl(database: database),
+          appRun: run,
+          devices: devices,
+          widgetPicker: picker,
+          appMcpServer: _RecordingAppMcpServer(events, database),
+          mcpProbe: _RecordingProbe(events, database),
+          agentProbe: _RecordingAgentProbe(events, database),
+          projectCreation: _RecordingCreation(creationEvents),
+          stopMcpServers: () async => events.add('mcp-servers:stop'),
+          stopShellCommands: () async => events.add('shell-commands:stop'),
+          queuedChats: queued,
+        );
 
-      await repository.shutdown();
+        await repository.shutdown();
 
-      expect(events.indexOf('mcp-servers:stop'), isNonNegative);
-      expect(events.indexOf('mcp-servers:stop'), lessThan(events.indexOf('probe:dispose')));
-    });
+        expect(events.indexOf('mcp-servers:stop'), isNonNegative);
+        expect(events, contains('shell-commands:stop'));
+        expect(events.indexOf('mcp-servers:stop'), lessThan(events.indexOf('probe:dispose')));
+      },
+    );
 
     test('closes the error log last, after the database', () async {
       repository = AppCloseRepositoryImpl(

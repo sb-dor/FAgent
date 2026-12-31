@@ -51,6 +51,7 @@ class _AppCloseGuardState extends State<AppCloseGuard> {
             writeDrafts: dependencies.chatDraftsRepository.close,
             stopCodeViews: dependencies.codeViews.close,
             stopAgentList: dependencies.stopFollowingCustomAgents,
+            stopShellCommands: dependencies.shellCommandRepository.dispose,
             stopMcpServers: dependencies.mcpServersRepository.dispose,
             closeErrorLog: dependencies.closeErrorLog,
           ),

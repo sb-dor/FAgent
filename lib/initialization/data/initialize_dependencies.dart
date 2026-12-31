@@ -70,6 +70,7 @@ import 'package:flutter_code_agent/prompt_sending/data/prompt_sending_repository
 import 'package:flutter_code_agent/pull_request/data/pull_request_repository.dart';
 import 'package:flutter_code_agent/pull_request_status/data/pull_request_status_repository.dart';
 import 'package:flutter_code_agent/session_context/data/session_context_repository.dart';
+import 'package:flutter_code_agent/shell_command/data/shell_command_repository.dart';
 import 'package:flutter_code_agent/side_chat/data/side_chat_repository.dart';
 import 'package:flutter_code_agent/skills/data/builtin_knowledge.dart';
 import 'package:flutter_code_agent/skills/data/chat_skills_repository.dart';
@@ -190,6 +191,8 @@ final Map<String, InitializationStep> _initializationSteps = <String, Initializa
       ),
   'Resolve shell environment': (dependencies) async =>
       dependencies.shellEnvironment = await ShellEnvironment.resolve(),
+  'Create shell command repository': (dependencies) => dependencies.shellCommandRepository =
+      ShellCommandRepositoryImpl(environment: dependencies.shellEnvironment),
   // The devices and the runs are real (`flutter daemon`, `flutter run --machine`); the widget
   // picker talks to the inspector of a debug run over its VM service.
   'Create app run repositories': (dependencies) {

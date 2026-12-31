@@ -36,7 +36,7 @@ abstract interface class IAppCloseRepository {
   /// Saves them; `true` when every one was saved.
   Future<bool> saveAllFiles();
 
-  /// Ends a widget pick, then stops the runs, the devices daemon, a project creation, the agent
+  /// Ends a widget pick, then stops the commands of the user, the runs, the devices daemon, a project creation, the agent
   /// list, the message queues, the agents, the app's MCP server, the MCP status probes and the agent probes, writes the drafts, then
   /// closes the database.
   Future<void> shutdown();
@@ -69,6 +69,7 @@ final class AppCloseRepositoryImpl implements IAppCloseRepository {
     this._stopAgentList,
     this._stopCodeViews,
     this._stopMcpServers,
+    this._stopShellCommands,
     this._closeErrorLog,
   });
 
@@ -98,6 +99,9 @@ final class AppCloseRepositoryImpl implements IAppCloseRepository {
 
   /// Closes the change stream of the MCP servers repository; called before the probes stop.
   final Future<void> Function()? _stopMcpServers;
+
+  /// Ends the commands the user started from a message field.
+  final Future<void> Function()? _stopShellCommands;
 
   /// Closes the error log (`logs.sqlite`, the sender, the Sentry gateway); the last thing to close.
   final Future<void> Function()? _closeErrorLog;
@@ -155,6 +159,7 @@ final class AppCloseRepositoryImpl implements IAppCloseRepository {
     // `dart language-server` lives in its own process group too.
     if (_stopCodeViews case final stop?) await _stopQuietly('code views', stop);
     await Future.wait<void>(<Future<void>>[
+      if (_stopShellCommands case final stop?) _stopQuietly('shell commands', stop),
       _stopQuietly('runs', _appRun.dispose),
       _stopQuietly('devices', _devices.dispose),
       _stopQuietly('project creation', _projectCreation.dispose),
