@@ -137,13 +137,21 @@ alexisvt ([notice](assets/snippets/LICENSE-flutter-snippets.txt)) and
   project file opens that file in the editor, at the line it names.
 - **Back to the terminal**: "Copy the command for the terminal" in the menu of a Claude Code or Codex chat
   gives `cd <folder> && claude --resume <id>` (or `codex resume <id>`).
+- **A command of your own**: a message that starts with `!` (`!flutter test`) runs in the folder of the chat
+  with your shell. The agent hears nothing; the end of the output comes back into the message field, for you
+  to send or delete. A command that takes more than ten minutes is ended.
+- **A long chat**: what you read stays in place while an answer grows below; a button leads back to the end,
+  ⌥↑ and ⌥↓ go from one message of yours to the next.
+- **Open in…** VS Code, Cursor, Windsurf, Zed, Android Studio, IntelliJ IDEA or Xcode: in the menu of a
+  project, and of a chat that works in a copy (macOS).
 - **Side question** (⌘;) opens a copy of the chat over it: it knows the whole conversation, and the chat
   learns nothing of it. Closing it deletes the copy, "Keep as a chat" does not. For agents that can copy a
   chat (Claude Code, Codex).
 - **The Mac stays awake** while an agent works (a switch in Settings), and **⌘+, ⌘−, ⌘0** draw the whole
   window larger, smaller, in the usual size.
 - **Archive** takes a chat out of the sidebar and deletes nothing; "Show archived chats" in the menu of the
-  project and search bring it back.
+  project and search bring it back. Once the pull request of a copy is merged, its card offers to archive the
+  chat.
 
 ![The Changes pane with comments on two lines of a diff](docs/images/review.png)
 
