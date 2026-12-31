@@ -137,4 +137,76 @@ void main() {
     expect(scroll.offset, 0);
     expect(tester.getRect(find.byKey(const ValueKey<int>(199))).bottom, 600 - 16);
   });
+
+  testWidgets('one large step towards the end after the newest row changed', (tester) async {
+    for (final change in <void Function(List<double>)>[
+      (heights) => heights.last -= 15,
+      (heights) => heights.last += 47,
+      (heights) => heights.addAll(<double>[30, 50, 60]),
+    ]) {
+      for (var up = 300.0; up <= 1000; up += 100) {
+        for (var down = 100.0; down < min(up - 50, 540); down += 20) {
+          final heights = List<double>.filled(100, 40, growable: true);
+          final scroll = ScrollController();
+          await tester.pumpWidget(list(heights, scroll));
+          scroll.jumpTo(up);
+          await tester.pump();
+          change(heights);
+          await tester.pumpWidget(list(heights, scroll));
+          // The oldest row that is still in sight after the step.
+          final row = topRow(tester, heights.length) + (down / 40).ceil();
+          final before = top(tester, row);
+          scroll.jumpTo(scroll.offset - down);
+          await tester.pump();
+          expect(tester.takeException(), isNull, reason: 'up $up, down $down');
+          expect(top(tester, row), before - down, reason: 'up $up, down $down');
+          await tester.pumpWidget(const SizedBox());
+          scroll.dispose();
+        }
+      }
+    }
+  });
+
+  testWidgets('any change at any place is laid out', (tester) async {
+    for (var seed = 0; seed < 300; seed++) {
+      final random = Random(seed);
+      // Every third feed has many small rows, which is where most of them change place at once.
+      final most = seed % 3 == 0 ? 40 : 900;
+      double height() =>
+          (random.nextInt(4) == 0 ? 8 + random.nextInt(most) : 8 + random.nextInt(min(200, most)))
+              .toDouble();
+      final heights = <double>[for (var i = 0; i < 20 + random.nextInt(80); i++) height()];
+      final scroll = ScrollController();
+      await tester.pumpWidget(list(heights, scroll));
+      for (var step = 0; step < 6; step++) {
+        scroll.jumpTo(random.nextDouble() * scroll.position.maxScrollExtent);
+        await tester.pump();
+        expect(tester.takeException(), isNull, reason: 'seed $seed, scroll $step');
+        // How long the feed is was a guess until its last rows were laid out.
+        while (scroll.offset > scroll.position.maxScrollExtent) {
+          scroll.jumpTo(scroll.position.maxScrollExtent);
+          await tester.pump();
+        }
+        final row = topRow(tester, heights.length);
+        switch (random.nextInt(4)) {
+          case 0:
+            for (var i = random.nextInt(300); i >= 0; i--) {
+              heights.add(height());
+            }
+          case 1:
+            heights.last = height();
+          case 2:
+            for (var i = row + 1; i < heights.length; i++) {
+              heights[i] = height();
+            }
+          case _:
+            if (heights.length - row > 3) heights.removeRange(row + 2, heights.length - 1);
+        }
+        await tester.pumpWidget(list(heights, scroll));
+        expect(tester.takeException(), isNull, reason: 'seed $seed, change $step');
+      }
+      await tester.pumpWidget(const SizedBox());
+      scroll.dispose();
+    }
+  });
 }

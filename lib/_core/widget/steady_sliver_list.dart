@@ -47,11 +47,16 @@ class RenderSteadySliverList extends RenderSliverList {
   /// window holds, the row itself is dropped while the list is laid out and has to be found again.
   (int, double)? _target;
 
-  /// How often the list was moved to find [_target].
-  int _steps = 0;
+  /// How often this frame was laid out again, for whichever reason.
+  int _rounds = 0;
 
-  /// The viewport gives up after ten layouts in one frame.
-  static const int _maxSteps = 6;
+  /// The viewport gives up after ten layouts in one frame, and then paints nothing. The last ones
+  /// are left to the list itself.
+  static const int _maxRounds = 6;
+
+  /// The rows stand where they should. The one that was held may be dropped by the very move that
+  /// put it there: it must not be searched for again.
+  bool _isHeld = false;
 
   @override
   void performLayout() {
@@ -70,13 +75,15 @@ class RenderSteadySliverList extends RenderSliverList {
     }
     if (geometry!.scrollOffsetCorrection case final correction?) {
       // The list moved its rows and says by how much, so for the user nothing has moved.
+      _rounds++;
       _shift(correction);
       return;
     }
-    final correction = _correction();
+    final correction = _rounds < _maxRounds ? _correction() : null;
     if (correction == null) {
       _remember();
     } else {
+      _rounds++;
       geometry = SliverGeometry(scrollOffsetCorrection: correction);
     }
   }
@@ -96,6 +103,7 @@ class RenderSteadySliverList extends RenderSliverList {
     for (final (row, edge) in _seen) {
       if (_isLaidOut(row)) return _hold(row, edge);
     }
+    if (_isHeld) return null;
     final target = _target;
     // Scrolled to another place: there is nothing to hold.
     if (target == null || (offset - _offset).abs() > constraints.viewportMainAxisExtent) {
@@ -103,7 +111,7 @@ class RenderSteadySliverList extends RenderSliverList {
     }
     final (index, edge) = target;
     final (first, last) = (firstChild, lastChild);
-    if (first == null || last == null || _steps == _maxSteps) return null;
+    if (first == null || last == null) return null;
     for (RenderBox? row = first; row != null; row = childAfter(row)) {
       if (indexOf(row) == index) return _hold(row, edge);
     }
@@ -114,7 +122,6 @@ class RenderSteadySliverList extends RenderSliverList {
     final least = constraints.viewportMainAxisExtent / 2;
     final way = math.max(rows.abs() * height, least) * rows.sign;
     final correction = way < -offset ? -offset : way;
-    _steps++;
     _shift(correction);
     return correction;
   }
@@ -130,13 +137,15 @@ class RenderSteadySliverList extends RenderSliverList {
       ..clear()
       ..add((row, _farEdge(row)));
     _offset = offset + correction;
+    _isHeld = true;
     return correction;
   }
 
   void _remember() {
     _seen.clear();
     _target = null;
-    _steps = 0;
+    _rounds = 0;
+    _isHeld = false;
     final near = _offset = constraints.scrollOffset;
     final far = near + constraints.remainingPaintExtent;
     for (var row = lastChild; row != null; row = childBefore(row)) {
