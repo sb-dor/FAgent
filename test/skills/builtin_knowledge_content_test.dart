@@ -308,6 +308,7 @@ void main() {
       'configuration': <String>[
         'Build-time values',
         'Flavors',
+        'Signing the Android release',
         'Versioning',
         'Changelog',
         'Secrets',
@@ -414,6 +415,9 @@ void main() {
         'Secrets',
         'Secrets in the project folder',
         'Obfuscation',
+        'Symbols of a release',
+        'The folder of the computer in a release',
+        'Questions of the App Store',
         'Network traffic',
         'Tokens',
         'Storing tokens',

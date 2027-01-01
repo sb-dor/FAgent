@@ -100,7 +100,8 @@ The files that are real secrets in a Flutter project:
 
 - `*.jks` / `*.keystore` (the Android signing key) and `android/key.properties` (its passwords):
   together they sign a build as you. Use Play App Signing, so Google holds the app signing key
-  and a lost upload key can be reset.
+  and a lost upload key can be reset. How to make and keep them: "Signing the Android release" in
+  `docs/rules/configuration.md`.
 - `serviceAccountKey.json` (Firebase Admin SDK): full access to Firestore and Storage, past every
   Security Rule. It belongs on a server, never in an app's project.
 - `AuthKey_*.p8` (App Store Connect API and APNs keys), `*.p12`, `*.mobileprovision`.
@@ -228,7 +229,7 @@ not call a release ready with a step skipped; say which one and why.
    names breaks only there (see "Obfuscation").
 6. **The build is a release build.** On Android, `flutter create` signs `release` with the debug key
    (`signingConfigs.getByName("debug")` in `android/app/build.gradle.kts`): replace it with your
-   own. No debug menu, test account, `http://` address or staging URL is left in it, and nothing
+   own ("Signing the Android release" in `docs/rules/configuration.md`). No debug menu, test account, `http://` address or staging URL is left in it, and nothing
    private is logged (see "Rules").
 7. **Dependencies are the locked ones**: `flutter pub get --enforce-lockfile`, and no advisory from
    `pub get` is left open (see "Dependencies").
@@ -244,6 +245,31 @@ build, is known.
 
 Never print a found secret into the chat, a log or a commit message: name the file, the line and the
 kind of key.
+
+### Questions of the App Store
+
+**The privacy manifest**, `ios/Runner/PrivacyInfo.xcprivacy`, says whether the app tracks its users,
+what it collects and why it uses certain system functions (file timestamps, free disk space, user
+defaults, time since boot, the active keyboards).
+
+- App Store Connect does not accept an app that uses one of these functions
+  [without a reason](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api),
+  nor one with an invalid manifest. The app's manifest answers for the app's own code; a library brings
+  its own, and the app cannot answer for it.
+- The file must be in the target "Runner": look for it in the built app, not only in the folder.
+  `plutil -lint build/ios/iphoneos/Runner.app/PrivacyInfo.xcprivacy`, and
+  `find build/ios/iphoneos/Runner.app -name PrivacyInfo.xcprivacy` shows those of the plugins.
+- Change it in the same pull request as the code when the app starts to collect or send something new
+  (crash reports and analytics included), or when a plugin with native code is added or upgraded. The
+  answers on the App Store page about privacy change with it.
+
+**Encryption.** App Store Connect asks about it at every upload, unless
+[`ITSAppUsesNonExemptEncryption`](https://developer.apple.com/documentation/bundleresources/information-property-list/itsappusesnonexemptencryption)
+in `ios/Runner/Info.plist` answers it: `NO` means no encryption, or only an exempt one, in the app and
+all its libraries. HTTPS through the system (`URLSession`) is usually exempt. Dart's own `HttpClient`,
+which `package:http` uses by default, brings its TLS along and does not use that of the system. The
+answer is a legal statement of the owner: list what the app contains, and do not add the key without
+their decision.
 
 ## Crash reports
 

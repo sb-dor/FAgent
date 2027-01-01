@@ -188,6 +188,83 @@ void validateBrandBuild() {
 }
 ```
 
+## Signing the Android release
+
+Android installs an update only over a build with the same signature, and Google Play refuses the debug
+key with which `flutter create` signs a release. Google Play has
+[two keys](https://developer.android.com/studio/publish/app-signing): the *upload key* is yours and
+signs what you send; the *app signing key*, as a rule made and held by Google, signs what the phones get.
+
+- A lost upload key can be reset in the Play Console. The app signing key can be exchanged for your own
+  only [before the first open test or production release](https://support.google.com/googleplay/android-developer/answer/9842756).
+- With Google's key, an APK you built yourself does not update the version from Google Play, nor the other
+  way round. For people outside the store take the signed universal APK from the Play Console ("Latest
+  releases and bundles", the bundle, "Downloads").
+- An app that is not in Google Play has only your key: when it is lost, nobody can update the app.
+
+**Make the key** once, outside the project. This is a step for the owner: `keytool` asks for the password
+itself, so it gets neither into the chat nor into the history of the shell. The name in `-dname` can be
+read in every APK. `keytool` comes with Android Studio (on a Mac in
+`/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/`).
+
+```bash
+mkdir -p ~/keys/shop && chmod 700 ~/keys/shop
+keytool -genkeypair -v -storetype PKCS12 -keystore ~/keys/shop/upload.jks \
+  -alias upload -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Shop"
+```
+
+**Describe it** in `android/key.properties`, which git ignores, or better outside the project, in
+`~/keys/shop/key.properties`, named by `ANDROID_KEY_PROPERTIES`. `storeFile` is a full path, without `~`;
+a PKCS12 file has one password for both:
+
+```properties
+storeFile=/full/path/to/upload.jks
+storePassword=<the password>
+keyAlias=upload
+keyPassword=<the same password>
+```
+
+**Use it** in `android/app/build.gradle.kts` (checked with Flutter 3.50.4):
+
+```kotlin
+import java.util.Properties
+
+val keyPropertiesFile =
+    System.getenv("ANDROID_KEY_PROPERTIES")?.let { file(it) } ?: rootProject.file("key.properties")
+val keyProperties = Properties()
+if (keyPropertiesFile.exists()) keyPropertiesFile.inputStream().use { keyProperties.load(it) }
+
+android {
+    signingConfigs {
+        create("release") {
+            storeFile = keyProperties.getProperty("storeFile")?.let { file(it) }
+            storePassword = keyProperties.getProperty("storePassword")
+            keyAlias = keyProperties.getProperty("keyAlias")
+            keyPassword = keyProperties.getProperty("keyPassword")
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.getByName("release")
+        }
+    }
+}
+```
+
+Without the key a release build stops with "Keystore file not set for signing config release"; a debug
+build needs none. Do not fall back to the debug key: such a build looks finished,
+and nobody can install it over the app they have.
+
+**Check the fingerprint**: the SHA-256 of the key and of the build are the same.
+
+```bash
+keytool -list -v -keystore ~/keys/shop/upload.jks -alias upload
+~/Library/Android/sdk/build-tools/<version>/apksigner verify --print-certs build/app/outputs/flutter-apk/app-release.apk
+```
+
+**Keep a copy** of the key in two places besides the computer, such as an encrypted drive and a password
+manager, with the password in the password manager. Not in git and not in a chat.
+
 ## Versioning
 
 `version: 1.4.2+1777062097` in `pubspec.yaml` is the version name (`1.4.2`, shown to users and in
@@ -202,10 +279,20 @@ the stores) and the build number (after the `+`). `flutter build --build-name=1.
 - **The build number: always larger than the last one**, across every build that may be
   installed, staging and beta included. The stores require it: Google Play rejects a
   `versionCode` it has seen, and App Store Connect one that is not higher for the same version.
+- **A number once given out is never used again**, also when a store refused the build or it was
+  withdrawn. Builds for several platforms from one commit share their number.
+- **A build that is given out gets a git tag** on its commit: `git tag v1.4.2+12`, then
+  `git push origin v1.4.2+12`. So a crash report leads to the code, and the used numbers can be seen with
+  `git tag -l 'v*'`.
+- **The version is written only in `pubspec.yaml`.** The Flutter tool gives it to the platforms and to
+  Dart (`appBuildName` and `appBuildNumber` of `package:flutter/services.dart`). Use digits and dots
+  only: iOS and macOS take no suffix such as `-beta`.
 - **Unix time works as the build number** (`--build-number=$(date +%s)`): it always grows, and no
   counter has to be stored anywhere. Its limits:
   - Android's `versionCode` may be at most 2,100,000,000, which Unix time reaches on 2036-07-18.
     With `--split-per-abi`, Flutter adds 1000, 2000 or 4000 per ABI, which still fits.
+    With small numbers an APK for all ABIs then no longer installs over a split one: do not give
+    out both kinds.
   - Windows keeps each part of a file version in 16 bits (at most 65535), so a ten-digit build
     number does not fit; MSIX packages have the same limit. A Windows build needs a small number:
     the CI run number, or the days since a fixed date.
@@ -384,6 +471,10 @@ flutter_launcher_icons:
   a full square without rounded corners or a shadow, which the store adds.
 - The sources in `assets/icon/` are not listed under `flutter: assets:`: nothing in the app reads
   them. Never edit the generated files: change the source and run the command again.
+- **After the command, look at `git diff ios/Runner.xcodeproj/project.pbxproj`.** The generator
+  (0.14.4) writes the icon's name into every `ASSETCATALOG` setting, also into
+  `ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS`, which takes `YES` or `NO`. Put that one
+  back to `YES`.
 - With flavors, one file per flavor: see "Flavors".
 
 ### Asset transformers

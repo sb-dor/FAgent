@@ -181,7 +181,7 @@ check-android-signing:
 	@if cat android/app/build.gradle* 2>/dev/null | sed -n '/release.*{/,/}/p' | \
 		grep -E '^[[:space:]]*signingConfig *=? *signingConfigs\.(debug|getByName\("debug"\))[[:space:]]*$$' > /dev/null; then \
 		echo 'android/app/build.gradle signs the release with the debug key.'; \
-		echo 'Use your own: https://docs.flutter.dev/deployment/android#sign-the-app'; exit 1; \
+		echo 'Use your own: docs/rules/configuration.md, "Signing the Android release"'; exit 1; \
 	fi
 
 .PHONY: check-release
