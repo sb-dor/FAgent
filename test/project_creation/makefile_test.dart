@@ -159,9 +159,8 @@ exit "${CHECK_EXIT:-0}"
         write('config/production.json', '{"API_BASE_URL": "https://api.shop.test"}');
         write('${app}build/app/outputs/mapping/release/mapping.txt', 'java names');
         final kept = Directory(p.join(root.path, 'home/symbols/shop/1.2.3+4'));
-        List<String> names() => <String>[
-          for (final entity in kept.listSync()) p.basename(entity.path),
-        ]..sort();
+        List<String> names() =>
+            <String>[for (final entity in kept.listSync()) p.basename(entity.path)]..sort();
 
         final run = make(const <String>['release']);
 
