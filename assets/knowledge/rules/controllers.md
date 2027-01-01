@@ -67,8 +67,10 @@ description: "StateController with one state recipe (idle, processing, successfu
   method (`addListener(_onCall)`) or the `listener` of `StateConsumer`, and react to a transition
   (`oldState`, `newState`), not to a state. See "Coordination rule".
 - A controller keeps no query or filter field. The widget passes the filter on every call.
-- Its private fields are what its constructor received (repositories, settings) and its stream
-  subscriptions; the data lives in the state. Each new state carries the data on, copied even when it did not change. New state and
+- Its private fields are what its constructor received (repositories, settings) and the handles of
+  work that is running: stream subscriptions, timers, the number of the run whose events still count, a
+  temporary file to delete at the end. Such a field is never shown on the screen and means nothing once
+  the work is over; the data lives in the state. Each new state carries the data on, copied even when it did not change. New state and
   model objects are cheap: the garbage collector is built for many short-lived objects, the same
   way every rebuild creates new widgets.
 - Its public surface is its methods (the calls in) and `state` (the state out): no public fields,

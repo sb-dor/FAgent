@@ -350,8 +350,10 @@ The bloc layer and everything below it (repositories, data providers, models) im
   one with `copyWith`.
 - A model's `copyWith` that must clear a nullable field takes a `ValueGetter`:
   `copyWith(city: () => null)`.
-- A bloc keeps no data in its own fields; its private fields are what its constructor received and
-  its subscriptions and timers.
+- A bloc keeps no data in its own fields. Its private fields are what its constructor received and
+  the handles of work that is running: subscriptions, timers, the number of the run whose events
+  still count, a temporary file to delete at the end. Such a field is never shown on the screen and
+  means nothing once the work is over. What the screen shows is in the state.
 
 ## Double taps
 
