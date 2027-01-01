@@ -166,6 +166,7 @@ void main() {
       'dependencies',
       'widgets',
       'testing',
+      'testing-tools',
       'navigation',
       'configuration',
       'dart',

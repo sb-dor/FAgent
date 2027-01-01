@@ -253,6 +253,7 @@ them compiles.
 | `analytics` | `packages/analytics`: one class per event, `IAnalyticsReporter` behind Firebase Analytics or the log, limits, consent, tests |
 | `security` | What an app cannot keep secret, the check before a release (keys, `.env`, git history, obfuscation), tokens, refresh and sign-out, OAuth with PKCE, biometrics |
 | `testing` | mocktail, fakes, data providers, widget tests, sharding, `fakeAsync` |
+| `testing-tools` | Which tool checks what: Patrol, Maestro, Playwright, `integration_test`, emulators by hand |
 | `isolates` | `Isolate.run`, typed workers, what can be sent, plugins and Android background work |
 | `tooling` | Dart scripts in `tool/`, CLIs, pub workspaces and Melos, CI with sharded tests and coverage |
 | `configuration` | `--dart-define`, flavors, versioning, the changelog, assets, fonts and icons |

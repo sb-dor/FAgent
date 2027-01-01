@@ -5,6 +5,9 @@ description: "Tests: mocks of interfaces with mocktail, fakes, data providers (H
 
 # Testing
 
+How to write Dart tests. Which tool checks what, and the tools outside of Dart tests (Patrol,
+Maestro, Playwright, emulators): `docs/rules/testing-tools.md`.
+
 ## Rules
 
 - Test what the user or the caller sees. Replace the dependencies of the class under test, never
@@ -437,7 +440,7 @@ What integration tests need besides the widget test API:
 - **System dialogs** (a permission, a notification prompt) are native: Dart code cannot tap them.
   Grant the permission before the run (`adb shell pm grant <package> android.permission.CAMERA`,
   `xcrun simctl privacy booted grant camera <bundle id>`), drive the dialog with a package that
-  automates the platform (`patrol`), or keep permissions behind an interface that most tests
+  automates the platform (`patrol`, see "Patrol" in `docs/rules/testing-tools.md`), or keep permissions behind an interface that most tests
   replace.
 - **Screenshots** of a widget against a stored image: `matchesGoldenFile` in a widget test
   (`alchemist` adds themes and platforms). To save images:

@@ -18,6 +18,7 @@ void main() {
         'rules/dependencies.md',
         'rules/widgets.md',
         'rules/testing.md',
+        'rules/testing-tools.md',
         'rules/navigation.md',
         'rules/configuration.md',
         'rules/dart.md',
