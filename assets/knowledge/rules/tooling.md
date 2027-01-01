@@ -112,8 +112,9 @@ What to leave out:
 ## Scripts of a new project
 
 - `scripts/analyze.bash`: `flutter analyze --no-pub`.
-- `scripts/format.bash`: `dart format` over `lib/` and `test/`, skipping generated files
-  (`*.*.dart`), with the line length from `analysis_options.yaml`.
+- `scripts/format.bash`: `dart format` over `lib/`, `test/`, `integration_test/`, `tool/` and
+  `packages/`, skipping generated files (`*.*.dart`), with the line length from
+  `analysis_options.yaml`.
 - `scripts/generate.bash`: `flutter pub get`, `flutter gen-l10n`, build_runner, then `dart format`.
 - `scripts/test.bash`: `flutter test --no-pub --coverage --file-reporter json:reports/tests.json`,
   passing on any extra arguments (`bash scripts/test.bash test/home/`).
