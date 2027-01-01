@@ -1,8 +1,10 @@
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter_code_agent/_core/database/database.dart';
+import 'package:flutter_code_agent/app_settings/widgets/app_settings_config_widget.dart';
 import 'package:flutter_code_agent/chat/widgets/chat_config_widget.dart';
 import 'package:flutter_code_agent/initialization/models/dependencies.dart';
 import 'package:flutter_code_agent/project_creation/controller/project_creation_controller.dart';
+import 'package:flutter_code_agent/project_creation/models/creation_step.dart';
 import 'package:flutter_code_agent/project_creation/widgets/add_member_dialog.dart';
 import 'package:flutter_code_agent/project_creation/widgets/new_project_dialog.dart';
 import 'package:flutter_code_agent/projects/models/project.dart';
@@ -113,6 +115,15 @@ void main() {
       })
       .then((count) => count!);
 
+  Future<String> chatAgent(WidgetTester tester, int projectId) => tester
+      .runAsync(() {
+        final database = dependencies.database;
+        return (database.select(
+          database.sessionsTable,
+        )..where((table) => table.projectId.equals(projectId))).getSingle();
+      })
+      .then((chat) => chat!.agentId);
+
   testWidgets('open project with chat starts a chat', (tester) async {
     await pumpShell(tester);
     final data = workspaceOf(tester).dataController..selectProject(otherProjectId);
@@ -137,6 +148,9 @@ void main() {
 
   testWidgets('with a board the request for it waits in the new chat, not sent', (tester) async {
     await pumpShell(tester);
+    AppSettingsConfigInhWidget.of(tester.element(find.byType(WorkspaceWidget))).controller
+        .update((settings) => settings.copyWith(defaultAgentId: 'codex'));
+    await settle(tester);
     await createProject(tester, openChat: true, board: true);
     const command =
         'claude mcp add --transport http --scope user notion https://mcp.notion.com/mcp';
@@ -152,10 +166,37 @@ void main() {
     }
 
     expect(composerText(tester), startsWith('Read docs/notion.md and docs/team.md'));
+    // The roles and the connection to Notion are those of Claude Code, whatever the default agent.
+    expect(await chatAgent(tester, createdProjectId), 'claude');
     final events = await tester.runAsync(
       () => dependencies.database.select(dependencies.database.sessionEventsTable).get(),
     );
     expect(events, isEmpty);
+    await disposeTestApp(tester, dependencies);
+  });
+
+  testWidgets('a failed first commit still tells how to connect Notion', (tester) async {
+    await pumpShell(tester);
+    memory.failAt = CreationStepKind.firstCommit;
+    await createProject(tester, openChat: true, board: true);
+
+    expect(find.text('claude mcp login notion'), findsOneWidget);
+    await disposeTestApp(tester, dependencies);
+  });
+
+  testWidgets('a creation that failed before the rules has no board to build', (tester) async {
+    await pumpShell(tester);
+    memory.failAt = CreationStepKind.analyze;
+    await createProject(tester, openChat: true, board: true);
+    expect(find.text('claude mcp login notion'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey<String>('creation-open-project')));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 5; i++) {
+      await settle(tester);
+    }
+
+    expect(composerText(tester), isEmpty);
     await disposeTestApp(tester, dependencies);
   });
 

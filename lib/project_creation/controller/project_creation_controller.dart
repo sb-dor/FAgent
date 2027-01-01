@@ -43,12 +43,14 @@ sealed class ProjectCreationState with _$ProjectCreationState {
 
   /// Creating the project of [request] (or adding [member]) failed with [error]; [steps] are the
   /// stages as they were. [projectId] is set if the project was already registered.
+  /// [creationNotes] are what the steps that were done left to the user.
   const factory ProjectCreationState.failed({
     NewProjectRequest? request,
     NewMemberRequest? member,
     required List<CreationStep> steps,
     required Object error,
     int? projectId,
+    @Default(<CreationNote>[]) List<CreationNote> creationNotes,
   }) = ProjectCreation$FailedState;
 }
 
@@ -121,11 +123,12 @@ final class ProjectCreationController extends StateController<ProjectCreationSta
       projectId: projectId,
       creationNotes: creationNotes,
     ),
-    failed: (steps, error, projectId) => ProjectCreationState.failed(
+    failed: (steps, error, projectId, creationNotes) => ProjectCreationState.failed(
       request: request,
       steps: steps,
       error: error,
       projectId: projectId,
+      creationNotes: creationNotes,
     ),
     register: () async {
       final project = await _projectOpening.open(request.path);
@@ -153,7 +156,7 @@ final class ProjectCreationController extends StateController<ProjectCreationSta
       notes: notes,
       creationNotes: creationNotes,
     ),
-    failed: (steps, error, projectId) =>
+    failed: (steps, error, projectId, creationNotes) =>
         ProjectCreationState.failed(member: request, steps: steps, error: error),
     afterSuccess: () async {
       try {
@@ -170,8 +173,8 @@ final class ProjectCreationController extends StateController<ProjectCreationSta
   ///
   /// [register] runs once the first step is done and the run was not interrupted, and returns the
   /// id of the registered project (only a created project registers). [afterSuccess] gives the
-  /// notes of a run that ended without error; `completed` also gets the notes of the last
-  /// snapshot.
+  /// notes of a run that ended without error; `completed` and `failed` also get the notes of the
+  /// last snapshot.
   void _run({
     required List<CreationStepKind> stepKinds,
     required Stream<CreationRun> Function() stream,
@@ -184,7 +187,12 @@ final class ProjectCreationController extends StateController<ProjectCreationSta
       List<CreationNote> creationNotes,
     )
     completed,
-    required ProjectCreationState Function(List<CreationStep> steps, Object error, int? projectId)
+    required ProjectCreationState Function(
+      List<CreationStep> steps,
+      Object error,
+      int? projectId,
+      List<CreationNote> creationNotes,
+    )
     failed,
     Future<int?> Function()? register,
     required Future<List<String>> Function() afterSuccess,
@@ -246,7 +254,7 @@ final class ProjectCreationController extends StateController<ProjectCreationSta
       setState(
         error == null
             ? completed(steps, projectId, notes, creationNotes)
-            : failed(steps, error, projectId),
+            : failed(steps, error, projectId, creationNotes),
       );
     }, error: (error, stackTrace) async => _failWith(error));
   }

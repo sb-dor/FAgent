@@ -57,20 +57,19 @@ class _CreationDialogState extends State<CreationDialog> {
   /// Closes the dialog as [_close] does and opens the created project [projectId].
   void _openProject(int projectId) {
     final workspace = WorkspaceConfigInhWidget.of(context);
-    final (request, steps) = switch (_creation.state) {
-      ProjectCreation$CompletedState(:final request, :final steps) ||
-      ProjectCreation$FailedState(:final request, :final steps) => (request, steps),
-      _ => (null, const <CreationStep>[]),
+    final (request, creationNotes) = switch (_creation.state) {
+      ProjectCreation$CompletedState(:final request, :final creationNotes) ||
+      ProjectCreation$FailedState(:final request, :final creationNotes) => (request, creationNotes),
+      _ => (null, const <CreationNote>[]),
     };
-    // The description of the board is written in the step of the rules.
-    final board =
-        (request?.notionBoard ?? false) &&
-        steps.any(
-          (step) => step.kind == CreationStepKind.rules && step.status == CreationStepStatus.done,
-        );
-    final draft = board ? Localization.of(context).newProjectNotionRequest : null;
+    final board = creationNotes.contains(CreationNote.connectNotion);
+    final boardRequest = board ? Localization.of(context).newProjectNotionRequest : null;
     _close();
-    workspace.openCreatedProject(projectId, openChat: request?.openChat ?? false, draft: draft);
+    workspace.openCreatedProject(
+      projectId,
+      openChat: request?.openChat ?? false,
+      boardRequest: boardRequest,
+    );
   }
 
   @override

@@ -87,9 +87,14 @@ class CreationProgress extends StatelessWidget {
         ],
         _ => const <String>[],
       };
-      final connectNotion =
-          state is ProjectCreation$CompletedState &&
-          state.creationNotes.contains(CreationNote.connectNotion);
+      // Also after a failure of a later step: the description of the board is already there.
+      final connectNotion = switch (state) {
+        ProjectCreation$CompletedState(:final creationNotes) ||
+        ProjectCreation$FailedState(
+          :final creationNotes,
+        ) => creationNotes.contains(CreationNote.connectNotion),
+        _ => false,
+      };
       final title = switch (state) {
         ProjectCreation$CompletedState() => localization.newProjectCreated(name),
         ProjectCreation$FailedState() => localization.newProjectFailed(name),

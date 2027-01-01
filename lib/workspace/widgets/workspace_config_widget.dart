@@ -945,11 +945,12 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
   /// (asking about unsaved work first); the new chat is selected when it is created.
   ///
   /// A [draft] is put into the composer of the new chat once it has opened. It is dropped when the
-  /// user opens another chat first, or when the chat cannot be created.
-  void createChat({int? projectId, String? draft}) {
+  /// user opens another chat first, or when the chat cannot be created. The chat is one of
+  /// [agentId], by default of the default agent.
+  void createChat({int? projectId, String? draft, String? agentId}) {
     final project = projectId ?? newChatProjectId;
     if (project == null) return;
-    final agentId = _agentForNewChat();
+    final agent = agentId ?? _agentForNewChat();
     dataController.whenMayLeave(() {
       dataController.selectProject(project);
       if (dataController.view != WorkspaceView.chat) dataController.backToChat();
@@ -957,7 +958,7 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
       if (sessionCreationController.state is! SessionCreation$InProgressState) {
         _draft.expect(draft);
       }
-      sessionCreationController.create(projectId: project, agentId: agentId);
+      sessionCreationController.create(projectId: project, agentId: agent);
     });
   }
 
@@ -971,11 +972,16 @@ class WorkspaceConfigWidgetState extends State<WorkspaceConfigWidget> {
 
   /// Opens the project that the New project wizard has just created: it becomes selected and the
   /// window leaves Skills or Settings for the chat view (asking about unsaved work first). With
-  /// [openChat] a new chat with the default agent is started there too, as [createChat] does, with
-  /// [draft] in its composer.
-  void openCreatedProject(int projectId, {required bool openChat, String? draft}) {
+  /// [openChat] a new chat with the default agent is started there too, as [createChat] does. A
+  /// [boardRequest] waits in its composer, and then the chat is one of Claude Code: the roles in
+  /// `.claude/agents` and the connection to Notion are its own.
+  void openCreatedProject(int projectId, {required bool openChat, String? boardRequest}) {
     if (openChat) {
-      createChat(projectId: projectId, draft: draft);
+      createChat(
+        projectId: projectId,
+        draft: boardRequest,
+        agentId: boardRequest == null ? null : AgentDefinition.claude.id,
+      );
       return;
     }
     dataController.whenMayLeave(() {
