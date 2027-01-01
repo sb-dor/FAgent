@@ -30,7 +30,7 @@ enum CreationStepKind {
   /// `flutter analyze`.
   analyze,
 
-  /// The app's rules: `docs/rules`, `AGENTS.md` and `CLAUDE.md`.
+  /// The app's rules: `docs/rules`, `AGENTS.md` and `CLAUDE.md`; the team of agents with them.
   rules,
 
   /// The first commit.
@@ -73,6 +73,10 @@ enum CreationNote {
   /// A Crashlytics project needs `flutterfire configure` to connect Firebase; until then its
   /// errors stay in the log.
   flutterfireConfigure,
+
+  /// The agents of a project with a Notion board need Claude Code connected to Notion, and the
+  /// board itself is still to be built.
+  connectNotion,
 }
 
 /// A snapshot of a creation: all its steps as of now, and the [notes] for the user so far.

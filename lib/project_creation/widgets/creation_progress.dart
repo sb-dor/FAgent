@@ -8,6 +8,7 @@ import 'package:flutter_code_agent/_core/localization/localization.dart';
 import 'package:flutter_code_agent/project_creation/controller/project_creation_controller.dart';
 import 'package:flutter_code_agent/project_creation/models/creation_step.dart';
 import 'package:flutter_code_agent/project_creation/widgets/new_project_header.dart';
+import 'package:flutter_code_agent/project_creation/widgets/notion_note.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// How many of the last output lines of a step are shown.
@@ -81,13 +82,14 @@ class CreationProgress extends StatelessWidget {
         ProjectCreation$CompletedState(:final notes, :final creationNotes) => <String>[
           if (member != null)
             for (final script in notes) localization.addMemberScriptsNote(script, member.relative),
-          for (final note in creationNotes)
-            switch (note) {
-              CreationNote.flutterfireConfigure => localization.newProjectFlutterfireNote,
-            },
+          if (creationNotes.contains(CreationNote.flutterfireConfigure))
+            localization.newProjectFlutterfireNote,
         ],
         _ => const <String>[],
       };
+      final connectNotion =
+          state is ProjectCreation$CompletedState &&
+          state.creationNotes.contains(CreationNote.connectNotion);
       final title = switch (state) {
         ProjectCreation$CompletedState() => localization.newProjectCreated(name),
         ProjectCreation$FailedState() => localization.newProjectFailed(name),
@@ -116,6 +118,7 @@ class CreationProgress extends StatelessWidget {
                             .copyWith(color: context.colors.muted),
                       ),
                     ),
+                  if (connectNotion) NotionNote(openChat: request?.openChat ?? false),
                   if (error != null && error is! CreationStepFailed)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),

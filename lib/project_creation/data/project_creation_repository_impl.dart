@@ -8,10 +8,12 @@ import 'package:flutter_code_agent/_core/pub_workspace/pub_workspace.dart';
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
 import 'package:flutter_code_agent/project_creation/data/application_id.dart';
 import 'package:flutter_code_agent/project_creation/data/project_creation_repository.dart';
+import 'package:flutter_code_agent/project_creation/data/project_team_files.dart';
 import 'package:flutter_code_agent/project_creation/data/project_template.dart';
 import 'package:flutter_code_agent/project_creation/models/creation_step.dart';
 import 'package:flutter_code_agent/project_creation/models/new_member_request.dart';
 import 'package:flutter_code_agent/project_creation/models/new_project_request.dart';
+import 'package:flutter_code_agent/project_rules/data/project_rules_files.dart';
 import 'package:flutter_code_agent/project_rules/data/state_management_rule.dart';
 import 'package:l/l.dart';
 import 'package:path/path.dart' as p;
@@ -566,6 +568,7 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
         for (final name in await _writeRules(root, without: run.request.rulesLeftOut)) {
           run.addLine(index, '✎ docs/rules/$name.md');
         }
+        await _writeTeam(run, index);
       case CreationStepKind.firstCommit:
         final git = _git();
         await _command(run, index, git, const <String>['add', '-A'], workingDirectory: root);
@@ -575,6 +578,35 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
           'Initial commit',
         ], workingDirectory: root);
     }
+  }
+
+  /// The team of agents of the request, and the description of its board: their files at the root of
+  /// the project, the section of `AGENTS.md` and the line of `CLAUDE.md`. Nothing without a team.
+  Future<void> _writeTeam(_Run run, int index) async {
+    final NewProjectRequest(team: roles, notionBoard: board, name: project) = run.request;
+    final files = teamFiles(roles: roles, board: board);
+    if (files.isEmpty) return;
+    for (final MapEntry(key: path, value: asset) in files.entries) {
+      run.checkLive();
+      final file = File(p.join(run.root, path));
+      await file.parent.create(recursive: true);
+      await file.writeAsString(
+        teamText(await _loadAsset(asset), roles: roles, board: board, project: project),
+      );
+      run.addLine(index, '✎ $path');
+    }
+    Future<void> update(String name, String Function(String? text) change) async {
+      final file = File(p.join(run.root, name));
+      await file.writeAsString(change(file.existsSync() ? await file.readAsString() : null));
+    }
+
+    final section = await _loadAsset(teamSectionAsset);
+    await update(
+      'AGENTS.md',
+      (text) => agentsMdWithTeam(text, section, roles: roles, board: board, project: project),
+    );
+    await update('CLAUDE.md', claudeMdWithAgents);
+    if (board) run.note(CreationNote.connectNotion);
   }
 
   /// The packages of the skeleton and their generated code: `pub add` in [appPath] (and, when the
@@ -1452,9 +1484,12 @@ final class _Run {
   /// Firebase Analytics need `flutterfire configure`. The step's done snapshot carries it.
   void noteReporter(CrashReporter reporter, {required AnalyticsService analytics}) {
     if (reporter == CrashReporter.crashlytics || analytics == AnalyticsService.firebase) {
-      notes = const <CreationNote>[CreationNote.flutterfireConfigure];
+      note(CreationNote.flutterfireConfigure);
     }
   }
+
+  /// Adds [value] to what the user is told to do next.
+  void note(CreationNote value) => notes = <CreationNote>[...notes, value];
 
   void update(int index, CreationStep Function(CreationStep step) change) {
     steps = List<CreationStep>.of(steps)..[index] = change(steps[index]);

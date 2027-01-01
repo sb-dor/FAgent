@@ -12,6 +12,7 @@ import 'package:flutter_code_agent/project_creation/data/project_template.dart';
 import 'package:flutter_code_agent/project_creation/models/creation_step.dart';
 import 'package:flutter_code_agent/project_creation/models/new_member_request.dart';
 import 'package:flutter_code_agent/project_creation/models/new_project_request.dart';
+import 'package:flutter_code_agent/project_creation/models/project_team.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
@@ -277,6 +278,8 @@ void main() {
     },
     CrashReporter crashReporter = CrashReporter.sentry,
     StateManagement stateManagement = StateManagement.control,
+    Set<TeamRole> team = const <TeamRole>{},
+    bool notionBoard = false,
   }) => NewProjectRequest(
     name: 'avera_booking',
     org: 'com.example',
@@ -287,6 +290,8 @@ void main() {
     gitInit: gitInit,
     crashReporter: crashReporter,
     stateManagement: stateManagement,
+    team: team,
+    notionBoard: notionBoard,
   );
 
   NewProjectRequest monorepo({
@@ -1275,6 +1280,67 @@ void main() {
         kinds.indexOf(CreationStepKind.rules),
         kinds.indexOf(CreationStepKind.firstCommit) - 1,
       );
+    });
+
+    group('a team of agents', () {
+      String read(String file) => File(p.join(path(), file)).readAsStringSync();
+      bool has(String file) => File(p.join(path(), file)).existsSync();
+
+      test('is written after the rules, before the first commit, and listed', () async {
+        bool? teamAtAdd;
+        script = (process) {
+          if (process.executable == git() && process.arguments.first == 'add') {
+            teamAtAdd = has('docs/team.md');
+          }
+          finish(process);
+        };
+
+        final runs = await build()
+            .create(request(team: const {TeamRole.developer, TeamRole.tester}))
+            .toList();
+
+        expect(teamAtAdd, isTrue);
+        expect(step(runs.last, CreationStepKind.rules).output, <String>[
+          '✎ docs/rules/a.md',
+          '✎ .claude/agents/developer.md',
+          '✎ .claude/agents/tester.md',
+          '✎ docs/team.md',
+        ]);
+        expect(read('.claude/agents/developer.md'), startsWith('---\nname: developer\n'));
+        expect(read('docs/team.md'), contains('avera_booking'));
+        expect(has('.claude/agents/code-reviewer.md'), isFalse);
+        expect(has('docs/notion.md'), isFalse);
+        expect(read('AGENTS.md'), contains('docs/team.md'));
+        expect(read('CLAUDE.md'), '@AGENTS.md\n');
+        expect(runs.last.notes, isEmpty);
+      });
+
+      test('with a board gets its description, and the user is told to connect Notion', () async {
+        final runs = await build()
+            .create(
+              request(
+                crashReporter: CrashReporter.crashlytics,
+                team: const {TeamRole.productOwner},
+                notionBoard: true,
+              ),
+            )
+            .toList();
+
+        expect(read('docs/notion.md'), contains('avera_booking'));
+        expect(read('AGENTS.md'), contains('docs/notion.md'));
+        expect(runs.last.notes, <CreationNote>[
+          CreationNote.flutterfireConfigure,
+          CreationNote.connectNotion,
+        ]);
+      });
+
+      test('without one nothing of it is there', () async {
+        await build().create(request()).toList();
+
+        expect(has('docs/team.md'), isFalse);
+        expect(has('docs/notion.md'), isFalse);
+        expect(Directory(p.join(path(), '.claude', 'agents')).existsSync(), isFalse);
+      });
     });
 
     test('a bloc project leaves out the controllers rule', () async {

@@ -174,10 +174,13 @@ final class MemoryProjectCreationRepository implements IProjectCreationRepositor
     return _play(
       creationStepsFor(request),
       request.name,
-      // As the real repository: the skeleton of a Crashlytics app leaves `flutterfire configure`.
-      notes: request.skeleton && request.crashReporter == CrashReporter.crashlytics
-          ? const <CreationNote>[CreationNote.flutterfireConfigure]
-          : const <CreationNote>[],
+      // As the real repository: the skeleton of a Crashlytics app leaves `flutterfire configure`,
+      // the description of a board leaves connecting Notion.
+      notes: <CreationStepKind, CreationNote>{
+        if (request.crashReporter == CrashReporter.crashlytics)
+          CreationStepKind.skeleton: CreationNote.flutterfireConfigure,
+        if (request.notionBoard) CreationStepKind.rules: CreationNote.connectNotion,
+      },
     );
   }
 
@@ -187,12 +190,12 @@ final class MemoryProjectCreationRepository implements IProjectCreationRepositor
     return _play(memberStepsFor(request), request.packageName);
   }
 
-  /// The made-up run of [kinds], printing [name] where a step names the project; [notes] come
-  /// once the skeleton step is done.
+  /// The made-up run of [kinds], printing [name] where a step names the project; each of the
+  /// [notes] comes once its step is done.
   Stream<CreationRun> _play(
     List<CreationStepKind> kinds,
     String name, {
-    List<CreationNote> notes = const <CreationNote>[],
+    Map<CreationStepKind, CreationNote> notes = const <CreationStepKind, CreationNote>{},
   }) {
     final controller = StreamController<CreationRun>();
     Timer? timer;
@@ -205,9 +208,9 @@ final class MemoryProjectCreationRepository implements IProjectCreationRepositor
         final snapshots = <CreationRun>[];
         void change(int index, CreationStep Function(CreationStep) apply) {
           steps = List<CreationStep>.of(steps)..[index] = apply(steps[index]);
-          if (steps[index].kind == CreationStepKind.skeleton &&
-              steps[index].status == CreationStepStatus.done) {
-            told = notes;
+          final note = notes[steps[index].kind];
+          if (note != null && steps[index].status == CreationStepStatus.done) {
+            told = <CreationNote>[...told, note];
           }
           snapshots.add(CreationRun(steps: steps, notes: told));
         }
