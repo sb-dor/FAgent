@@ -78,6 +78,11 @@ description: "Widget conventions: ListenableBuilder, super.key, what goes in a s
   alpha into the color or the image. See "Opacity and filters".
 - Decode an image at the size it is shown (`cacheWidth`, `ResizeImage`): a photo decoded at full
   size for a thumbnail holds megabytes. See "Image sizes".
+- A heading for a screen reader needs `Semantics(headingLevel: 1)` (1 to 6). `header: true` alone tells
+  Android nothing since Flutter 3.38 ([#175416](https://github.com/flutter/flutter/pull/175416)) and
+  iOS nothing since 3.47 ([#186916](https://github.com/flutter/flutter/pull/186916)), though the
+  documentation of `headingLevel` still says it is for the web only. An `AppBar` title is one
+  `header: true`; wrap it when people find their way by headings.
 - A control the design repeats is a component of the project's UI kit, not a Material widget
   restyled where it is used. See "Components".
 - No `flutter_hooks`: a `State` creates what it owns in `initState` and disposes it in `dispose`,
@@ -1789,6 +1794,12 @@ inserted and removed by hand. In this order:
      always shows it (checked), `hoverDelay`, `touchDelay`, `dismissDelay`, `positionDelegate`,
      `semanticsTooltip` for screen readers, and `RawTooltipState.ensureTooltipVisible()` to show it
      from code (checked).
+
+   An open `MenuAnchor` has no barrier, as a route has, so a screen reader goes on reading the page
+   under it (checked). Rebuild on `onOpen` and `onClose`, and put what is beside the anchor into
+   `ExcludeSemantics(excluding: menuController.isOpen, child: ...)` (checked). Do not exclude the anchor:
+   the menu is read as its child. Without the page there is no tap outside for a VoiceOver user, so give
+   the items `Semantics(onDismiss: menuController.close)`.
 2. **`OverlayPortal.overlayChildLayoutBuilder`** when the popup is placed from the anchor's size and
    position: below it, above it when there is no room, kept inside the window
    (`anchored_popup.dart`). The builder runs during layout and gets an `OverlayChildLayoutInfo`:
