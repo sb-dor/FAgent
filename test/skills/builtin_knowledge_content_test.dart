@@ -482,6 +482,12 @@ void main() {
     }
   });
 
+  test('a back gesture leaves a page only while nothing covers its navigator', () {
+    final navigation = rule('navigation');
+    expect(navigation, contains('Route<void> createRoute(BuildContext context) => _AppPageRoute'));
+    expect(navigation, contains('bool get isOnTop =>'));
+  });
+
   test('architecture.md describes a monorepo', () {
     final text = rule('architecture');
     for (final phrase in <String>[

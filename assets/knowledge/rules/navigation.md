@@ -174,6 +174,11 @@ in an `IndexedStack`:
   `false` in a child an `IndexedStack` does not show, and disables its back handling there.
   Checked: without that, one back press popped the hidden tabs as well, and a hidden tab with
   pages kept the back press when the visible tab was at its first page.
+- What is painted before the navigator beside it, such as a `NavigationRail` in a `Row`, is gone for
+  a screen reader: each page has a `ModalBarrier`, which drops the semantics of everything painted
+  earlier, up to the nearest semantics container (checked). Wrap the tab navigators in
+  `Semantics(container: true, explicitChildNodes: true, child: ...)`. A dialog on the root navigator
+  still hides the whole screen, as it should.
 
 ## Controlled stack
 
@@ -203,6 +208,18 @@ On Android the system back button reaches the root navigator of `MaterialApp`, n
 a `NavigatorObserver` passed to `observers` exposes the `NavigatorState` as `observer.navigator`
 (`null` before the first build). The same works for any imperative `Navigator`.
 
+Android's predictive back gesture takes another way: Flutter offers it to every mounted page, and
+each one that is not the first of its own navigator takes it, also under a dialog, a sheet or a
+page above the tabs, and in a tab that is not shown. Checked with plain `MaterialPage`s: the gesture
+closed the page under an open dialog and left the dialog, and it closed the pages of hidden tabs.
+So `AppPage.createRoute` returns a route whose `popGestureEnabled` also asks
+`AppNavigatorState.isOnTop`. When no page takes the gesture, Flutter treats it as the back button,
+and what is on top closes. A route you push on an inner navigator by hand has to ask the same.
+
+A widget test sends the gesture as Android does: `startBackGesture`, `updateBackGestureProgress`
+and `commitBackGesture` on the channel `flutter/backgesture` (`StandardMethodCodec`, arguments
+`touchOffset`, `progress`, `swipeEdge`).
+
 `MaterialApp.builder`'s `child` is the app's root navigator, and an app may return its own
 navigator there instead. Do not do that with `AppNavigator`. With no `home` or `routes`,
 `MaterialApp` builds no navigator of its own, the system back finds nothing to pop, and on Android
@@ -225,6 +242,8 @@ Whole files, one per block; put each where the layout above says and adjust the 
 // file: app_pages.dart
 import 'package:material_ui/material_ui.dart';
 
+import 'app_navigator.dart';
+
 /// Every screen of the app. Two pages are the same page when their keys are equal.
 sealed class AppPage extends MaterialPage<void> {
   const AppPage({
@@ -244,10 +263,37 @@ sealed class AppPage extends MaterialPage<void> {
   };
 
   @override
+  Route<void> createRoute(BuildContext context) => _AppPageRoute(this);
+
+  @override
   bool operator ==(Object other) => other is AppPage && other.key == key;
 
   @override
   int get hashCode => key.hashCode;
+}
+
+/// The route of a [MaterialPage], but a back gesture leaves the page only while nothing covers its
+/// navigator. Otherwise Flutter treats the gesture as the back button, which closes what is on top.
+final class _AppPageRoute extends PageRoute<void> with MaterialRouteTransitionMixin<void> {
+  _AppPageRoute(AppPage page) : super(settings: page, allowSnapshotting: page.allowSnapshotting);
+
+  AppPage get _page => settings as AppPage;
+
+  @override
+  Widget buildContent(BuildContext context) => _page.child;
+
+  @override
+  bool get maintainState => _page.maintainState;
+
+  @override
+  bool get fullscreenDialog => _page.fullscreenDialog;
+
+  @override
+  String get debugLabel => '${super.debugLabel}(${_page.name})';
+
+  @override
+  bool get popGestureEnabled =>
+      super.popGestureEnabled && (AppNavigator.maybeOf(navigator!.context)?.isOnTop ?? true);
 }
 
 /// The first screen.
@@ -395,6 +441,12 @@ class AppNavigatorState extends State<AppNavigator> {
   /// The stack on screen.
   AppNavigationState get state => _state;
 
+  /// Whether nothing covers this navigator: no dialog, sheet or page above it, and no other tab.
+  /// For event handlers, not for `build`.
+  bool get isOnTop =>
+      _isOnTop && (context.findAncestorStateOfType<AppNavigatorState>()?.isOnTop ?? true);
+  bool _isOnTop = true;
+
   @override
   void initState() {
     super.initState();
@@ -493,6 +545,7 @@ class AppNavigatorState extends State<AppNavigator> {
     // `false` in a tab an IndexedStack does not show: that stack neither takes the system back
     // nor tells the navigators above whether it can pop.
     final visible = Visibility.of(context);
+    _isOnTop = visible && (ModalRoute.isCurrentOf(context) ?? true);
     return NotificationListener<NavigationNotification>(
       onNotification: (_) => !visible,
       child: NavigatorPopHandler<Object?>(
