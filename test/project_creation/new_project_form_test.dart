@@ -13,8 +13,10 @@ import 'package:flutter_code_agent/initialization/models/dependencies.dart';
 import 'package:flutter_code_agent/project_creation/data/project_creation_repository.dart';
 import 'package:flutter_code_agent/project_creation/models/creation_step.dart';
 import 'package:flutter_code_agent/project_creation/models/new_project_request.dart';
+import 'package:flutter_code_agent/project_creation/models/project_team.dart';
 import 'package:flutter_code_agent/project_creation/widgets/creation_fields.dart';
 import 'package:flutter_code_agent/project_creation/widgets/new_project_dialog.dart';
+import 'package:flutter_code_agent/project_creation/widgets/option_chip.dart';
 import 'package:flutter_code_agent/workspace/widgets/controllers/workspace_data_controller.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_config_widget.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -867,6 +869,121 @@ void main() {
       expect(analyticsOption(label), findsOneWidget, reason: label);
     }
     await disposeTestApp(tester, dependencies);
+  });
+
+  group('the team', () {
+    const team = ValueKey<String>('new-project-team');
+    const board = ValueKey<String>('new-project-board');
+
+    Finder roleChip(TeamRole role) => find.byKey(ValueKey<String>('role-${role.fileName}'));
+
+    OptionChip chip(WidgetTester tester, TeamRole role) => tester.widget(roleChip(role));
+
+    Future<void> tap(WidgetTester tester, Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    Future<NewProjectRequest> create(WidgetTester tester) async {
+      await tester.tap(createButton());
+      await tester.pumpAndSettle();
+      return memory.requests.single;
+    }
+
+    testWidgets('nothing of it unless it is asked for', (tester) async {
+      await openDialog(tester);
+      await typeName(tester, 'avera_booking');
+
+      expect(checked(tester, 'new-project-team'), isFalse);
+      expect(checked(tester, 'new-project-board'), isFalse);
+      expect(roleChip(TeamRole.developer), findsNothing);
+      final request = await create(tester);
+      expect(request.team, isEmpty);
+      expect(request.notionBoard, isFalse);
+      await disposeTestApp(tester, dependencies);
+    });
+
+    testWidgets('comes with three roles; the two of the board are seen but off', (tester) async {
+      await openDialog(tester);
+      await typeName(tester, 'avera_booking');
+      await tap(tester, find.byKey(team));
+
+      for (final role in TeamRole.values) {
+        expect(chip(tester, role).selected, !role.needsBoard, reason: role.name);
+        expect(chip(tester, role).enabled, !role.needsBoard, reason: role.name);
+      }
+      expect(find.textContaining('come with the board in Notion'), findsOneWidget);
+      await tap(tester, roleChip(TeamRole.tester));
+      await tap(tester, roleChip(TeamRole.designer));
+
+      final request = await create(tester);
+      expect(request.team, <TeamRole>{TeamRole.developer, TeamRole.codeReviewer});
+      expect(request.notionBoard, isFalse);
+      await disposeTestApp(tester, dependencies);
+    });
+
+    testWidgets('the board brings everybody, and the product owner stays', (tester) async {
+      await openDialog(tester);
+      await typeName(tester, 'avera_booking');
+      await tap(tester, find.byKey(board));
+
+      for (final role in TeamRole.values) {
+        expect(chip(tester, role).selected, isTrue, reason: role.name);
+        expect(chip(tester, role).enabled, role != TeamRole.productOwner, reason: role.name);
+      }
+      await tap(tester, find.byKey(team));
+      await tap(tester, roleChip(TeamRole.productOwner));
+      await tap(tester, roleChip(TeamRole.designer));
+      expect(checked(tester, 'new-project-team'), isTrue);
+
+      final request = await create(tester);
+      expect(request.team, TeamRole.values.toSet()..remove(TeamRole.designer));
+      expect(request.notionBoard, isTrue);
+      await disposeTestApp(tester, dependencies);
+    });
+
+    testWidgets('without the board again it is as it was', (tester) async {
+      await openDialog(tester);
+      await typeName(tester, 'avera_booking');
+      await tap(tester, find.byKey(team));
+      await tap(tester, roleChip(TeamRole.tester));
+      await tap(tester, find.byKey(board));
+      await tap(tester, find.byKey(board));
+
+      final request = await create(tester);
+      expect(request.team, <TeamRole>{TeamRole.developer, TeamRole.codeReviewer});
+      await disposeTestApp(tester, dependencies);
+    });
+
+    testWidgets('only an app has it, also when it was chosen before the type', (tester) async {
+      await openDialog(tester);
+      await typeName(tester, 'avera_booking');
+      await tap(tester, find.byKey(board));
+      await tap(tester, find.byKey(const ValueKey<String>('type-package')));
+
+      expect(find.byKey(team), findsNothing);
+      expect(find.byKey(board), findsNothing);
+      final request = await create(tester);
+      expect(request.team, isEmpty);
+      expect(request.notionBoard, isFalse);
+      await disposeTestApp(tester, dependencies);
+    });
+
+    for (final locale in const <Locale>[Locale('en'), Locale('ru')]) {
+      testWidgets('fits a small window in ${locale.languageCode}', (tester) async {
+        await openDialog(tester, locale: locale, size: const Size(900, 600));
+        await tap(tester, find.byKey(board));
+
+        expect(
+          find.text(locale.languageCode == 'ru' ? 'Команда агентов' : 'Team of agents'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+        await disposeTestApp(tester, dependencies);
+      });
+    }
   });
 
   testWidgets('monorepo shows the first app fields', (tester) async {

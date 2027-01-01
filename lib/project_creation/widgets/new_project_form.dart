@@ -13,9 +13,11 @@ import 'package:flutter_code_agent/project_creation/data/project_creation_reposi
 import 'package:flutter_code_agent/project_creation/models/creation_step.dart';
 import 'package:flutter_code_agent/project_creation/models/new_project_request.dart';
 import 'package:flutter_code_agent/project_creation/models/package_name.dart';
+import 'package:flutter_code_agent/project_creation/models/project_team.dart';
 import 'package:flutter_code_agent/project_creation/widgets/creation_fields.dart';
 import 'package:flutter_code_agent/project_creation/widgets/option_chip.dart';
 import 'package:flutter_code_agent/project_creation/widgets/platform_chips.dart';
+import 'package:flutter_code_agent/project_creation/widgets/team_field.dart';
 import 'package:flutter_code_agent/workspace/widgets/controllers/workspace_data_controller.dart';
 import 'package:flutter_code_agent/workspace/widgets/workspace_config_widget.dart';
 import 'package:l/l.dart';
@@ -23,11 +25,12 @@ import 'package:material_ui/material_ui.dart';
 
 /// {@template new_project_form}
 /// What the New project dialog asks: the project type, the package name, the application ID (the
-/// organization for a type other than an app), the folder, the platforms, the template, the crash reporter and two switches, and below them the
-/// Flutter version with Cancel and Create.
+/// organization for a type other than an app), the folder, the platforms, the template, the crash
+/// reporter, the team of agents with its board and two switches, and below them the Flutter version
+/// with Cancel and Create.
 ///
 /// The type comes first, as in `flutter create --template`: the platforms show only for an app and
-/// a plugin, the template only for an app, and the crash reporter only for the feature-first
+/// a plugin, the template and the team only for an app, and the crash reporter only for the feature-first
 /// architecture.
 ///
 /// The name is checked as `flutter create` does; "Create" is on only when everything is fine: the
@@ -71,6 +74,7 @@ class _NewProjectFormState extends State<NewProjectForm> {
   CrashReporter _crashReporter = CrashReporter.sentry;
   AnalyticsService _analytics = AnalyticsService.logOnly;
   StateManagement _stateManagement = StateManagement.control;
+  TeamChoice _team = const TeamChoice();
   bool _gitInit = true;
   bool _openChat = true;
 
@@ -278,6 +282,8 @@ class _NewProjectFormState extends State<NewProjectForm> {
         crashReporter: _crashReporter,
         analytics: _analytics,
         stateManagement: _stateManagement,
+        team: _isApp ? _team.roles : const <TeamRole>{},
+        notionBoard: _isApp && _team.board,
       ),
     );
   }
@@ -410,18 +416,22 @@ class _NewProjectFormState extends State<NewProjectForm> {
           ],
         ],
         if (_type.hasStateManagement) ...<Widget>[gap, _stateManagementField(context)],
+        if (_isApp) ...<Widget>[
+          gap,
+          TeamField(choice: _team, onChanged: (choice) => setState(() => _team = choice)),
+        ],
         gap,
         Wrap(
           spacing: 18,
           runSpacing: 4,
           children: <Widget>[
-            _Switch(
+            CreationSwitch(
               key: const ValueKey<String>('new-project-git'),
               label: localization.newProjectGitInit,
               value: _gitInit,
               onChanged: (value) => setState(() => _gitInit = value),
             ),
-            _Switch(
+            CreationSwitch(
               key: const ValueKey<String>('new-project-chat'),
               label: localization.newProjectOpenChat,
               value: _openChat,
@@ -847,44 +857,6 @@ class _NewProjectFormState extends State<NewProjectForm> {
           child: Text(localization.newProjectCreate),
         ),
       ],
-    );
-  }
-}
-
-/// A checkbox with a label.
-class _Switch extends StatelessWidget {
-  const _Switch({required this.label, required this.value, required this.onChanged, super.key});
-
-  final String label;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return InkWell(
-      borderRadius: BorderRadius.circular(AppRadius.small),
-      onTap: () => onChanged(!value),
-      child: Padding(
-        padding: const EdgeInsets.only(right: 4),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Checkbox(
-              value: value,
-              visualDensity: VisualDensity.compact,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              onChanged: (value) => onChanged(value ?? false),
-            ),
-            Flexible(
-              child: Text(
-                label,
-                style: Theme.of(context).textTheme.bodySmall!.copyWith(color: colors.text),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

@@ -181,3 +181,48 @@ class CreationTemplateCard extends StatelessWidget {
     );
   }
 }
+
+/// A checkbox with a label; without [onChanged] it cannot be changed.
+class CreationSwitch extends StatelessWidget {
+  const CreationSwitch({
+    required this.label,
+    required this.value,
+    required this.onChanged,
+    super.key,
+  });
+
+  final String label;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final onChanged = this.onChanged;
+    return InkWell(
+      borderRadius: BorderRadius.circular(AppRadius.small),
+      onTap: onChanged == null ? null : () => onChanged(!value),
+      child: Padding(
+        padding: const EdgeInsets.only(right: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Checkbox(
+              value: value,
+              visualDensity: VisualDensity.compact,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              onChanged: onChanged == null ? null : (value) => onChanged(value ?? false),
+            ),
+            Flexible(
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.bodySmall!
+                    .copyWith(color: onChanged == null ? colors.muted : colors.text),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
