@@ -256,7 +256,7 @@ void main() {
     );
     await change(tester, () async {
       final copy = await addCopy();
-      inCopy = await addChat(copy, 'cart chat', at: DateTime(2027));
+      inCopy = await addChat(copy, 'cart chat', at: DateTime(2100));
     });
     await settle(tester);
 
@@ -433,7 +433,7 @@ void main() {
     late int copy;
     await change(tester, () async {
       copy = await addCopy();
-      inCopy = await addChat(copy, 'cart chat', at: DateTime(2027));
+      inCopy = await addChat(copy, 'cart chat', at: DateTime(2100));
       await database
           .into(database.projectsTable)
           .insert(ProjectsTableCompanion.insert(path: '/q', name: 'beta'));
