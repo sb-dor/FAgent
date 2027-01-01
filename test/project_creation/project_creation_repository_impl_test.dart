@@ -297,6 +297,7 @@ void main() {
   NewProjectRequest monorepo({
     NewProjectTemplate template = NewProjectTemplate.architecture,
     bool gitInit = false,
+    Set<TeamRole> team = const <TeamRole>{},
   }) => NewProjectRequest(
     name: 'shop',
     org: 'com.example',
@@ -304,6 +305,7 @@ void main() {
     template: template,
     gitInit: gitInit,
     structure: ProjectStructure.monorepo,
+    team: team,
   );
 
   String path() => p.join(parent.path, 'avera_booking');
@@ -1332,6 +1334,23 @@ void main() {
           CreationNote.flutterfireConfigure,
           CreationNote.connectNotion,
         ]);
+      });
+
+      test('of a monorepo stands at the root of the workspace', () async {
+        await build()
+            .create(
+              monorepo(template: NewProjectTemplate.plain, team: const {TeamRole.codeReviewer}),
+            )
+            .toList();
+
+        final root = p.join(parent.path, 'shop');
+        for (final file in <String>['.claude/agents/code-reviewer.md', 'docs/team.md']) {
+          expect(File(p.join(root, file)).existsSync(), isTrue, reason: file);
+        }
+        final found = Directory(root)
+            .listSync(recursive: true)
+            .where((entry) => p.basename(entry.path) == 'team.md');
+        expect(found, hasLength(1));
       });
 
       test('without one nothing of it is there', () async {
