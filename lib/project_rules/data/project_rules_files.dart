@@ -36,17 +36,31 @@ String agentsMdWithRules(String? existing, List<ProjectRule> rules) {
     rulesSectionEnd,
     '',
   ].join(lineBreak);
+  return agentsMdWithSection(existing, section, start: rulesSectionStart, end: rulesSectionEnd);
+}
+
+/// [existing] `AGENTS.md` (`null`: there is none) with [section], which goes from its [start] line to
+/// its [end] line and ends with a line break: it replaces the one that is there, or comes after
+/// the text, which stays as it was. The file's own line break is kept.
+String agentsMdWithSection(
+  String? existing,
+  String section, {
+  required String start,
+  required String end,
+}) {
   if (existing == null || existing.isEmpty) return section;
-  final start = existing.indexOf(rulesSectionStart);
-  final end = existing.indexOf(rulesSectionEnd);
-  if (start >= 0 && end > start) {
-    var after = end + rulesSectionEnd.length;
+  final lineBreak = existing.contains('\r\n') ? '\r\n' : '\n';
+  final text = section.replaceAll(RegExp(r'\r?\n'), lineBreak);
+  final from = existing.indexOf(start);
+  final to = existing.indexOf(end);
+  if (from >= 0 && to > from) {
+    var after = to + end.length;
     if (existing.startsWith(lineBreak, after)) after += lineBreak.length;
-    return existing.replaceRange(start, after, section);
+    return existing.replaceRange(from, after, text);
   }
   // One empty line between the file's own text and the section.
-  final text = existing.endsWith(lineBreak) ? existing : '$existing$lineBreak';
-  return '$text$lineBreak$section';
+  final before = existing.endsWith(lineBreak) ? existing : '$existing$lineBreak';
+  return '$before$lineBreak$text';
 }
 
 final RegExp _agentsImport = RegExp(r'^\s*@(\./)?AGENTS\.md\s*$', multiLine: true);

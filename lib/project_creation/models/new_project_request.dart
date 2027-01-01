@@ -1,4 +1,5 @@
 import 'package:flutter_code_agent/app_settings/models/app_settings.dart';
+import 'package:flutter_code_agent/project_creation/models/project_team.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:path/path.dart' as p;
 
@@ -177,6 +178,13 @@ abstract class NewProjectRequest with _$NewProjectRequest {
     /// The state management package: decides the rule the project gets and, with the skeleton,
     /// its observer and packages. Only a [type] that [FlutterProjectType.hasStateManagement] uses it.
     @Default(StateManagement.control) StateManagement stateManagement,
+
+    /// The roles of the team of agents the project gets (`.claude/agents`); none: no team.
+    @Default(<TeamRole>{}) Set<TeamRole> team,
+
+    /// Whether the project gets the description of a Notion board (`docs/notion.md`), and its
+    /// [team] works there.
+    @Default(false) bool notionBoard,
   }) = _NewProjectRequest;
 
   const NewProjectRequest._();
