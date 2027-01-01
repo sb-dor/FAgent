@@ -289,6 +289,16 @@ the same every time:
 - `docs/rules/`, `AGENTS.md` and `CLAUDE.md`, so any agent reads the rules;
 - the newest version of every dependency at the moment of creation, `git init` and a first commit.
 
+Two switches add a team to an app:
+
+- **Team of agents**: a developer, a code reviewer and a tester for Claude Code in `.claude/agents/`,
+  each of them optional, and `docs/team.md` with the path of a task from the request to `main`.
+- **Board in Notion**: a product owner and a designer join, and the agents work with cards: they read
+  the task there, write into its discussion and move its status. `docs/notion.md` describes the
+  board. The wizard shows how to connect Claude Code to Notion, and the request to build the board
+  waits in the new chat until you send it. The names on the board are Russian. The steps have not
+  been run as a whole yet, so expect the agent to correct some of them.
+
 ### Settings
 
 ![Settings: the agents](docs/images/settings.png)
