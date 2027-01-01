@@ -196,6 +196,12 @@ A repository returns it as is, and the controller or bloc listens with `await fo
   `null`. On either, every request still waiting fails (checked: an unawaited error in the handler
   ends the worker and fails the waiting request with a `RemoteError`). `Isolate.spawn` defaults to
   `errorsAreFatal: true`.
+- **A worker does not end with its owner.** An isolate from `Isolate.spawn` runs on when the one that
+  started it ends (checked). On Android the engine can be destroyed while the process stays, and then no
+  `dispose` or `close` runs in Dart. A worker that holds something expensive (native memory, an open
+  database) listens for that end: the owner passes `Isolate.current.controlPort`, and the worker calls
+  `Isolate(port).addOnExitListener(ownerGone.sendPort)`, releases what it holds and ends (checked). The
+  example below leaves this out.
 - **An open `ReceivePort` keeps its isolate alive** until it is closed (`RawReceivePort` doc). The
   worker stops by closing its command port when it receives the stop message; the owner's ports,
   left open, keep the owner's isolate alive too (a script that never exits).
