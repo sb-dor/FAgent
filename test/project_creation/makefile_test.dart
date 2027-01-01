@@ -63,6 +63,7 @@ exit "${CHECK_EXIT:-0}"
           environment: <String, String>{
             'PATH': '${p.join(root.path, 'bin')}:${Platform.environment['PATH']}',
             'LOG': log.path,
+            'HOME': p.join(root.path, 'home'),
             ...environment,
           },
         );
@@ -152,6 +153,43 @@ exit "${CHECK_EXIT:-0}"
         expect(exists('build/release/1.2.3+4/shop.ipa'), isTrue);
         expect(exists('build/release/1.2.3+4/symbols/android/app.symbols'), isTrue);
         expect(exists('build/release/1.2.3+4/symbols/ios/app.symbols'), isTrue);
+      });
+
+      test('release keeps the symbols outside the project, those of an older build too', () {
+        write('config/production.json', '{"API_BASE_URL": "https://api.shop.test"}');
+        write('${app}build/app/outputs/mapping/release/mapping.txt', 'java names');
+        final kept = Directory(p.join(root.path, 'home/symbols/shop/1.2.3+4'));
+        List<String> names() => <String>[
+          for (final entity in kept.listSync()) p.basename(entity.path),
+        ]..sort();
+
+        final run = make(const <String>['release']);
+
+        expect(run.exitCode, 0, reason: run.output);
+        expect(run.output, contains(p.join(kept.path, 'android')));
+        expect(names(), <String>['android', 'ios']);
+        for (final file in const <String>[
+          'android/app.symbols',
+          'android/mapping.txt',
+          'android/build.txt',
+          'ios/app.symbols',
+        ]) {
+          expect(File(p.join(kept.path, file)).existsSync(), isTrue, reason: file);
+        }
+
+        make(const <String>['release-android']);
+
+        expect(names(), <Object>['android', startsWith('android-20'), 'ios']);
+      });
+
+      test('SYMBOLS_DIR names another folder for the symbols', () {
+        write('config/production.json', '{"API_BASE_URL": "https://api.shop.test"}');
+        final folder = p.join(root.path, 'my keys');
+
+        final run = make(<String>['release-ios', 'SYMBOLS_DIR=$folder']);
+
+        expect(run.exitCode, 0, reason: run.output);
+        expect(File(p.join(folder, 'shop/1.2.3+4/ios/app.symbols')).existsSync(), isTrue);
       });
 
       test('release stops without a filled config', () {

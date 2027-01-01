@@ -137,8 +137,8 @@ ones, and writes the mapping to `build/symbols`.
   type's name as a key, a log tag that must stay readable, or JSON; store an enum by `.name` and
   read it back with `values.asNameMap()` (see `preferences_entry.dart` in
   `docs/rules/repositories.md`).
-- Stack traces from users are unreadable without the symbols. Keep `build/symbols` of every
-  release (outside git, with the build's version) and upload them to the crash reporter: Sentry
+- Stack traces from users are unreadable without the symbols of that very build. Keep those of every
+  release (see "Symbols of a release") and upload them to the crash reporter: Sentry
   with `sentry_dart_plugin`, Crashlytics with `firebase crashlytics:symbols:upload`. A trace by
   hand: `flutter symbolize -i trace.txt -d build/symbols/app.android-arm64.symbols`.
   When it answers "Cannot locate isolate instructions section in snapshot"
@@ -150,6 +150,40 @@ ones, and writes the mapping to `build/symbols`.
   files, classes and functions, and `flutter build web` writes it into `build/web`, the folder
   that is deployed. Move it out first; `make build-web` of a new project moves it to
   `build/debug-info/web`.
+
+### Symbols of a release
+
+`make release` leaves a copy of what reads the crash reports of the build outside the project, where
+`make clean`, the next build and the removal of a git worktree do not reach it:
+
+```text
+~/symbols/<app>/1.4.0+12/android/   build.txt, app.android-arm64.symbols, mapping.txt, ...
+~/symbols/<app>/1.4.0+12/ios/       build.txt, app.ios-arm64.symbols, dSYMs/
+```
+
+- **Never in git**, a private repository included: the symbols undo the obfuscation for everyone who
+  gets a copy, and the history keeps every file for good. The folder is on one computer: copy it where
+  the signing key has its copy. `SYMBOLS_DIR=/full/path make release` uses another folder.
+- `build.txt` names the version and the commit, with `-dirty` when something was not committed: then
+  the lines of a trace may not match any commit.
+- **No build replaces the symbols of another.** A second build with the same number moves the older
+  folder aside (`android-20270101-153000`). The symbols of another build give a wrong trace without a
+  warning, so give out one build per number (see "Versioning" in `docs/rules/configuration.md`).
+- `mapping.txt` reads Java and Kotlin stacks (`retrace mapping.txt trace.txt`, from the Android
+  command-line tools), the `dSYMs` the native crash reports of Apple, and the `.symbols` files the
+  Dart ones. An App Bundle carries `mapping.txt` to Google Play by itself.
+- The other builds (`make build-apk`, `build-macos`, ...) leave their symbols in `build/debug-info`
+  only. When you give such a build to someone, copy that folder too.
+
+### The folder of the computer in a release
+
+A release names a folder of the computer it was built on. Flutter passes the address of
+`.dart_tool/flutter_build/dart_plugin_registrant.dart` to the app, and that file is in no package, so
+the address is the full path with the name of the computer's user (`/Users/anna/...`). It is a string,
+so `--obfuscate` leaves it, and `strings libapp.so` shows it. Flutter 3.50 has no option against it.
+
+It opens nothing, so most apps can live with it. When the name must not get out, build in CI or under
+a neutral path (`/opt/build/app`).
 
 ## Before a release
 
@@ -189,7 +223,7 @@ not call a release ready with a step skipped; say which one and why.
    (Google Maps), restrict it to the app's package name and signing certificate, bundle id or
    domain and to the APIs it needs, and set a quota and a budget alert.
 5. **Obfuscation is on** for Android, iOS and desktop, and the symbols of this very build
-   (`build/debug-info`, or `build/release/<version>/symbols` after `make release`) are stored or
+   (`build/debug-info`, or `~/symbols/<app>/<version>` after `make release`) are stored or
    uploaded with its version. The app was opened once as a release build: code that depends on type
    names breaks only there (see "Obfuscation").
 6. **The build is a release build.** On Android, `flutter create` signs `release` with the debug key

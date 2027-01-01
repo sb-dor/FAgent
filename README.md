@@ -284,7 +284,8 @@ the same every time:
 - `make check-release`, which looks for keys and `.env` files in the project, its git history and
   the finished builds, and for builds without obfuscation or signed with the debug key;
 - `make release`, which builds the App Bundle and the IPA from `config/production.json`, runs that
-  check on them and collects them with their symbols in `build/release/<version>/`;
+  check on them and collects them with their symbols in `build/release/<version>/`,
+  and keeps a copy of the symbols in `~/symbols/`, where `make clean` does not reach it;
 - `docs/rules/`, `AGENTS.md` and `CLAUDE.md`, so any agent reads the rules;
 - the newest version of every dependency at the moment of creation, `git init` and a first commit.
 

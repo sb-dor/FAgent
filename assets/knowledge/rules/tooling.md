@@ -61,8 +61,9 @@ machine and in CI. New projects start with one:
   IPA, which needs a Mac and a team in Xcode). Each one stops before the build when
   `config/production.json` is missing or has an empty value, and `release-android` also when Gradle
   signs the release with the debug key; then it builds, runs the release check on that build, and puts it with its
-  symbols into `build/release/<version>/`. `make clean` removes that folder: store the symbols of
-  what you shipped elsewhere.
+  symbols into `build/release/<version>/`. `make clean` empties `build/`, so a copy of the symbols
+  goes to `~/symbols/<app>/<version>/<platform>/`, or to the folder in `SYMBOLS_DIR` (see "Symbols of a
+  release" in `docs/rules/security.md`).
 - The release builds (`build-apk`, `build-appbundle`, `build-ipa`, `build-macos`,
   `build-windows`, `build-linux`) use `--obfuscate --split-debug-info=build/debug-info`; the web
   build uses `--source-maps`, since the web has no `--obfuscate`, and moves them to
@@ -83,8 +84,8 @@ machine and in CI. New projects start with one:
 Add these when the project has what they need, not before:
 
 - **Several brands (flavors)**, see "Flavors" in `docs/rules/configuration.md`: a `FLAVOR` variable
-  that goes to `--flavor`, to the config (`config/$(FLAVOR)/$(ENV).json`) and to `STORE_DIR`, so
-  one brand's build does not overwrite another's. The bundle is then in
+  that goes to `--flavor`, to the config (`config/$(FLAVOR)/$(ENV).json`) and to `STORE_DIR`
+  and `NAME`, so one brand's build and symbols do not replace another's. The bundle is then in
   `build/app/outputs/bundle/$(FLAVOR)Release/app-$(FLAVOR)-release.aab`. Stop on an unknown name
   with `$(error ...)`. One target for every brand is a loop that stops at the first failure:
   `@for flavor in acme globex; do $(MAKE) release FLAVOR=$$flavor || exit 1; done`.

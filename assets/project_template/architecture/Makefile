@@ -27,6 +27,23 @@ RELEASE = --release --obfuscate --split-debug-info=$(DEBUG_INFO_DIR) $(BUILD_DEF
 VERSION = $(or $(shell sed -n "s/^version: *//p" pubspec.yaml),unversioned)
 STORE_DIR = build/release/$(VERSION)
 
+# A copy of the symbols outlives the project: `make clean` empties build/. Never put it into git; copy
+# it where the signing key has its copy. SYMBOLS_DIR names another folder by its full path.
+NAME = $(or $(shell sed -n "s/^name: *//p" pubspec.yaml),app)
+SYMBOLS_DIR ?= $(HOME)/symbols
+
+# $(1): the platform; $(2): other files that read the traces of this build, copied when they exist.
+# The symbols of an earlier build with the same number are moved aside, not overwritten.
+define keep_symbols
+	@kept="$(SYMBOLS_DIR)/$(NAME)/$(VERSION)/$(1)"; \
+	if [ -e "$$kept" ]; then mv "$$kept" "$$kept-$$(date +%Y%m%d-%H%M%S)"; fi; \
+	mkdir -p "$$kept"; cp -R $(DEBUG_INFO_DIR)/. "$$kept/"; \
+	if [ -e "$(2)" ]; then cp -R "$(2)" "$$kept/"; fi; \
+	commit=$$(git describe --always --dirty --abbrev=40 2>/dev/null || echo unknown); \
+	printf 'version: %s\ncommit: %s\n' "$(VERSION)" "$$commit" > "$$kept/build.txt"; \
+	echo "A copy of the symbols to keep: $$kept"
+endef
+
 .PHONY: all
 all: generate format analyze test ## Generate, format, analyze and test
 
@@ -136,6 +153,7 @@ release-android: check-config check-android-signing generate ## Build, check and
 	@dart tool/dart/check_release.dart build/app/outputs/bundle/release/app-release.aab
 	@mkdir -p $(STORE_DIR) && cp build/app/outputs/bundle/release/app-release.aab $(STORE_DIR)/
 	@echo "The App Bundle and its symbols: $(STORE_DIR)"
+	$(call keep_symbols,android,build/app/outputs/mapping/release/mapping.txt)
 
 .PHONY: release-ios
 release-ios: DEBUG_INFO_DIR = $(STORE_DIR)/symbols/ios
@@ -144,6 +162,7 @@ release-ios: check-config generate ## Build, check and collect the IPA for the A
 	@dart tool/dart/check_release.dart build/ios/ipa/*.ipa
 	@mkdir -p $(STORE_DIR) && cp build/ios/ipa/*.ipa $(STORE_DIR)/
 	@echo "The IPA and its symbols: $(STORE_DIR)"
+	$(call keep_symbols,ios,build/ios/archive/Runner.xcarchive/dSYMs)
 
 # A store build needs its config, with every value filled in: without it the app ships the defaults
 # of lib/_core/constant/config.dart.
