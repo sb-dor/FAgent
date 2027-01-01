@@ -1,4 +1,4 @@
-# What Flarness takes over from Claude Code, part two
+# What flarness takes over from Claude Code, part two
 
 Status: chosen by Claude on 2026-12-31. The owner asked to find what else is worth taking over and
 left the choice open ("decide yourself"), so every decision here is Claude's proposal and open to change.
@@ -11,7 +11,7 @@ getting it merged. That is where the app still sends the user elsewhere: to the 
 checks of a pull request, to the terminal for a session begun there, and to typing "in the third
 file, the line with…" to say what is wrong with a change.
 
-**Goal:** review, correct and merge the agent's work without leaving Flarness.
+**Goal:** review, correct and merge the agent's work without leaving flarness.
 **Not a goal:** a terminal, a schedule, a voice call, plugins, or a client of GitHub.
 
 | Stage | What | Agents |
@@ -116,7 +116,7 @@ Under the branch in Changes, once the branch has an open pull request:
 
 - "Review" in Changes puts a request into the message field and sends nothing: look for mistakes in the
   changes of this chat, change no file, and give every finding with the tool `comment_on_change`.
-- `comment_on_change(path, code, comment)` is a tool of Flarness for every agent. `code` is one or more
+- `comment_on_change(path, code, comment)` is a tool of flarness for every agent. `code` is one or more
   lines as they stand in the change; the comment goes to the last of them. The tool looks for them in the
   diffs of the chat, the latest first, and says so when they are not there or not only there.
 - A finding is a comment of stage 1 with the mark of the agent. The user edits or deletes it, and "Into the

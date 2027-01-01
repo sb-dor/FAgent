@@ -1,6 +1,6 @@
-# More of Claude Code in Flarness, part 5
+# More of Claude Code in flarness, part 5
 
-Date: 2026-12-31. The everyday things of Claude Code Desktop that a look through Flarness still missed, after
+Date: 2026-12-31. The everyday things of Claude Code Desktop that a look through flarness still missed, after
 `2026-12-31-claude-code-parity-4-design.md`. Decided without the user, who asked to go on alone.
 
 ## Stage 1. Copying from an answer
@@ -20,7 +20,7 @@ is not there is told in a message. In a chat with its own copy the paths are tho
 ## Stage 3. The Mac stays awake while an agent works
 
 A switch in Settings, on by default: while at least one agent works, the Mac does not go to sleep by itself.
-The display may. It is `caffeinate -i -w <pid of Flarness>`, so nothing is left behind when the app
+The display may. It is `caffeinate -i -w <pid of flarness>`, so nothing is left behind when the app
 ends. An agent that waits for the user keeps nothing awake. macOS only.
 
 ## Stage 4. The size of the window's contents

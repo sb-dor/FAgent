@@ -1,4 +1,4 @@
-# More of Claude Code in Flarness, part 6
+# More of Claude Code in flarness, part 6
 
 Decided and built in the night of 2026-12-31, as parts 2 to 5: the user asked for more of Claude Code and left
 the choice open.

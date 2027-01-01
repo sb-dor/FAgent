@@ -1,6 +1,6 @@
 # Claude Code parity, part 9: how much was used, and a message put aside
 
-Claude Code answers `/stats` with the tokens of each day. Flarness knows the tokens of every turn (they are in
+Claude Code answers `/stats` with the tokens of each day. flarness knows the tokens of every turn (they are in
 the journal) and shows them for one turn and one chat only.
 
 ## The section "Usage" in Settings

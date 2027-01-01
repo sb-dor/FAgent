@@ -16,7 +16,7 @@ Codex fails it with `codexErrorInfo: usageLimitExceeded` and "try again at 3:05 
   then: the queue says when it goes on. Everything the queue can do stays: edit or remove the message, "Send next".
 - A minute after the end of the limit the queue sends its first message, once. If the limit is still there the turn
   fails again and the user decides again: no loop.
-- It works while Flarness is open. The quit question counts the chat, as it does with every queue. The Mac stays awake
+- It works while flarness is open. The quit question counts the chat, as it does with every queue. The Mac stays awake
   while a chat waits for a limit that ends within six hours, under the same switch as for an agent that works; after
   a sleep it goes on at once.
 - A turn of the user that ends well ends the wait, also one that still runs when the limit ends: there is nothing left

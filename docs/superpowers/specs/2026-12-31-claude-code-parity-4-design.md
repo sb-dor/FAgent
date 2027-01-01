@@ -1,11 +1,11 @@
-# More of Claude Code in Flarness, part 4
+# More of Claude Code in flarness, part 4
 
 Date: 2026-12-31. The next small things from Claude Code Desktop, after
 `2026-12-31-claude-code-parity-3-design.md`. Decided without the user, who asked to go on alone.
 
 ## Stage 1. The number of chats with news in the Dock
 
-While Flarness is in the background its icon in the Dock shows how many chats have news. News are those
+While flarness is in the background its icon in the Dock shows how many chats have news. News are those
 of the sidebar's green dot. In the background the user looks at no chat, so the open one counts too;
 its mark goes away when the window comes to the front again, but not a mark the user made. No chats, no badge. The switch of the
 notifications in Settings turns the badge off as well.
@@ -22,7 +22,7 @@ on screen.
 
 - A click on the title of the window to rename the chat: macOS moves and zooms the window there, and the
   sidebar renames in place.
-- The usage of the context and the tokens: Flarness has the ring under the message field.
+- The usage of the context and the tokens: flarness has the ring under the message field.
 - Editing `CLAUDE.md` from a menu: ⌘P opens it in the Code view.
 
 ## For every stage
