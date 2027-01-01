@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_code_agent/project_creation/data/project_template.dart';
 import 'package:flutter_code_agent/project_creation/models/new_project_request.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
 import '../../assets/project_template/architecture/tool/dart/check_release.dart' as check;
@@ -1465,6 +1466,80 @@ void main() {
     final testing = await File('assets/knowledge/rules/testing.md').readAsString();
     expect(testing, contains('ApiClientHttp'));
     expect(testing, contains('MockClient'));
+  });
+
+  group('scripts/format.bash', () {
+    late Directory root;
+
+    setUp(() => root = Directory.systemTemp.createTempSync('format_script_'));
+    tearDown(() => root.deleteSync(recursive: true));
+
+    /// The files `format.bash --check` of [template] hands to `dart format`, by a `dart` that only
+    /// writes its arguments down.
+    Future<List<String>> formatted(String template, List<String> files) async {
+      for (final file in <String>[...files, 'bin/dart']) {
+        File(p.join(root.path, file)).createSync(recursive: true);
+      }
+      final dart = p.join(root.path, 'bin', 'dart');
+      await File(dart).writeAsString('#!/bin/bash\nprintf "%s\\n" "\$@" >> "${root.path}/args"\n');
+      await Process.run('chmod', <String>['+x', dart]);
+      final result = await Process.run(
+        'bash',
+        <String>[File('assets/project_template/$template/scripts/format.bash').absolute.path],
+        workingDirectory: root.path,
+        environment: <String, String>{'PATH': '${p.dirname(dart)}:${Platform.environment['PATH']}'},
+      );
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      return <String>[
+        for (final line in File(p.join(root.path, 'args')).readAsLinesSync())
+          if (line.endsWith('.dart')) line,
+      ];
+    }
+
+    test('of one app covers the scripts and the integration tests, not generated code', () async {
+      expect(
+        await formatted('architecture', <String>[
+          'lib/main.dart',
+          'lib/state.freezed.dart',
+          'test/a_test.dart',
+          'integration_test/app_test.dart',
+          'tool/dart/check.dart',
+          'packages/ui/lib/ui.dart',
+          'build/app.dart',
+        ]),
+        unorderedEquals(<String>[
+          'lib/main.dart',
+          'test/a_test.dart',
+          'integration_test/app_test.dart',
+          'tool/dart/check.dart',
+          'packages/ui/lib/ui.dart',
+        ]),
+      );
+    });
+
+    test('of one app works without the folders a project does not have', () async {
+      expect(await formatted('architecture', <String>['lib/main.dart']), <String>['lib/main.dart']);
+    });
+
+    test('of a monorepo covers the scripts and the integration tests too', () async {
+      expect(
+        await formatted('monorepo', <String>[
+          'apps/shop/pubspec.yaml',
+          'apps/shop/lib/main.dart',
+          'apps/shop/lib/state.g.dart',
+          'apps/shop/integration_test/app_test.dart',
+          'packages/core/pubspec.yaml',
+          'packages/core/test/a_test.dart',
+          'tool/dart/check.dart',
+        ]),
+        unorderedEquals(<String>[
+          'apps/shop/lib/main.dart',
+          'apps/shop/integration_test/app_test.dart',
+          'packages/core/test/a_test.dart',
+          'tool/dart/check.dart',
+        ]),
+      );
+    });
   });
 }
 
