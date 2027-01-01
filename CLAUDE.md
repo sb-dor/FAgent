@@ -1,4 +1,6 @@
-# Flarness (package `flutter_code_agent`)
+# flarness (package `flutter_code_agent`)
+
+The name is written `flarness` in git and on sites (README, docs, the repository); the app itself shows `Flarness`.
 
 Open-source Flutter Desktop app (macOS first): a Claude Code Desktop–style workspace for Flutter
 development. It drives existing coding agents (Claude Code, Codex, Gemini CLI, …) over the Agent
