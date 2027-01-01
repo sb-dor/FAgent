@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter_code_agent/_core/database/database.dart';
+import 'package:flutter_code_agent/chat/widgets/chat_config_widget.dart';
 import 'package:flutter_code_agent/initialization/models/dependencies.dart';
 import 'package:flutter_code_agent/project_creation/controller/project_creation_controller.dart';
 import 'package:flutter_code_agent/project_creation/widgets/add_member_dialog.dart';
@@ -69,7 +70,11 @@ void main() {
       WorkspaceConfigInhWidget.of(tester.element(find.byType(WorkspaceWidget)));
 
   /// Creates `avera_booking` through the wizard and waits until it has finished.
-  Future<void> createProject(WidgetTester tester, {required bool openChat}) async {
+  Future<void> createProject(
+    WidgetTester tester, {
+    required bool openChat,
+    bool board = false,
+  }) async {
     await tester.tap(find.text('Project'));
     await elapse(tester, const Duration(milliseconds: 300));
     await tester.tap(find.text('New Flutter project…'));
@@ -83,11 +88,20 @@ void main() {
       await tester.tap(find.byKey(const ValueKey<String>('new-project-chat')));
       await tester.pump();
     }
+    if (board) {
+      await tester.ensureVisible(find.byKey(const ValueKey<String>('new-project-board')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('new-project-board')));
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.byKey(const ValueKey<String>('new-project-create')));
     await tester.pump();
     await elapse(tester, const Duration(seconds: 2));
     expect(find.byKey(const ValueKey<String>('creation-open-project')), findsOneWidget);
   }
+
+  String composerText(WidgetTester tester) =>
+      tester.state<ChatConfigWidgetState>(find.byType(ChatConfigWidget)).textController.text;
 
   Future<int> chatCount(WidgetTester tester, int projectId) => tester
       .runAsync(() async {
@@ -117,6 +131,40 @@ void main() {
     expect(data.sessionId, isNotNull);
     expect(await chatCount(tester, createdProjectId), 1);
     expect(await chatCount(tester, otherProjectId), 0);
+    expect(composerText(tester), isEmpty);
+    await disposeTestApp(tester, dependencies);
+  });
+
+  testWidgets('with a board the request for it waits in the new chat, not sent', (tester) async {
+    await pumpShell(tester);
+    await createProject(tester, openChat: true, board: true);
+    const command =
+        'claude mcp add --transport http --scope user notion https://mcp.notion.com/mcp';
+    expect(find.text(command), findsOneWidget);
+    expect(find.text('claude mcp login notion'), findsOneWidget);
+    expect(find.textContaining('ready in the new chat'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const ValueKey<String>('creation-open-project')));
+    await tester.tap(find.byKey(const ValueKey<String>('creation-open-project')));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 5; i++) {
+      await settle(tester);
+    }
+
+    expect(composerText(tester), startsWith('Read docs/notion.md and docs/team.md'));
+    final events = await tester.runAsync(
+      () => dependencies.database.select(dependencies.database.sessionEventsTable).get(),
+    );
+    expect(events, isEmpty);
+    await disposeTestApp(tester, dependencies);
+  });
+
+  testWidgets('without a chat the user is told what to ask for', (tester) async {
+    await pumpShell(tester);
+    await createProject(tester, openChat: false, board: true);
+
+    expect(find.textContaining('ready in the new chat'), findsNothing);
+    expect(find.textContaining('build the board from docs/notion.md'), findsOneWidget);
     await disposeTestApp(tester, dependencies);
   });
 
