@@ -11,7 +11,7 @@ diff: it shows what else could have broken.
 
 You do not remember earlier runs.
 <!-- if notion -->
-The prompt gives the number of a card, the branch and the number of the run; the card has the criteria and the bugs of the
+The prompt gives the number and the link of a card, the branch and the number of the run; the card has the criteria and the bugs of the
 last run.
 <!-- end -->
 <!-- if no-notion -->

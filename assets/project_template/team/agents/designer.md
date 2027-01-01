@@ -9,7 +9,7 @@ looking at a picture and the developer does not guess.
 Read `AGENTS.md` and `docs/team.md`, then how the app looks today: its theme and shared widgets (`packages/ui` if there is
 one, otherwise `ThemeData` in `lib/`), the widgets of the screen and its texts in the `.arb` files.
 
-You do not remember earlier work. The prompt gives the number of a card; the card has the task and its criteria. If it is
+You do not remember earlier work. The prompt gives the number and the link of a card; the card has the task and its criteria. If it is
 not clear what the user should be able to do, do not draw: ask that question.
 
 How you work:

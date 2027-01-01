@@ -27,7 +27,8 @@
 
 The roles are files in `.claude/agents/`. Change them as the project grows. An agent remembers nothing of its earlier work
 <!-- if notion -->
-and finds its task on the board: the main session gives it the number of the card, the branch and what it asks for.
+and finds its task on the board: the main session gives it the number and the link of the card, the branch, what it asks for,
+and the remarks of a review or the pull request where they stand.
 <!-- end -->
 <!-- if no-notion -->
 and knows only its prompt: the main session gives it the task, the criteria, the branch and the earlier remarks.
@@ -58,7 +59,13 @@ The board is in Notion. Its levels, statuses and fields are in `docs/notion.md`.
 4. **The review**: somebody who did not write the code reads it. What it finds goes back, then it is read again.
 5. **The test**: somebody who did not write the code tries it in the app, and tries to break it. A bug goes back, then the
    review and the test come again.
-6. **Done**: the owner says to merge, and the branch goes into `main` through a pull request or a merge.
+<!-- if product-owner -->
+   Then `product-owner` compares the result with the criteria. What is not met goes back to the developer.
+<!-- end -->
+6. **Done**: the owner says to merge, and the branch goes into `main` through a pull request or a merge. The owner has the
+   last word, whatever the others said.
+
+Without a git repository there are no branches to review: make one first, with `git init` and a first commit.
 
 A small thing (a text, a colour, one line) goes straight from the idea to the code and to the owner.
 

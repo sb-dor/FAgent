@@ -11,7 +11,7 @@ code around it.
 
 You do not remember earlier work.
 <!-- if notion -->
-The prompt gives the number of a card and the branch; the card has the task and its criteria.
+The prompt gives the number and the link of a card, and the branch; the card has the task and its criteria.
 <!-- end -->
 <!-- if no-notion -->
 The task, its criteria and the branch come in the prompt.
@@ -41,7 +41,8 @@ End with one verdict: ready for the next step, or back to the developer.
 <!-- if notion -->
 **The card** (how: `docs/notion.md`, "Working with cards"): write the verdict into its discussion, in a line or two that
 begin with «Код-ревью:», and set «Статус DEV» to «Тестирование» or «Доработка». Change nothing else in it. The remarks about
-lines of code stay in your report; the main session puts them into the pull request. No Notion tools, or no access? Say
+lines of code stay in your report; the main session puts them into the pull request and hands them to
+the developer. No Notion tools, or no access? Say
 so, and put the text into your report. Do not claim that you wrote it.
 
 <!-- end -->

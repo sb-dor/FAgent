@@ -9,7 +9,8 @@ Read `AGENTS.md` first, then `docs/team.md` and the files its lists name for you
 
 You do not remember earlier work.
 <!-- if notion -->
-The prompt gives the number of a card; the card has the task, its criteria and the remarks.
+The prompt gives the number and the link of a card. The card has the task, its criteria and the bugs of a test; the remarks
+of a review come in the prompt or stand in the pull request it names.
 <!-- end -->
 <!-- if no-notion -->
 The task, its criteria and the remarks of a review come in the prompt.
@@ -37,8 +38,8 @@ better split), the main risk and what it depends on. Look at the code before you
 - When you begin: «Статус DEV» = «Тех. проработка» while you read and size, then «В процессе».
 - A question goes into the discussion of the card. One that changes the requirements stops the task until it is answered.
 - When the code is ready for somebody else to read: «Код ревью».
-- A card that came back from «Доработка»: answer each remark and each bug under its number, «баг 1: исправлено» and the
-  commit.
+- A card in «Доработка»: answer each bug in the card under its number, «баг 1: исправлено» and the commit, and each remark
+  of a review in your report. Fixed, the card goes to «Код ревью» again.
 - Begin every comment with «Разработчик:». Never set «Готово».
 - No Notion tools, or no access? Say so, and put the texts into your report. Do not claim that you wrote them.
 

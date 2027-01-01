@@ -104,8 +104,8 @@ What to set:
 Операции for accounts, keys and releases. While a mockup is being drawn for a development card, the card
 has Дизайн and the designer; when the owner has chosen, it goes back to Разработка and the developer.
 
-- «Бэклог DEV» shows only cards that are «Принято» or «Готово» in Product, «Бэклог» in DEV and have
-  no epic. A card that is still «Бэклог» in Product is invisible to the developer, on purpose.
+- «Бэклог DEV» shows only cards that are «Принято» or «Готово» in Product, «Бэклог» in DEV, have
+  no epic and do not belong to Продукт (an open question is not work for a developer yet). A card that is still «Бэклог» in Product is invisible to the developer, on purpose.
 - «Отложена» means later, «Архив» in Product means never.
 - When all subtasks are done and the owner accepted the result, the main task gets «Готово» in both. So does
   a standalone task when it is done; a finished subtask may stay «Принято» in Product.
@@ -380,7 +380,7 @@ SHOW "Задача", "ID", "Тип задачи", "Приоритет"
 DEV Board, table «Бэклог DEV»:
 
 ```
-FILTER "Статус DEV" = "Бэклог" AND "Статус Product" IN ("Принято", "Готово") AND "Эпик" IS EMPTY
+FILTER "Статус DEV" = "Бэклог" AND "Статус Product" IN ("Принято", "Готово") AND "Эпик" IS EMPTY AND "Команда" != "Продукт"
 SORT BY "Приоритет" ASC
 SHOW "Задача", "ID", "Тип задачи", "Статус Product", "Приоритет", "Ответственный", "Спринт"
 WIDTH "Задача" 420
@@ -598,8 +598,10 @@ Look for the same card first. `Дедлайн` is only for a real date.
 for accounts, keys and checks on a real phone. In review and testing it stays the same, as that person
 fixes what is found. Two only when both are needed.
 
-**Who changes a card.** Each agent works in the card it was given: it reads the task there, writes into the discussion and
-moves `Статус DEV` through its own stage. The main session checks that it happened, fills `Результат` and does the rest. If an
+**Who changes a card.** The main session gives an agent the number of a card and its link, as an agent cannot ask for it. Each
+agent works in that card: it reads the task there, writes into the discussion and
+moves `Статус DEV` through its own stage. The main session checks that it happened,
+moves a card that Product Owner returned to «Доработка», fills `Результат` and does the rest. If an
 agent had no access to Notion, the main session writes the texts of its report into the card.
 
 **A card in «Тестирование»** is never checked by the one who wrote the code. The test covers the task itself and what
@@ -620,7 +622,7 @@ itself, the owner accepts, the result goes into `Цель` of the sprint, and an
 to «Бэклог» with `Спринт` emptied. Ретроспектива: choose one or two changes in how the work is done.
 Then the sprint gets «Done». The owner leads the meetings, the main session prepares and writes them down.
 
-**Finishing a card**: the tests pass, the test ended with «готово», the documents changed with the code, and
+**Finishing a card**: the tests pass, the test ended with «готово», Product Owner found every criterion met, the documents changed with the code, and
 the owner said to merge. Fill `Результат` (what was done, the pull request, what was not checked), then
 set `Статус DEV` = «Готово». In a subtask `Статус Product` may stay «Принято»; a main task and a
 standalone task get «Готово» in both. The full list is in `docs/team.md`, "When a task is done".
