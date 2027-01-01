@@ -141,6 +141,10 @@ ones, and writes the mapping to `build/symbols`.
   release (outside git, with the build's version) and upload them to the crash reporter: Sentry
   with `sentry_dart_plugin`, Crashlytics with `firebase crashlytics:symbols:upload`. A trace by
   hand: `flutter symbolize -i trace.txt -d build/symbols/app.android-arm64.symbols`.
+  When it answers "Cannot locate isolate instructions section in snapshot"
+  ([flutter#191879](https://github.com/flutter/flutter/issues/191879), open, reported for 3.47), add
+  `native_stack_traces` to `dev_dependencies` and run
+  `dart run native_stack_traces:decode translate` with the same `-i` and `-d`.
 - On the web there is no `--obfuscate`: a release build is minified. Its source maps
   (`--source-maps`) are for the crash reporter only: `main.dart.js.map` gives back the names of
   files, classes and functions, and `flutter build web` writes it into `build/web`, the folder
