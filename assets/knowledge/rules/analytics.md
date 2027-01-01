@@ -382,6 +382,19 @@ debug builds (checked: `firebase_analytics` 13.0.0):
     `<meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />`;
   - when the user agrees, `analytics.setEnabled(true)`; when they withdraw, `setEnabled(false)`.
     The setting persists across launches.
+  - a consent to statistics is not one to ads: say so with
+    `setConsent(analyticsStorageConsentGranted: true, adStorageConsentGranted: false,
+    adUserDataConsentGranted: false, adPersonalizationSignalsConsentGranted: false)` in the
+    reporter's `setEnabled(true)`;
+  - "no" after a "yes" also calls `resetAnalyticsData()`, which clears the data on the device and the
+    app instance id.
+- On iOS and macOS a `GoogleService-Info.plist` in the target "Runner" makes `firebase_core` start
+  Firebase when the plugins are registered, before any Dart code. An app that must not start it without a
+  consent takes the file out of the target and starts Firebase only from Dart
+  (`Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform)`).
+- A new event or parameter can go beyond what the user agreed to. Compare it with the text of the
+  consent and the privacy policy, and ask the owner of the app before you add it. What is collected also
+  goes into the privacy manifest (see "Questions of the App Store" in `docs/rules/security.md`).
 - Clear the user id on sign-out: `analytics.setUserId(null)`.
 
 ## Several services
