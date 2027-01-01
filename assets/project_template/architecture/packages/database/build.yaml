@@ -1,0 +1,10 @@
+# The databases `dart run drift_dev make-migrations` looks after: it keeps a snapshot of every version
+# in drift_schemas/ and writes the migration steps and their test (docs/rules/repositories.md, "Drift
+# migration").
+targets:
+  $default:
+    builders:
+      drift_dev:
+        options:
+          databases:
+            app_database: lib/src/database.dart

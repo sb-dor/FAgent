@@ -498,6 +498,7 @@ const List<String> sharedPackageTemplateFiles = <String>[
   'packages/database/pubspec.yaml',
   'packages/database/README.md',
   'packages/database/.gitignore',
+  'packages/database/build.yaml',
   'packages/database/lib/database.dart',
   'packages/database/lib/src/database.dart',
   'packages/api_client/pubspec.yaml',

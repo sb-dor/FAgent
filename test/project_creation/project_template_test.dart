@@ -1067,6 +1067,15 @@ void main() {
       }
     });
 
+    test('the database package names its database for drift_dev make-migrations', () {
+      const path = 'packages/database/build.yaml';
+      expect(sharedPackageTemplateFiles, contains(path));
+      expect(
+        File('$projectTemplateRoot$path').readAsStringSync(),
+        contains('databases:\n            app_database: lib/src/database.dart\n'),
+      );
+    });
+
     test('each shared package explains its commands', () async {
       for (final name in sharedPackages) {
         final readme = 'packages/$name/README.md';

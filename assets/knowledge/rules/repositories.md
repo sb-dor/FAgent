@@ -697,20 +697,55 @@ Only add a local table when the feature really needs persistence. Never edit `*.
 The schema lives only in `packages/database/`; run the commands below inside that package
 (`cd packages/database`).
 
-1. Put the table class in `lib/src/<name>_table.dart`.
-2. Add the table to `@DriftDatabase(tables: [...])` in `lib/src/database.dart`.
-3. Bump `schemaVersion` by one.
-4. Dump the new schema and regenerate the step helper:
-   `dart run drift_dev schema dump lib/src/database.dart drift_schemas/` then
-   `dart run drift_dev schema steps drift_schemas/ lib/src/database.steps.dart`.
-5. Add the new step to the `stepByStep(...)` call in `migration`, for example
-   `from1To2: (migrator, schema) async => migrator.create(schema.exampleTable)`.
-6. Run `dart run build_runner build -d` (or `make generate` at the root).
-7. Cover the upgrade with a migration test that opens the old schema and checks the data survives.
+Before the first release, run `dart run drift_dev make-migrations` once: it writes the snapshot of
+version 1, and without it there is nothing to migrate from. Then, for every change of the schema:
+
+1. Change the tables. Each has its class in `lib/src/<name>_table.dart`; list a new one in
+   `@DriftDatabase(tables: [...])` in `lib/src/database.dart`.
+2. Raise `schemaVersion` by one.
+3. Run `dart run drift_dev make-migrations`. It writes the snapshot of the new version
+   (`drift_schemas/app_database/`), the steps (`lib/src/database.steps.dart`) and a test with the old
+   schemas (`test/drift/app_database/`). Commit them all.
+4. Write the step in `migration`. The first change of the schema adds it:
+
+   ```dart
+   @override
+   MigrationStrategy get migration => MigrationStrategy(
+     onUpgrade: stepByStep(
+       from1To2: (migrator, schema) async => migrator.create(schema.tagsTable),
+     ),
+   );
+   ```
+
+   Use the tables of `schema`, never those of `AppDatabase`: they change again with the next version,
+   and the old step with them.
+5. Run `dart run build_runner build -d` (or `make generate` at the root).
+6. Run `flutter test` (the first time after
+   `flutter pub add 'dev:flutter_test@{sdk: flutter}'`). `migration_test.dart` upgrades an empty
+   database of every old version. A step that rewrites rows also gets a test with rows of the old
+   version; the generated file has a template for it.
+
+`make-migrations` finds the database by the `databases:` option of `drift_dev` in the package's
+`build.yaml`, which a new project has. In a project without it, add:
+
+```yaml
+targets:
+  $default:
+    builders:
+      drift_dev:
+        options:
+          databases:
+            app_database: lib/src/database.dart
+```
+
+**The snapshot of a released version never changes**: it is what users have on their devices. When the
+tables changed and the version did not, `make-migrations` stops and offers two ways: delete the
+snapshot, or raise the version. Delete it only for a version nobody has yet. Otherwise the tests pass,
+and the app of a user lacks the column.
 
 ### Checks
 
-- `onCreate` still calls `createAll()`; `onUpgrade` uses the generated `stepByStep`.
+- `onUpgrade` uses the generated `stepByStep`. An `onCreate` of your own still calls `createAll()`.
 - A column added to an existing table has a default or is nullable.
 - Repositories get the database through the constructor; widgets never touch it.
 

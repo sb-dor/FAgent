@@ -54,15 +54,31 @@ cd packages/database && flutter test
 Tables and migrations live only in this package. Change them if you know database design and
 migrations; leave them to whoever does otherwise.
 
-For every schema change:
+Before the first release, keep a snapshot of version 1:
+
+```bash
+cd packages/database && dart run drift_dev make-migrations
+```
+
+For every schema change after it:
 
 1. Add or edit the table in `lib/src/` and list it in `tables:` of `@DriftDatabase` in
    `lib/src/database.dart`.
 2. Raise `schemaVersion` in `AppDatabase`.
-3. `AppDatabase` has no `migration` override yet: the first time the schema changes, override
-   `migration` with a `MigrationStrategy(onUpgrade: …)`. After that, add one step per version.
-4. Run this package's generator:
+3. Write the snapshot, the steps and the test of the new version. Commit all of them:
+
+   ```bash
+   cd packages/database && dart run drift_dev make-migrations
+   ```
+
+4. `AppDatabase` has no `migration` override yet: the first time the schema changes, override
+   `migration` with a `MigrationStrategy(onUpgrade: stepByStep(from1To2: …))` from
+   `database.steps.dart`. After that, add one step per version.
+5. Run this package's generator, then its tests, which upgrade a database of every old version:
 
 ```bash
 cd packages/database && dart run build_runner build -d
+cd packages/database && flutter test
 ```
+
+Never change the snapshot of a version that users have.
