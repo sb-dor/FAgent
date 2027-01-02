@@ -100,6 +100,9 @@ them off, or add your own rules and skills.
 `flutter create`, then a ready architecture, without an agent or tokens: HTTP client, drift database,
 localization, a UI package, analytics, CI, a `Makefile` with release checks, and the rules.
 
+**Liquid Glass** is one switch for an app with iOS: panels like in iOS 26, drawn by
+[g1455](https://pub.dev/packages/g1455), with a rule for the agents. Other platforms look the same.
+
 Two options add a team: **agents** for Claude Code (developer, code reviewer, tester) and a **board in
 Notion** with a product owner and a designer. The board is new: its steps have not been run as a whole yet.
 
