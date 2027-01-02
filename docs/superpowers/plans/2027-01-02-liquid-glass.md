@@ -23,9 +23,9 @@ stands between `// {{#liquid_glass}}` and `// {{/liquid_glass}}` and goes or sta
 
 ## Tasks
 
-- [ ] **1. Both themes** in the template's `app.dart`, for every project.
-- [ ] **2. The rule** `liquid-glass.md`, and its test: no traces of the other app, its example is real code.
-- [ ] **3. The code**: `lib/_core/glass/`, its test, the Swift part, the marks in the startup files.
-- [ ] **4. Writing it**: `NewProjectRequest.liquidGlass` and `glass`, `lib/project_creation/data/liquid_glass_files.dart`.
-- [ ] **5. The form**: the switch and its line, both languages.
-- [ ] **6. The end**: a real project built for iOS, README, `docs/PLAN.md`, the full suite.
+- [x] **1. Both themes** in the template's `app.dart`, for every project.
+- [x] **2. The rule** `liquid-glass.md`, and its test: no traces of the other app, its example is real code.
+- [x] **3. The code**: `lib/_core/glass/`, its test, the Swift part, the marks in the startup files.
+- [x] **4. Writing it**: `NewProjectRequest.liquidGlass` and `glass`, `lib/project_creation/data/liquid_glass_files.dart`.
+- [x] **5. The form**: the switch and its line, both languages.
+- [x] **6. The end**: a real project built for iOS, README, `docs/PLAN.md`, the full suite.
