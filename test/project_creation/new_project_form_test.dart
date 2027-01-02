@@ -986,6 +986,86 @@ void main() {
     }
   });
 
+  group('Liquid Glass', () {
+    final glass = find.byKey(const ValueKey<String>('new-project-glass'));
+    CreationSwitch glassSwitch(WidgetTester tester) => tester.widget(glass);
+
+    Future<void> tap(WidgetTester tester, Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    Finder platform(String label) => find.widgetWithText(OptionChip, label);
+
+    Future<NewProjectRequest> create(WidgetTester tester) async {
+      await tester.tap(createButton());
+      await tester.pumpAndSettle();
+      return memory.requests.single;
+    }
+
+    testWidgets('is off unless it is asked for', (tester) async {
+      await openDialog(tester);
+      await typeName(tester, 'avera_booking');
+
+      expect(glassSwitch(tester).value, isFalse);
+      expect((await create(tester)).liquidGlass, isFalse);
+      await disposeTestApp(tester, dependencies);
+    });
+
+    testWidgets('goes into the request, of a monorepo too', (tester) async {
+      await openDialog(tester);
+      await typeName(tester, 'shop');
+      await tap(tester, find.byKey(const ValueKey<String>('structure-monorepo')));
+      await tap(tester, glass);
+
+      expect(glassSwitch(tester).value, isTrue);
+      expect((await create(tester)).glass, isTrue);
+      await disposeTestApp(tester, dependencies);
+    });
+
+    testWidgets('without iOS is off and says why; with it again it is as it was', (tester) async {
+      await openDialog(tester);
+      await typeName(tester, 'avera_booking');
+      await tap(tester, glass);
+      await tap(tester, platform('iOS'));
+
+      expect(glassSwitch(tester).value, isFalse);
+      expect(glassSwitch(tester).onChanged, isNull);
+      expect(find.text('Only with iOS among the platforms'), findsOneWidget);
+
+      await tap(tester, platform('iOS'));
+      expect(glassSwitch(tester).value, isTrue);
+
+      await tap(tester, platform('iOS'));
+      expect((await create(tester)).liquidGlass, isFalse);
+      await disposeTestApp(tester, dependencies);
+    });
+
+    testWidgets('is hidden for Empty and for another type, and not asked for', (tester) async {
+      await openDialog(tester);
+      await typeName(tester, 'avera_booking');
+      await tap(tester, glass);
+      await tap(tester, find.byKey(const ValueKey<String>('template-plain')));
+      expect(glass, findsNothing);
+
+      await tap(tester, find.byKey(const ValueKey<String>('type-package')));
+      expect(glass, findsNothing);
+      expect((await create(tester)).liquidGlass, isFalse);
+      await disposeTestApp(tester, dependencies);
+    });
+
+    testWidgets('speaks Russian and fits a small window', (tester) async {
+      await openDialog(tester, locale: const Locale('ru'), size: const Size(900, 600));
+      await tap(tester, glass);
+
+      expect(find.textContaining('правило для агентов'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await disposeTestApp(tester, dependencies);
+    });
+  });
+
   testWidgets('monorepo shows the first app fields', (tester) async {
     await openDialog(tester);
     await typeName(tester, 'shop');

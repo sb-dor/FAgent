@@ -73,6 +73,9 @@ class _NewProjectFormState extends State<NewProjectForm> {
   late NewProjectTemplate _template;
   CrashReporter _crashReporter = CrashReporter.sentry;
   AnalyticsService _analytics = AnalyticsService.logOnly;
+
+  /// Whether the switch of Liquid Glass was turned on; [_hasGlass] says whether that counts.
+  bool _liquidGlass = false;
   StateManagement _stateManagement = StateManagement.control;
   TeamChoice _team = const TeamChoice();
   bool _gitInit = true;
@@ -154,6 +157,13 @@ class _NewProjectFormState extends State<NewProjectForm> {
   /// Whether the feature-first architecture is off: the lookup finished with an older or unknown
   /// Flutter. Until then the card shows the chosen template as it is.
   bool get _architectureOff => _sdkLoaded && !supportsArchitecture(_sdkInfo?.version);
+
+  bool get _forIos => _platforms.contains(FlutterPlatform.ios);
+
+  /// Whether the project gets Liquid Glass: the choice stays while another platform, template or type
+  /// makes it impossible.
+  bool get _hasGlass =>
+      _liquidGlass && _isApp && _templateUsed == NewProjectTemplate.architecture && _forIos;
 
   /// The template the project is made from: the feature-first architecture falls back to the empty
   /// one on an SDK that cannot make it.
@@ -281,6 +291,7 @@ class _NewProjectFormState extends State<NewProjectForm> {
         appPackage: _monorepo ? _appPackage.text : null,
         crashReporter: _crashReporter,
         analytics: _analytics,
+        liquidGlass: _hasGlass,
         stateManagement: _stateManagement,
         team: _isApp ? _team.roles : const <TeamRole>{},
         notionBoard: _isApp && _team.board,
@@ -413,6 +424,8 @@ class _NewProjectFormState extends State<NewProjectForm> {
             _crashReporterField(context),
             gap,
             _analyticsField(context),
+            gap,
+            _glassField(context),
           ],
         ],
         if (_type.hasStateManagement) ...<Widget>[gap, _stateManagementField(context)],
@@ -570,6 +583,28 @@ class _NewProjectFormState extends State<NewProjectForm> {
               onTap: () => setState(() => _analytics = service),
             ),
         ],
+      ),
+    );
+  }
+
+  /// Liquid Glass for an app on iPhone and iPad. Without iOS it is off, and the line says why.
+  Widget _glassField(BuildContext context) {
+    final localization = Localization.of(context);
+    return CreationField(
+      label: localization.newProjectGlass,
+      messages: <Widget>[
+        CreationMessage.hint(
+          _forIos ? localization.newProjectGlassHint : localization.newProjectGlassNeedsIos,
+        ),
+      ],
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: CreationSwitch(
+          key: const ValueKey<String>('new-project-glass'),
+          label: localization.newProjectGlassSwitch,
+          value: _hasGlass,
+          onChanged: _forIos ? (value) => setState(() => _liquidGlass = value) : null,
+        ),
       ),
     );
   }
