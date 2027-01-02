@@ -28,7 +28,7 @@ class _AppState extends State<App> {
     onGenerateTitle: (context) => Localization.of(context).appTitle,
     debugShowCheckedModeBanner: false,
 
-    // The phone or the computer says which one (packages/ui/lib/src/theme).
+    // The phone or the computer says which one. Both are in packages/ui.
     theme: AppThemeData.light(),
     darkTheme: AppThemeData.dark(),
 

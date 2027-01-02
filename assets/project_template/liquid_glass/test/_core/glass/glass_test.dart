@@ -90,10 +90,9 @@ void main() {
     await tester.pumpWidget(_app(setting: null));
     final list = tester.getRect(find.byType(ListView));
     final row = find.widgetWithText(ListTile, 'Row 20', skipOffstage: false);
-    await tester.ensureVisible(row);
-    await tester.pumpAndSettle();
+    final height = tester.getSize(find.widgetWithText(ListTile, 'Row 0')).height;
+    final top = 20 * height;
     final position = tester.state<ScrollableState>(find.byType(Scrollable)).position;
-    final top = position.pixels + tester.getRect(row).top;
 
     // Under the panel at the top.
     position.jumpTo(top);
@@ -103,7 +102,7 @@ void main() {
     expect(tester.getRect(row).top, moreOrLessEquals(list.top + 100));
 
     // Under the panel at the bottom.
-    position.jumpTo(top + tester.getSize(row).height - list.height);
+    position.jumpTo(top + height - list.height);
     await tester.pump();
     tester.renderObject(row).showOnScreen();
     await tester.pumpAndSettle();
