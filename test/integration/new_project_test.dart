@@ -28,7 +28,8 @@ import 'package:path/path.dart' as p;
 /// `packages/telemetry/test/` included), a macOS and a web build in it: the gate for
 /// `assets/project_template/monorepo/` and "Add to project".
 /// Last, one app with Crashlytics (no `flutterfire configure`) and one with the log only: the
-/// gate for the other crash reporters.
+/// gate for the other crash reporters. Also Liquid Glass in one app and in a monorepo, built for the
+/// iOS simulator (needs Xcode).
 ///
 /// Opt-in, needs the network:
 /// `FLUTTER_RUN_TEST=1 flutter test --tags flutter test/integration/new_project_test.dart`.
@@ -412,6 +413,59 @@ ${block('Testing a bloc')}
     skip: enabled ? false : 'set FLUTTER_RUN_TEST=1 to run (needs the network)',
     timeout: const Timeout(Duration(minutes: 20)),
   );
+
+  for (final (structure, stateManagement) in const <(ProjectStructure, StateManagement)>[
+    (ProjectStructure.single, StateManagement.control),
+    (ProjectStructure.monorepo, StateManagement.bloc),
+  ]) {
+    test(
+      'Liquid Glass in a ${structure.name} project with ${stateManagement.name} passes analyze and '
+      'test and builds for iOS',
+      () async {
+        final (repository, flutter, environment) = await realRepository();
+        final root = io.Directory.systemTemp.createTempSync('glass_${structure.name}_test');
+        addTearDown(() => root.deleteSync(recursive: true));
+        final request = NewProjectRequest(
+          name: 'glass_probe',
+          org: 'com.example',
+          parent: root.path,
+          platforms: const <FlutterPlatform>{FlutterPlatform.ios, FlutterPlatform.macos},
+          gitInit: false,
+          structure: structure,
+          stateManagement: stateManagement,
+          liquidGlass: true,
+        );
+
+        expectFinished((await repository.create(request).toList()).last, what: structure.name);
+
+        // The example of the rule is real code: with it the app is still clean.
+        final rule = io.File(p.join(request.path, 'docs', 'rules', 'liquid-glass.md'))
+            .readAsStringSync();
+        final page = RegExp(
+          r'^```dart\n// glass_page\.dart\n(.*?)^```$',
+          multiLine: true,
+          dotAll: true,
+        ).firstMatch(rule)![1]!;
+        io.File(p.join(request.appPath, 'lib', 'home', 'widgets', 'glass_page.dart'))
+            .writeAsStringSync(page);
+        for (final arguments in const <List<String>>[
+          <String>['analyze'],
+          <String>['test'],
+          <String>['build', 'ios', '--simulator', '--debug'],
+        ]) {
+          final result = await io.Process.run(
+            flutter,
+            arguments,
+            workingDirectory: request.appPath,
+            environment: environment.variables,
+          );
+          expect(result.exitCode, 0, reason: '$arguments\n${result.stdout}\n${result.stderr}');
+        }
+      },
+      skip: enabled ? false : 'set FLUTTER_RUN_TEST=1 to run (needs the network)',
+      timeout: const Timeout(Duration(minutes: 20)),
+    );
+  }
 
   for (final reporter in const <CrashReporter>[CrashReporter.crashlytics, CrashReporter.logOnly]) {
     test(
