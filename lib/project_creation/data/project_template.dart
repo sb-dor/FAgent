@@ -695,13 +695,17 @@ AnalyticsService? readAnalyticsConfig(String text) {
 
 /// Replaces every `{{package}}` in a template file with the package name of the new project, and
 /// every `{{date}}` with [date] as `YYYY-MM-DD` (the first entry of `CHANGELOG.md`). CI gets
-/// [flutterVersion] and its channel; without one, the newest stable release.
+/// [flutterVersion] and its channel; without one, the newest stable release. The lines between
+/// `// {{#liquid_glass}}` and `// {{/liquid_glass}}` stay with [liquidGlass] only, the marks never.
+///
+/// Throws [FormatException] for a mark without the other one.
 String fillProjectTemplate(
   String text, {
   required String package,
   required DateTime date,
   String? flutterVersion,
-}) => text
+  bool liquidGlass = false,
+}) => _withGlassLines(text, keep: liquidGlass)
     .replaceAll('{{package}}', package)
     .replaceAll('{{date}}', _isoDate(date))
     .replaceAll('{{flutter_version}}', flutterVersion ?? 'any')
@@ -709,6 +713,21 @@ String fillProjectTemplate(
       '{{flutter_channel}}',
       flutterVersion?.contains('pre') ?? false ? 'beta' : 'stable',
     );
+
+final RegExp _glassLines = RegExp(
+  r'^ *// \{\{#liquid_glass\}\}\n(.*?)^ *// \{\{/liquid_glass\}\}\n',
+  multiLine: true,
+  dotAll: true,
+);
+
+/// [text] with the lines between the marks of glass, or without them; see [fillProjectTemplate].
+String _withGlassLines(String text, {required bool keep}) {
+  final result = text.replaceAllMapped(_glassLines, (match) => keep ? match[1]! : '');
+  if (result.contains('liquid_glass}}')) {
+    throw FormatException('A mark of liquid_glass is not closed', text);
+  }
+  return result;
+}
 
 String _isoDate(DateTime date) =>
     '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-'
@@ -723,7 +742,8 @@ const String controlGitRef = '685a9bc6ef60c987b99b5526e125813adba54e2a';
 
 /// The arguments of the one `flutter pub add` that installs the packages of the skeleton with
 /// [crashReporter] and [stateManagement]. [uiPath] and [analyticsPath] are where `packages/ui` and
-/// `packages/analytics` are, relative to the package that depends on them.
+/// `packages/analytics` are, relative to the package that depends on them. [liquidGlass] adds the
+/// package that draws the glass.
 ///
 /// With [sharedPackagesPath] (where the project's `packages/` is, relative to the app) the app gets
 /// [sharedPackages] by path instead of its own `lib/_core/` copies, and leaves the packages
@@ -734,6 +754,7 @@ List<String> skeletonPubAddArgumentsFor({
   String? sharedPackagesPath,
   CrashReporter crashReporter = CrashReporter.sentry,
   StateManagement stateManagement = StateManagement.control,
+  bool liquidGlass = false,
 }) {
   final shared = sharedPackagesPath != null;
   return <String>[
@@ -772,6 +793,7 @@ List<String> skeletonPubAddArgumentsFor({
     'material_ui',
     'cupertino_ui',
     ...stateManagementPubAddArguments(stateManagement),
+    if (liquidGlass) 'g1455',
     // The workspace members with the shared UI and the analytics (listed under `workspace:`).
     'ui@{path: $uiPath}',
     'analytics@{path: $analyticsPath}',

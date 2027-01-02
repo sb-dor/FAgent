@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter_code_agent/project_creation/data/liquid_glass_files.dart';
 import 'package:flutter_code_agent/project_creation/data/project_template.dart';
 import 'package:flutter_code_agent/project_creation/models/new_project_request.dart';
 import 'package:flutter_code_agent/project_rules/data/state_management_rule.dart';
@@ -21,6 +22,12 @@ void main() {
               file.readAsStringSync(),
               ruleName,
             ),
+        // The rule of a project with Liquid Glass; one without it has no word of it in its files
+        // (liquid_glass_files_test.dart).
+        p.basenameWithoutExtension(liquidGlassRulePath): linkStateManagementRule(
+          File(liquidGlassRuleAsset).readAsStringSync(),
+          ruleName,
+        ),
       }..removeWhere((name, _) => name != ruleName && stateManagementRuleNames.contains(name));
       final files = <String, String>{
         for (final MapEntry(:key, :value) in rules.entries) 'docs/rules/$key.md': value,
@@ -36,6 +43,11 @@ void main() {
             File('$projectTemplateRoot$path').readAsStringSync(),
             ruleName,
           ),
+        for (final path in <String>[
+          ...liquidGlassAppFiles.map((path) => '$liquidGlassRoot$path'),
+          liquidGlassSwiftAsset,
+        ])
+          path: File(path).readAsStringSync(),
       };
 
       test('links only to rules it has', () {

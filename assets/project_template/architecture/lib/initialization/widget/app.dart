@@ -2,8 +2,14 @@ import 'package:cupertino_ui/cupertino_ui.dart' show GlobalCupertinoLocalization
 import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWidgetsLocalizations;
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/ui.dart' show AppThemeData;
+// {{#liquid_glass}}
+import 'package:{{package}}/_core/glass/glass_panels_host.dart';
+// {{/liquid_glass}}
 import 'package:{{package}}/_core/localization/localization.dart';
 import 'package:{{package}}/home/widgets/home_screen.dart';
+// {{#liquid_glass}}
+import 'package:{{package}}/initialization/models/dependencies.dart';
+// {{/liquid_glass}}
 
 /// {@template app}
 /// App widgets.
@@ -35,6 +41,12 @@ class _AppState extends State<App> {
     ],
     supportedLocales: Localization.supportedLocales,
 
+    // {{#liquid_glass}}
+    // Above the navigator, so that menus, sheets and questions are glass too.
+    builder: (context, child) =>
+        GlassPanelsHost(setting: Dependencies.of(context).glass, child: child!),
+
+    // {{/liquid_glass}}
     home: const HomeScreen(),
   );
 }

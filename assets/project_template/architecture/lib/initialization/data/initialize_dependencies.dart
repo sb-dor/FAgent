@@ -1,9 +1,15 @@
 import 'dart:async';
 
 import 'package:analytics/analytics.dart';
+// {{#liquid_glass}}
+import 'package:g1455/g1455.dart' show GlassHost;
+// {{/liquid_glass}}
 import 'package:l/l.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:{{package}}/_core/constant/config.dart';
+// {{#liquid_glass}}
+import 'package:{{package}}/_core/glass/glass_setting.dart';
+// {{/liquid_glass}}
 import 'package:{{package}}/_core/telemetry/error_util.dart';
 import 'package:{{package}}/_core/telemetry/expected_failure.dart';
 import 'package:{{package}}/_core/telemetry/telemetry_setup.dart';
@@ -72,4 +78,19 @@ final Map<String, _InitializationStep> _initializationSteps = <String, _Initiali
       dependencies.sharedPreferences = await SharedPreferencesWithCache.create(
         cacheOptions: const SharedPreferencesWithCacheOptions(),
       ),
+  // {{#liquid_glass}}
+  // Not waited for: until iOS has answered and the shaders are there, the panels are opaque
+  // (docs/rules/liquid-glass.md).
+  'Liquid Glass': (dependencies) {
+    if (!hasGlass) return;
+    final glass = GlassSetting(
+      platform: const GlassPlatform(),
+      loadShaders: () => GlassHost.precache(group: false, ripple: false),
+      onError: (error, stackTrace) =>
+          ErrorUtil.logError(error, stackTrace, hint: 'LIQUID GLASS').ignore(),
+    );
+    dependencies.glass = glass;
+    glass.start().ignore();
+  },
+  // {{/liquid_glass}}
 };

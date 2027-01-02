@@ -48,6 +48,9 @@ Future<Dependencies> $initializeApp({
 @visibleForTesting
 Future<void> $disposeApp(Dependencies dependencies) async {
   // Close what the dependencies own, in reverse order of creation.
+  // {{#liquid_glass}}
+  dependencies.glass?.dispose();
+  // {{/liquid_glass}}
   // Last: the closing above may still report.
   await dependencies.closeErrorLog();
 }

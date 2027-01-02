@@ -2,6 +2,9 @@ import 'package:analytics/analytics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:l/l.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+// {{#liquid_glass}}
+import 'package:{{package}}/_core/glass/glass_setting.dart';
+// {{/liquid_glass}}
 import 'package:{{package}}/_core/telemetry/telemetry_setup.dart';
 import 'package:{{package}}/initialization/widget/dependencies_scope.dart';
 
@@ -28,6 +31,12 @@ class Dependencies {
   /// (`packages/analytics`, docs/rules/analytics.md). Controllers get it in their constructor.
   late final IAnalyticsReporter analytics;
 
+  // {{#liquid_glass}}
+  /// Whether the panels are glass now; `null` where the app has no glass: everywhere but on iPhone
+  /// and iPad (docs/rules/liquid-glass.md).
+  GlassSetting? glass;
+
+  // {{/liquid_glass}}
   /// The error log, the queue and the sender of crash reports; `null` on the web and when
   /// `logs.sqlite` could not be opened (the app works on, errors go to the console).
   TelemetryRuntime? telemetryRuntime;
