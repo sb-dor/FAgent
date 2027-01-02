@@ -88,11 +88,11 @@ void main() {
 
   testWidgets('a row that is gone to stops clear of the panels', (tester) async {
     await tester.pumpWidget(_app(setting: null));
+    final position = tester.state<ScrollableState>(find.byType(Scrollable)).position;
     final list = tester.getRect(find.byType(ListView));
     final row = find.widgetWithText(ListTile, 'Row 20', skipOffstage: false);
     final height = tester.getSize(find.widgetWithText(ListTile, 'Row 0')).height;
     final top = 20 * height;
-    final position = tester.state<ScrollableState>(find.byType(Scrollable)).position;
 
     // Under the panel at the top.
     position.jumpTo(top);
