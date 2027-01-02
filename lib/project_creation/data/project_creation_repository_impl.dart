@@ -636,8 +636,8 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
   /// run wrote the [packagesWritten], in `packages/ui` and in the shared packages), `pub get` at
   /// the root, `build_runner` in [buildIn] (over the whole [workspace] or that package alone), and
   /// the imports sorted in [fixIn]. With [addRootBuildRunner] the root gets `build_runner` first.
-  /// The `pub add`s have the packages of [crashReporter], of [stateManagement] and of [liquidGlass]; the app depends
-  /// on the shared packages by path. With [installAnalytics] the freshly written
+  /// The `pub add`s have the packages of [crashReporter], of [stateManagement] and of [liquidGlass];
+  /// the app depends on the shared packages by path. With [installAnalytics] the freshly written
   /// `packages/analytics` gets its packages.
   Future<void> _installSkeleton(
     _Run run,
