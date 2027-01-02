@@ -95,6 +95,19 @@ const String _androidManifest = r'''
 
 /// The platform files `flutter create` writes into [app] for [platforms]: the macOS entitlements
 /// and `Info.plist`, the iOS `Info.plist`, the Android manifest.
+/// What `flutter create` writes, without the methods nobody edits.
+const String _appDelegate = '''
+import Flutter
+import UIKit
+
+@main
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+  }
+}
+''';
+
 void _writePlatformFiles(String app, Iterable<String> platforms) {
   void write(String relative, String text) {
     final file = File(p.joinAll(<String>[app, ...relative.split('/')]));
@@ -107,7 +120,10 @@ void _writePlatformFiles(String app, Iterable<String> platforms) {
     write('macos/Runner/Release.entitlements', _releaseEntitlements);
     write('macos/Runner/Info.plist', _infoPlist);
   }
-  if (platforms.contains('ios')) write('ios/Runner/Info.plist', _infoPlist);
+  if (platforms.contains('ios')) {
+    write('ios/Runner/Info.plist', _infoPlist);
+    write('ios/Runner/AppDelegate.swift', _appDelegate);
+  }
   if (platforms.contains('android')) {
     write('android/app/src/main/AndroidManifest.xml', _androidManifest);
   }
@@ -280,6 +296,7 @@ void main() {
     StateManagement stateManagement = StateManagement.control,
     Set<TeamRole> team = const <TeamRole>{},
     bool notionBoard = false,
+    bool liquidGlass = false,
   }) => NewProjectRequest(
     name: 'avera_booking',
     org: 'com.example',
@@ -292,12 +309,14 @@ void main() {
     stateManagement: stateManagement,
     team: team,
     notionBoard: notionBoard,
+    liquidGlass: liquidGlass,
   );
 
   NewProjectRequest monorepo({
     NewProjectTemplate template = NewProjectTemplate.architecture,
     bool gitInit = false,
     Set<TeamRole> team = const <TeamRole>{},
+    bool liquidGlass = false,
   }) => NewProjectRequest(
     name: 'shop',
     org: 'com.example',
@@ -306,6 +325,7 @@ void main() {
     gitInit: gitInit,
     structure: ProjectStructure.monorepo,
     team: team,
+    liquidGlass: liquidGlass,
   );
 
   String path() => p.join(parent.path, 'avera_booking');
@@ -1360,6 +1380,141 @@ void main() {
         expect(has('docs/notion.md'), isFalse);
         expect(Directory(p.join(path(), '.claude', 'agents')).existsSync(), isFalse);
       });
+    });
+
+    group('Liquid Glass', () {
+      setUp(() => script = withPlatformFiles(finish));
+
+      List<String> pubAdd(String app) => started
+          .firstWhere(
+            (process) =>
+                process.arguments.take(2).join(' ') == 'pub add' && process.workingDirectory == app,
+          )
+          .arguments;
+
+      /// The files below [root] that say something of glass.
+      List<String> withGlass(String root) => <String>[
+        for (final file in Directory(root).listSync(recursive: true))
+          if (file is File &&
+              RegExp('glass|g1455', caseSensitive: false).hasMatch(file.readAsStringSync()))
+            p.relative(file.path, from: root),
+      ]..sort();
+
+      const code = <String>[
+        'ios/Runner/AppDelegate.swift',
+        'lib/_core/glass/clear_of_glass.dart',
+        'lib/_core/glass/floating_glass.dart',
+        'lib/_core/glass/glass_panels_host.dart',
+        'lib/_core/glass/glass_setting.dart',
+        'lib/initialization/data/initialization.dart',
+        'lib/initialization/data/initialize_dependencies.dart',
+        'lib/initialization/models/dependencies.dart',
+        'lib/initialization/widget/app.dart',
+        'test/_core/glass/fake_glass_platform.dart',
+        'test/_core/glass/glass_test.dart',
+      ];
+
+      test('brings its code, its package, its rule and the Swift part', () async {
+        final runs = await build().create(request(liquidGlass: true)).toList();
+
+        expect(runs.last.steps.map((step) => step.status), everyElement(CreationStepStatus.done));
+        expect(
+          withGlass(path()),
+          unorderedEquals(<String>[...code, 'AGENTS.md', 'docs/rules/liquid-glass.md']),
+        );
+        expect(pubAdd(path()), contains('g1455'));
+        expect(step(runs.last, CreationStepKind.rules).output, <String>[
+          '✎ docs/rules/a.md',
+          '✎ docs/rules/liquid-glass.md',
+        ]);
+        expect(
+          step(runs.last, CreationStepKind.skeleton).output,
+          containsAll(<String>[
+            '✎ lib/_core/glass/floating_glass.dart',
+            '✎ ios/Runner/AppDelegate.swift',
+          ]),
+        );
+        final rule = File(p.join(path(), 'docs/rules/liquid-glass.md')).readAsStringSync();
+        expect(rule, contains('package:avera_booking/_core/glass/'));
+        expect(rule, isNot(contains('{{')));
+        expect(File(p.join(path(), 'CLAUDE.md')).readAsStringSync(), '@AGENTS.md\n');
+      });
+
+      test('of a monorepo: the code in the app, the rule at the root', () async {
+        await build().create(monorepo(liquidGlass: true)).toList();
+
+        final root = p.join(parent.path, 'shop');
+        expect(
+          withGlass(root),
+          unorderedEquals(<String>[
+            for (final file in code) 'apps/app/$file',
+            'AGENTS.md',
+            'docs/rules/liquid-glass.md',
+          ]),
+        );
+        expect(
+          File(p.join(root, 'docs/rules/liquid-glass.md')).readAsStringSync(),
+          contains('package:shop_app/_core/glass/'),
+        );
+        expect(pubAdd(p.join(root, 'apps', 'app')), contains('g1455'));
+      });
+
+      test('stands without the built-in rules', () async {
+        ruleNames = const <String>[];
+
+        final runs = await build().create(request(liquidGlass: true)).toList();
+
+        expect(step(runs.last, CreationStepKind.rules).output, <String>[
+          '✎ docs/rules/liquid-glass.md',
+        ]);
+        expect(
+          File(p.join(path(), 'AGENTS.md')).readAsStringSync(),
+          contains('docs/rules/liquid-glass.md'),
+        );
+      });
+
+      for (final (name, build_) in <(String, NewProjectRequest Function())>[
+        ('not asked for', request),
+        (
+          'without iOS',
+          () => request(
+            liquidGlass: true,
+            platforms: const <FlutterPlatform>{FlutterPlatform.android, FlutterPlatform.macos},
+          ),
+        ),
+        (
+          'the empty template',
+          () => request(liquidGlass: true, template: NewProjectTemplate.plain),
+        ),
+        ('a package', () => request(liquidGlass: true, type: FlutterProjectType.package)),
+      ]) {
+        test('$name: nothing of it', () async {
+          await build().create(build_()).toList();
+
+          expect(withGlass(path()), isEmpty);
+          expect(started.expand((process) => process.arguments), isNot(contains('g1455')));
+        });
+      }
+
+      for (final (name, change) in <(String, void Function(File file))>[
+        ('of another layout', (file) => file.writeAsStringSync('import Flutter\n')),
+        ('that is missing', (file) => file.deleteSync()),
+      ]) {
+        test('an AppDelegate $name stops the creation and is named', () async {
+          script = (process) {
+            withPlatformFiles(finish)(process);
+            if (isCreate(process)) {
+              change(File(p.join(process.arguments.last, 'ios/Runner/AppDelegate.swift')));
+            }
+          };
+
+          final runs = await build().create(request(liquidGlass: true)).toList();
+
+          final skeleton = step(runs.last, CreationStepKind.skeleton);
+          expect(skeleton.status, CreationStepStatus.failed);
+          expect(runs.last.toString(), contains('ios/Runner/AppDelegate.swift'));
+        });
+      }
     });
 
     test('a bloc project leaves out the controllers rule', () async {

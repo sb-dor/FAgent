@@ -185,6 +185,9 @@ abstract class NewProjectRequest with _$NewProjectRequest {
     /// Whether the project gets the description of a Notion board (`docs/notion.md`), and its
     /// [team] works there.
     @Default(false) bool notionBoard,
+
+    /// Whether Liquid Glass was asked for; [glass] says whether the project gets it.
+    @Default(false) bool liquidGlass,
   }) = _NewProjectRequest;
 
   const NewProjectRequest._();
@@ -205,6 +208,9 @@ abstract class NewProjectRequest with _$NewProjectRequest {
   /// all of them for a type without one.
   Set<String> get rulesLeftOut =>
       type.hasStateManagement ? stateManagement.otherRuleNames : StateManagement.ruleNames;
+
+  /// Whether the project gets Liquid Glass: [liquidGlass] in an app with the skeleton and iOS.
+  bool get glass => liquidGlass && skeleton && platforms.contains(FlutterPlatform.ios);
 
   /// Whether the architecture skeleton is written: only into an app that starts from it.
   bool get skeleton =>

@@ -7,6 +7,7 @@ import 'package:flutter_code_agent/_core/flutter_daemon/daemon_process.dart';
 import 'package:flutter_code_agent/_core/pub_workspace/pub_workspace.dart';
 import 'package:flutter_code_agent/_core/shell_env/shell_environment.dart';
 import 'package:flutter_code_agent/project_creation/data/application_id.dart';
+import 'package:flutter_code_agent/project_creation/data/liquid_glass_files.dart';
 import 'package:flutter_code_agent/project_creation/data/project_creation_repository.dart';
 import 'package:flutter_code_agent/project_creation/data/project_team_files.dart';
 import 'package:flutter_code_agent/project_creation/data/project_template.dart';
@@ -540,6 +541,7 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
           monorepo: monorepo,
           crashReporter: request.crashReporter,
           stateManagement: request.stateManagement,
+          liquidGlass: request.glass,
         );
         await _installSkeleton(
           run,
@@ -554,6 +556,7 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
           packagesWritten: true,
           crashReporter: request.crashReporter,
           stateManagement: request.stateManagement,
+          liquidGlass: request.glass,
           installAnalytics: request.analytics,
         );
         run.noteReporter(request.crashReporter, analytics: request.analytics);
@@ -568,6 +571,7 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
         for (final name in await _writeRules(root, without: run.request.rulesLeftOut)) {
           run.addLine(index, '✎ docs/rules/$name.md');
         }
+        await _writeGlassRule(run, index);
         await _writeTeam(run, index);
       case CreationStepKind.firstCommit:
         final git = _git();
@@ -578,6 +582,30 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
           'Initial commit',
         ], workingDirectory: root);
     }
+  }
+
+  /// The rule of Liquid Glass and its section of `AGENTS.md`, at the root of the project. Nothing for
+  /// a project without glass.
+  Future<void> _writeGlassRule(_Run run, int index) async {
+    final request = run.request;
+    if (!request.glass) return;
+    final package = request.monorepo ? request.appPackageName : request.name;
+    final rule = File(p.join(run.root, liquidGlassRulePath));
+    await rule.parent.create(recursive: true);
+    await rule.writeAsString(
+      fillProjectTemplate(await _loadAsset(liquidGlassRuleAsset), package: package, date: _now()),
+    );
+    run
+      ..addLine(index, '✎ $liquidGlassRulePath')
+      ..checkLive();
+    await _updateFile(p.join(run.root, 'AGENTS.md'), agentsMdWithGlass);
+    await _updateFile(p.join(run.root, 'CLAUDE.md'), claudeMdWithAgents);
+  }
+
+  /// Rewrites the file at [path] with [change], which gets `null` when there is none.
+  static Future<void> _updateFile(String path, String Function(String? text) change) async {
+    final file = File(path);
+    await file.writeAsString(change(file.existsSync() ? await file.readAsString() : null));
   }
 
   /// The team of agents of the request, and the description of its board: their files at the root of
@@ -595,17 +623,12 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
       );
       run.addLine(index, '✎ $path');
     }
-    Future<void> update(String name, String Function(String? text) change) async {
-      final file = File(p.join(run.root, name));
-      await file.writeAsString(change(file.existsSync() ? await file.readAsString() : null));
-    }
-
     final section = await _loadAsset(teamSectionAsset);
-    await update(
-      'AGENTS.md',
+    await _updateFile(
+      p.join(run.root, 'AGENTS.md'),
       (text) => agentsMdWithTeam(text, section, roles: roles, board: board, project: project),
     );
-    await update('CLAUDE.md', claudeMdWithAgents);
+    await _updateFile(p.join(run.root, 'CLAUDE.md'), claudeMdWithAgents);
     if (board) run.note(CreationNote.connectNotion);
   }
 
@@ -613,7 +636,7 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
   /// run wrote the [packagesWritten], in `packages/ui` and in the shared packages), `pub get` at
   /// the root, `build_runner` in [buildIn] (over the whole [workspace] or that package alone), and
   /// the imports sorted in [fixIn]. With [addRootBuildRunner] the root gets `build_runner` first.
-  /// The `pub add`s have the packages of [crashReporter] and of [stateManagement]; the app depends
+  /// The `pub add`s have the packages of [crashReporter], of [stateManagement] and of [liquidGlass]; the app depends
   /// on the shared packages by path. With [installAnalytics] the freshly written
   /// `packages/analytics` gets its packages.
   Future<void> _installSkeleton(
@@ -625,6 +648,7 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
     required String fixIn,
     required CrashReporter crashReporter,
     required StateManagement stateManagement,
+    bool liquidGlass = false,
     AnalyticsService? installAnalytics,
     bool packagesWritten = false,
     bool addRootBuildRunner = false,
@@ -641,6 +665,7 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
         sharedPackagesPath: oneApp ? 'packages' : p.join('..', '..', 'packages'),
         crashReporter: crashReporter,
         stateManagement: stateManagement,
+        liquidGlass: liquidGlass,
       ),
     ], workingDirectory: appPath);
     // The packages declare their own dependencies; an add leaves the user's ones alone.
@@ -827,7 +852,7 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
   /// Copies [files] of the assets at [assetRoot] into [to], with the package name filled in, its
   /// links to the state management rule on the one the project has, and then [transform]ed. Each
   /// copy is a line of the step's output: its path relative to [to], behind [label]. A file of
-  /// [renamed] (asset path → path in [to]) goes to its new path.
+  /// [renamed] (asset path → path in [to]) goes to its new path. [liquidGlass] keeps its lines.
   Future<void> _copyTemplate(
     _Run run,
     int index, {
@@ -837,6 +862,7 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
     required String package,
     String label = '',
     Map<String, String> renamed = const <String, String>{},
+    bool liquidGlass = false,
     String Function(String text)? transform,
   }) async {
     final flutterVersion = await _flutterVersion();
@@ -846,7 +872,13 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
       final file = File(p.joinAll(<String>[to, ...relative.split('/')]));
       await file.parent.create(recursive: true);
       final filled = linkStateManagementRule(
-        fillProjectTemplate(text, package: package, date: _now(), flutterVersion: flutterVersion),
+        fillProjectTemplate(
+          text,
+          package: package,
+          date: _now(),
+          flutterVersion: flutterVersion,
+          liquidGlass: liquidGlass,
+        ),
         run.stateManagement.ruleName,
       );
       await file.writeAsString(transform == null ? filled : transform(filled));
@@ -1136,6 +1168,7 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
     required bool monorepo,
     required CrashReporter crashReporter,
     required StateManagement stateManagement,
+    bool liquidGlass = false,
   }) async {
     final label = monorepo ? '${p.split(p.relative(appPath, from: run.root)).join('/')}/' : '';
     final reporterFiles = <String, String>{
@@ -1154,8 +1187,20 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
       package: package,
       label: label,
       renamed: reporterFiles,
+      liquidGlass: liquidGlass,
       transform: (text) => appPackageFile(text, package: package),
     );
+    if (liquidGlass) {
+      await _copyTemplate(
+        run,
+        index,
+        assetRoot: liquidGlassRoot,
+        files: liquidGlassAppFiles,
+        to: appPath,
+        package: package,
+        label: label,
+      );
+    }
     if (monorepo) {
       await _copyTemplate(
         run,
@@ -1170,7 +1215,13 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
     }
     await _ignoreLocalFiles(File(p.join(appPath, '.gitignore')));
     await File(p.join(appPath, '.worktreeinclude')).writeAsString(_worktreeInclude);
-    await _editPlatformFiles(run, index, appPath: appPath, crashReporter: crashReporter);
+    await _editPlatformFiles(
+      run,
+      index,
+      appPath: appPath,
+      crashReporter: crashReporter,
+      liquidGlass: liquidGlass,
+    );
     final pubspec = File(p.join(appPath, 'pubspec.yaml'));
     final lines = (await pubspec.readAsString()).split('\n');
     final flutter = lines.indexOf('flutter:');
@@ -1202,12 +1253,14 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
 
   /// Lets the macOS app at [appPath] open outgoing connections (its reports go out over the
   /// network) and, with Crashlytics, keeps Crashlytics from collecting on iOS, macOS and Android
-  /// until the app turns it on. A platform `flutter create` did not write is skipped.
+  /// until the app turns it on. With [liquidGlass] the iOS app tells Dart when it allows glass. A
+  /// platform `flutter create` did not write is skipped.
   Future<void> _editPlatformFiles(
     _Run run,
     int index, {
     required String appPath,
     required CrashReporter crashReporter,
+    bool liquidGlass = false,
   }) async {
     final label = appPath == run.root
         ? ''
@@ -1224,6 +1277,13 @@ final class ProjectCreationRepositoryImpl implements IProjectCreationRepository 
 
     for (final relative in macosEntitlementFiles) {
       await edit(relative, allowOutgoingConnections);
+    }
+    if (liquidGlass) {
+      final swift = await _loadAsset(liquidGlassSwiftAsset);
+      if (!File(p.join(appPath, appDelegateFile)).existsSync()) {
+        throw _StepFailure('$label$appDelegateFile is missing');
+      }
+      await edit(appDelegateFile, (text) => appDelegateWithGlass(text, swift));
     }
     if (crashReporter != CrashReporter.crashlytics) return;
     for (final relative in crashlyticsPlistFiles) {
